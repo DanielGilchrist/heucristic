@@ -82,4 +82,22 @@ module Enumerable(T)
 
   def to_h(& : T -> Tuple(K, V)) : Hash(K, V) forall K, V
   end
+
+  def product : T
+  end
+
+  def product(& : T -> U) : U forall U
+  end
+
+  def tally(hash : H) : H forall H
+  end
+
+  def tally_by(hash : H, & : T -> U) : H forall H, U
+  end
+
+  def find_value(if_none : N = nil, & : T -> U?) : U | N forall U, N
+  end
+
+  def first(& : -> U) : T | U forall U
+  end
 end

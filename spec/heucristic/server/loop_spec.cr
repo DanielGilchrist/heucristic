@@ -568,6 +568,30 @@ describe Heucristic::Server::Loop do
     client.shutdown
   end
 
+  it "resolves Enumerable#product, #tally, #find_value and #first through the shims" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec-empty", stdlib: true)
+    client.await_notification(Notice::Indexed, 60.seconds)
+
+    client.open(URI_A, <<-CR)
+      pairs = [{1, 2}]
+      firsts = pairs.product(&.first)
+      nums = [1, 2]
+      n = nums.product
+      tallied = nums.tally({} of Int32 => Int32)
+      found = nums.find_value(nil) { |x| x > 1 ? x * 2 : nil }
+      firsted = nums.first { "x" }
+      CR
+    client.await_diagnostics
+
+    hover_text(client.hover(URI_A, 1, 18)).to_s.should contain(") : Int32")
+    hover_text(client.hover(URI_A, 3, 12)).to_s.should contain("def product : Int32")
+    hover_text(client.hover(URI_A, 4, 16)).to_s.should contain(") : Hash(Int32, Int32)")
+    hover_text(client.hover(URI_A, 5, 15)).to_s.should contain(") : Int32 | Nil")
+    hover_text(client.hover(URI_A, 6, 16)).to_s.should contain(") : Int32 | String")
+    client.shutdown
+  end
+
   it "resolves a constant through its namespace and shows its value" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec-empty")

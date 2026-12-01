@@ -85,4 +85,7 @@ module Indexable(T)
 
   def unsafe_fetch(index : Int) : T
   end
+
+  def first(& : -> U) : T | U forall U
+  end
 end
