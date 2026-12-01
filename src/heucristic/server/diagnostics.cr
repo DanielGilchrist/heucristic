@@ -3,6 +3,7 @@ require "../syntax/broken"
 require "../document/text"
 require "../check/compiler_error"
 require "../check/finding"
+require "../check/lint"
 
 module Heucristic
   module Server
@@ -11,6 +12,7 @@ module Heucristic
 
       SOURCE   = "heucristic"
       COMPILER = "crystal"
+      LINTER   = "ameba"
 
       def for(broken : Syntax::Broken, text : Document::Text) : Array(LSProtocol::Diagnostic)
         stop = broken.at.advance(broken.size || 1)
@@ -25,12 +27,26 @@ module Heucristic
         )]
       end
 
-      def compiler(error : Check::CompilerError, text : Document::Text?) : LSProtocol::Diagnostic
+      def compiler(
+        frame : Check::CompilerError,
+        trace : Array(Check::CompilerError),
+        text : Document::Text?,
+      ) : LSProtocol::Diagnostic
         LSProtocol::Diagnostic.new(
-          message: error.message,
-          range: compiler_range(error, text),
+          message: compiler_message(trace),
+          range: compiler_range(frame, text),
           severity: LSProtocol::DiagnosticSeverity::Error,
           source: COMPILER,
+        )
+      end
+
+      def lint(issue : Check::Lint::Issue, text : Document::Text) : LSProtocol::Diagnostic
+        LSProtocol::Diagnostic.new(
+          message: issue.message,
+          range: lint_range(issue, text),
+          severity: lint_severity(issue.severity),
+          source: LINTER,
+          code: issue.rule,
         )
       end
 
@@ -46,6 +62,31 @@ module Heucristic
 
       def none : Array(LSProtocol::Diagnostic)
         Array(LSProtocol::Diagnostic).new
+      end
+
+      private def lint_severity(severity : Check::Lint::Severity) : LSProtocol::DiagnosticSeverity
+        case severity
+        in .error?       then LSProtocol::DiagnosticSeverity::Error
+        in .warning?     then LSProtocol::DiagnosticSeverity::Warning
+        in .information? then LSProtocol::DiagnosticSeverity::Information
+        end
+      end
+
+      private def lint_range(issue : Check::Lint::Issue, text : Document::Text) : LSProtocol::Range
+        start = Document::Point.new(issue.line, issue.column)
+        end_line = issue.end_line
+        end_column = issue.end_column
+        stop = end_line && end_column ? Document::Point.new(end_line, end_column) : start
+        span = text.span(start, stop)
+        span.is_a?(Document::Span) ? span.to_range : last_resort_range(issue.line)
+      end
+
+      private def compiler_message(trace : Array(Check::CompilerError)) : String
+        trace.map { |error| compiler_line(error) }.join("\n")
+      end
+
+      private def compiler_line(error : Check::CompilerError) : String
+        "#{File.basename(error.file)}:#{error.line}:#{error.column}: #{error.message}"
       end
 
       private def compiler_range(

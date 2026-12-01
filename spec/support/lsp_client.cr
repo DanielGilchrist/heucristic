@@ -53,11 +53,13 @@ class LspClient
     progress : Bool = false,
     semantic : String? = nil,
     compiler : String? = nil,
+    ameba : String | Bool | Nil = nil,
   ) : Heucristic::Protocol::Response
     options = Hash(String, Bool | String).new
     options["stdlib"] = stdlib
     options["semantic"] = semantic if semantic
     options["compiler"] = compiler if compiler
+    options["ameba"] = ameba unless ameba.nil?
     response = request(:initialize, {
       "processId"             => nil,
       "rootUri"               => "file://#{root}",

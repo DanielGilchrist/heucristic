@@ -122,6 +122,8 @@ module Heucristic
         in Index::CompilerUnavailable
           @session.progress.finish_compiler("unavailable: #{event.reason}")
           @session.compiler_unavailable(event)
+        in Index::LintFinished
+          @session.linted(event)
         end
       end
     end

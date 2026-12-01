@@ -1,0 +1,5 @@
+name: lint
+version: 0.1.0
+targets:
+  lint:
+    main: src/lint.cr

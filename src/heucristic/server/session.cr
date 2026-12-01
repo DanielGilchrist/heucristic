@@ -36,6 +36,8 @@ require "./completion"
 require "./rename"
 require "../index/sites"
 require "./compiler_state"
+require "./linter"
+require "./formatter"
 require "./notice"
 require "./indexed_payload"
 require "./published"
@@ -70,6 +72,8 @@ module Heucristic
         @workspace = Index::Workspace.new
         @documents = OpenDocuments.new(@workspace)
         @compiler = CompilerState.new(events, @transport, @documents)
+        @linter = Linter.new(events)
+        @lint_generations = Hash(String, Int32).new
         @shims = Index::Shims.new
         @types = Resolve::Types.new(@workspace)
         @methods = Resolve::Methods.new(@workspace, @types)
@@ -96,15 +100,16 @@ module Heucristic
         end
 
         case method
-        in .initialize?       then initialize_session(request)
-        in .shutdown?         then reply(request.id, nil)
-        in .hover?            then hover(request)
-        in .definition?       then definition(request)
-        in .references?       then references(request)
-        in .document_symbol?  then document_symbols(request)
-        in .completion?       then completion(request)
-        in .rename?           then rename(request)
-        in .workspace_symbol? then workspace_symbols(request)
+        in .initialize?          then initialize_session(request)
+        in .shutdown?            then reply(request.id, nil)
+        in .hover?               then hover(request)
+        in .definition?          then definition(request)
+        in .references?          then references(request)
+        in .document_symbol?     then document_symbols(request)
+        in .completion?          then completion(request)
+        in .rename?              then rename(request)
+        in .workspace_symbol?    then workspace_symbols(request)
+        in .document_formatting? then formatting(request)
         in .initialized?, .exit?, .did_open?, .did_change?, .did_close?, .did_save?,
            .publish_diagnostics?, .progress?, .work_done_progress_create?
           error(
@@ -127,8 +132,8 @@ module Heucristic
         in .did_save?    then did_save(notification)
         in .initialized? then Silence.new
         in .initialize?, .shutdown?, .hover?, .definition?, .references?, .document_symbol?,
-           .completion?, .rename?, .workspace_symbol?, .publish_diagnostics?, .progress?,
-           .work_done_progress_create?
+           .completion?, .rename?, .workspace_symbol?, .document_formatting?, .publish_diagnostics?,
+           .progress?, .work_done_progress_create?
           Log.info("#{notification.method} arrived as a notification and was ignored")
           Silence.new
         end
@@ -212,6 +217,16 @@ module Heucristic
         @compiler.unavailable(event, @root, @executable)
       end
 
+      def linted(event : Index::LintFinished) : Nil
+        return unless @lint_generations[event.uri]? == event.generation
+
+        document = @documents[event.uri]
+        return unless document.is_a?(Document::Open)
+
+        @published.lint(event.uri, lint_diagnostics(event.outcome, document.text))
+        publish(event.uri, document.version, @published.for(event.uri))
+      end
+
       private def initialize_session(request : Protocol::Request) : Outcome
         params = DecodedParams.decode(request.params, LSProtocol::InitializeParams)
         return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
@@ -225,6 +240,7 @@ module Heucristic
         @index_stdlib = Options.stdlib?(params.initialization_options)
         @semantic = Options.semantic(params.initialization_options)
         @executable = Options.compiler(params.initialization_options)
+        @linter.configure(Options.ameba(params.initialization_options))
         defines = Options.defines(params.initialization_options)
         @macros.defines(defines)
         @compiler.defines(defines)
@@ -245,6 +261,7 @@ module Heucristic
             completion_provider: LSProtocol::CompletionOptions.new(trigger_characters: [".", ":"]),
             rename_provider: true,
             workspace_symbol_provider: true,
+            document_formatting_provider: true,
           ),
           server_info: LSProtocol::ServerInfo.new(name: "heucristic", version: VERSION),
         ))
@@ -259,7 +276,9 @@ module Heucristic
           text_document.uri.to_s, text_document.version, text_document.text
         )
         @macros.opened(@documents.path(document), @root, @semantic)
-        analyse(document, Immediacy::Now)
+        outcome = analyse(document, Immediacy::Now)
+        lint(document)
+        outcome
       end
 
       private def did_change(notification : Protocol::Notification) : Outcome
@@ -286,6 +305,7 @@ module Heucristic
         uri = params.text_document.uri.to_s
         @documents.close(uri)
         @check_generations.delete(uri)
+        @lint_generations.delete(uri)
         @published.forget(uri)
         publish(uri, nil, @published.for(uri))
       end
@@ -573,9 +593,12 @@ module Heucristic
         params = DecodedParams.decode(notification.params, LSProtocol::DidSaveTextDocumentParams)
         return Silence.new if params.is_a?(DecodedParams::Invalid)
 
-        @documents.saved(params.text_document.uri.to_s)
+        uri = params.text_document.uri.to_s
+        @documents.saved(uri)
         @macros.saved(@root, @semantic)
         @compiler.start(@root, @executable)
+        document = @documents[uri]
+        lint(document) if document.is_a?(Document::Open)
         Silence.new
       end
 
@@ -591,6 +614,58 @@ module Heucristic
           Protocol::Encoder.notification(Protocol::Method::PublishDiagnostics, params)
         )
         Silence.new
+      end
+
+      private def lint(document : Document::Open) : Nil
+        uri = document.uri
+        generation = (@lint_generations[uri]? || 0) + 1
+        @lint_generations[uri] = generation
+        @linter.start(uri, @documents.path(document), @root, generation)
+      end
+
+      private def lint_diagnostics(
+        outcome : Check::Lint::Outcome,
+        text : Document::Text,
+      ) : Array(LSProtocol::Diagnostic)
+        case outcome
+        in Check::Lint::Findings then outcome.issues.map { |issue| Diagnostics.lint(issue, text) }
+        in Check::Lint::Failed
+          Log.info("ameba: #{outcome.reason}")
+          Diagnostics.none
+        end
+      end
+
+      private def formatting(request : Protocol::Request) : Outcome
+        params = DecodedParams.decode(request.params, LSProtocol::DocumentFormattingParams)
+        return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
+
+        document = @documents[params.text_document.uri.to_s]
+        return reply(request.id, no_edits) unless document.is_a?(Document::Open)
+
+        formatted = Formatter.format(@executable || Compiler::DEFAULT, document.text.source)
+        case formatted
+        in Formatter::Unchanged then reply(request.id, no_edits)
+        in Formatter::Failed
+          Log.info("format: #{formatted.reason}")
+          reply(request.id, no_edits)
+        in Formatter::Formatted
+          range = whole_document(document.text)
+          return reply(request.id, no_edits) unless range
+
+          reply(request.id, [LSProtocol::TextEdit.new(range: range, new_text: formatted.text)])
+        end
+      end
+
+      private def no_edits : Array(LSProtocol::TextEdit)
+        Array(LSProtocol::TextEdit).new
+      end
+
+      private def whole_document(text : Document::Text) : LSProtocol::Range?
+        last = text.point_at(text.source.bytesize)
+        return unless last.is_a?(Document::Point)
+
+        span = text.span(Document::Point.new(1, 1), last)
+        span.is_a?(Document::Span) ? span.to_range : nil
       end
 
       private def reply(id : Protocol::Id, result : T) : Reply forall T

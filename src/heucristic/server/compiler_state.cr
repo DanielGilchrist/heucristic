@@ -44,7 +44,7 @@ module Heucristic
         & : Published::Batch ->
       ) : Nil
         frame = placed_frame(event.errors, root)
-        batch = batch_of(frame, root)
+        batch = batch_of(frame, event.errors, root)
         yield batch
         @status = CompilerDone.new(
           batch.size,
@@ -91,13 +91,17 @@ module Heucristic
           errors.reverse.find { |error| ProjectFiles.include?(error.file, root) } || last
       end
 
-      private def batch_of(frame : Check::CompilerError?, root : String) : Published::Batch
+      private def batch_of(
+        frame : Check::CompilerError?,
+        trace : Array(Check::CompilerError),
+        root : String,
+      ) : Published::Batch
         batch = Published::Batch.new
         return batch unless frame
 
         path = File.expand_path(frame.file, root)
         uri = Uri.from_path(path)
-        batch[uri] = [Diagnostics.compiler(frame, @documents.text(path))]
+        batch[uri] = [Diagnostics.compiler(frame, trace, @documents.text(path))]
         batch
       end
     end

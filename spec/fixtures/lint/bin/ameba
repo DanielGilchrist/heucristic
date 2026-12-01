@@ -1,0 +1,29 @@
+#!/bin/sh
+cat <<JSON
+{
+  "sources": [
+    {
+      "path": "src/lint.cr",
+      "issues": [
+        {
+          "rule_name": "${HEUCRISTIC_AMEBA_RULE:-Style/Thing}",
+          "severity": "Warning",
+          "message": "Fix this thing",
+          "location": {"line": 1, "column": 7},
+          "end_location": {"line": 1, "column": 10}
+        },
+        {
+          "rule_name": "Lint/Other",
+          "severity": "Convention",
+          "message": "Consider this",
+          "location": {"line": 2, "column": 1},
+          "end_location": {"line": null, "column": null}
+        }
+      ]
+    }
+  ],
+  "metadata": {"ameba_version": "fixture", "crystal_version": "fixture"},
+  "summary": {"target_sources_count": 1, "issues_count": 2}
+}
+JSON
+exit 1

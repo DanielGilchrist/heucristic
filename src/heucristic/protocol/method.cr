@@ -19,6 +19,7 @@ module Heucristic
       Completion
       Rename
       WorkspaceSymbol
+      DocumentFormatting
       Progress
       WorkDoneProgressCreate
 
@@ -45,6 +46,7 @@ module Heucristic
         in .completion?                then LSProtocol::TEXT_DOCUMENT_COMPLETION
         in .rename?                    then LSProtocol::TEXT_DOCUMENT_RENAME
         in .workspace_symbol?          then LSProtocol::WORKSPACE_SYMBOL
+        in .document_formatting?       then LSProtocol::TEXT_DOCUMENT_FORMATTING
         in .progress?                  then LSProtocol::PROGRESS
         in .work_done_progress_create? then LSProtocol::WINDOW_WORK_DONE_PROGRESS_CREATE
         end

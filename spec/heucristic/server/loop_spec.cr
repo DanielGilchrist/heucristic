@@ -1199,7 +1199,9 @@ describe Heucristic::Server::Loop, "compiler diagnostics" do
     diagnostics.size.should eq(1)
     diagnostics[0]["source"].as_s.should eq("crystal")
     diagnostics[0]["severity"].as_i.should eq(1)
-    diagnostics[0]["message"].as_s.should eq("instantiating 'Counter#bump(String)'")
+    diagnostics[0]["message"].as_s.should eq(
+      "broken.cr:7:13: instantiating 'Counter#bump(String)'\nint.cr:3:1: deep inside"
+    )
     diagnostics[0]["range"]["start"]["line"].as_i.should eq(6)
     diagnostics[0]["range"]["start"]["character"].as_i.should eq(12)
     diagnostics[0]["range"]["end"]["character"].as_i.should eq(16)

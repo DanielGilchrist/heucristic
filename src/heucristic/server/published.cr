@@ -9,6 +9,7 @@ module Heucristic
         @syntax = Batch.new
         @checks = Batch.new
         @compiler = Batch.new
+        @lint = Batch.new
       end
 
       def syntax(uri : String, diagnostics : Array(LSProtocol::Diagnostic)) : Nil
@@ -26,6 +27,14 @@ module Heucristic
         previous.nil? || !same?(previous, diagnostics)
       end
 
+      def lint(uri : String, diagnostics : Array(LSProtocol::Diagnostic)) : Nil
+        if diagnostics.empty?
+          @lint.delete(uri)
+        else
+          @lint[uri] = diagnostics
+        end
+      end
+
       def compiler(batch : Batch) : Array(String)
         touched = @compiler.keys | batch.keys
         @compiler = batch
@@ -35,6 +44,7 @@ module Heucristic
       def forget(uri : String) : Nil
         @syntax.delete(uri)
         @checks.delete(uri)
+        @lint.delete(uri)
       end
 
       def for(uri : String) : Array(LSProtocol::Diagnostic)
@@ -42,7 +52,8 @@ module Heucristic
         warnings = (@checks[uri]? || Array(LSProtocol::Diagnostic).new).reject do |warning|
           errors.any? { |error| error.range.start.line == warning.range.start.line }
         end
-        (@syntax[uri]? || Array(LSProtocol::Diagnostic).new) + errors + warnings
+        linted = @lint[uri]? || Array(LSProtocol::Diagnostic).new
+        (@syntax[uri]? || Array(LSProtocol::Diagnostic).new) + errors + warnings + linted
       end
 
       private def same?(

@@ -5,6 +5,7 @@ require "./sites"
 require "../check/compiler_error"
 require "./macro_target"
 require "./exclusions"
+require "../check/lint"
 
 module Heucristic
   module Index
@@ -31,9 +32,11 @@ module Heucristic
     record CompilerFinished, errors : Array(Check::CompilerError), elapsed : Time::Span
     record CompilerFailed, reason : String
     record CompilerUnavailable, reason : String
+    record LintFinished, uri : String, generation : Int32, outcome : Check::Lint::Outcome
 
     alias Event = Started | Advanced | Finished |
                   MacrosStarted | MacrosExpanded | MacrosFailed | MacrosUnavailable |
-                  CompilerStarted | CompilerFinished | CompilerFailed | CompilerUnavailable
+                  CompilerStarted | CompilerFinished | CompilerFailed | CompilerUnavailable |
+                  LintFinished
   end
 end

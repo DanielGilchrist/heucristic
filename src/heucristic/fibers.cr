@@ -13,6 +13,7 @@ module Heucristic
       Compiler
       Sweep
       Check
+      Lint
     end
 
     @@parallel_contexts = Hash(Name, Fiber::ExecutionContext::Parallel).new

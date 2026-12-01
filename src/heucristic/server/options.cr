@@ -1,4 +1,5 @@
 require "json"
+require "./linter"
 
 module Heucristic
   module Server
@@ -11,6 +12,18 @@ module Heucristic
 
       def compiler(raw : JSON::Any?) : String?
         field(raw, "compiler").try(&.as_s?)
+      end
+
+      def ameba(raw : JSON::Any?) : Linter::Setting
+        value = field(raw, "ameba")
+        return Linter::Auto.new unless value
+
+        case value.raw
+        when false then Linter::Disabled.new
+        else
+          executable = value.as_s?
+          executable ? Linter::Configured.new(executable) : Linter::Auto.new
+        end
       end
 
       def defines(raw : JSON::Any?) : Array(String)
