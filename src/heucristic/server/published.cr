@@ -41,6 +41,10 @@ module Heucristic
         touched
       end
 
+      def linted?(uri : String) : Bool
+        @lint.has_key?(uri)
+      end
+
       def forget(uri : String) : Nil
         @syntax.delete(uri)
         @checks.delete(uri)

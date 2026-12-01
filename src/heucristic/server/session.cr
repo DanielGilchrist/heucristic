@@ -38,6 +38,7 @@ require "../index/sites"
 require "./compiler_state"
 require "./linter"
 require "./formatter"
+require "./fixer"
 require "./notice"
 require "./indexed_payload"
 require "./published"
@@ -110,6 +111,7 @@ module Heucristic
         in .rename?              then rename(request)
         in .workspace_symbol?    then workspace_symbols(request)
         in .document_formatting? then formatting(request)
+        in .code_action?         then code_action(request)
         in .initialized?, .exit?, .did_open?, .did_change?, .did_close?, .did_save?,
            .publish_diagnostics?, .progress?, .work_done_progress_create?
           error(
@@ -132,7 +134,8 @@ module Heucristic
         in .did_save?    then did_save(notification)
         in .initialized? then Silence.new
         in .initialize?, .shutdown?, .hover?, .definition?, .references?, .document_symbol?,
-           .completion?, .rename?, .workspace_symbol?, .document_formatting?, .publish_diagnostics?,
+           .completion?, .rename?, .workspace_symbol?, .document_formatting?, .code_action?,
+           .publish_diagnostics?,
            .progress?, .work_done_progress_create?
           Log.info("#{notification.method} arrived as a notification and was ignored")
           Silence.new
@@ -262,6 +265,7 @@ module Heucristic
             rename_provider: true,
             workspace_symbol_provider: true,
             document_formatting_provider: true,
+            code_action_provider: true,
           ),
           server_info: LSProtocol::ServerInfo.new(name: "heucristic", version: VERSION),
         ))
@@ -654,6 +658,49 @@ module Heucristic
 
           reply(request.id, [LSProtocol::TextEdit.new(range: range, new_text: formatted.text)])
         end
+      end
+
+      private def code_action(request : Protocol::Request) : Outcome
+        params = DecodedParams.decode(request.params, LSProtocol::CodeActionParams)
+        return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
+
+        uri = params.text_document.uri.to_s
+        document = @documents[uri]
+        return reply(request.id, no_actions) unless document.is_a?(Document::Open)
+        return reply(request.id, no_actions) unless @published.linted?(uri)
+
+        executable = @linter.executable(@root)
+        return reply(request.id, no_actions) unless executable
+
+        fixed = Fixer.fix(executable, @root, document.text.source)
+        case fixed
+        in Fixer::Unchanged then reply(request.id, no_actions)
+        in Fixer::Failed
+          Log.info("ameba fix: #{fixed.reason}")
+          reply(request.id, no_actions)
+        in Fixer::Fixed
+          range = whole_document(document.text)
+          return reply(request.id, no_actions) unless range
+
+          reply(request.id, [fix_all(uri, range, fixed.text)])
+        end
+      end
+
+      private def fix_all(
+        uri : String,
+        range : LSProtocol::Range,
+        text : String,
+      ) : LSProtocol::CodeAction
+        edit = LSProtocol::TextEdit.new(range: range, new_text: text)
+        LSProtocol::CodeAction.new(
+          title: "Fix ameba issues in this file",
+          kind: "quickfix",
+          edit: LSProtocol::WorkspaceEdit.new(changes: {URI.parse(uri) => [edit]}),
+        )
+      end
+
+      private def no_actions : Array(LSProtocol::CodeAction)
+        Array(LSProtocol::CodeAction).new
       end
 
       private def no_edits : Array(LSProtocol::TextEdit)

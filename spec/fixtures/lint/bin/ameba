@@ -1,4 +1,8 @@
 #!/bin/sh
+if [ "$1" = "--fix" ]; then
+  printf 'class Fixed\nend\n' > "$2"
+  exit 0
+fi
 cat <<JSON
 {
   "sources": [

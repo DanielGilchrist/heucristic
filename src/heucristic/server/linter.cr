@@ -28,7 +28,7 @@ module Heucristic
         end
       end
 
-      private def executable(root : String) : String?
+      def executable(root : String) : String?
         setting = @setting
         case setting
         in Auto       then project_ameba(root)
