@@ -216,6 +216,9 @@ module Heucristic
       end
 
       def variable(name : String, context : Syntax::Context) : Resolution
+        assigned = assigned_value(name, context)
+        return assigned if assigned
+
         variable(name, Frame.of(context))
       end
 
@@ -631,6 +634,9 @@ module Heucristic
         return if receiver.arguments.empty?
 
         literal = call.args[0]
+        if literal.is_a?(Crystal::RangeLiteral)
+          return call.name == "[]" ? tuple_slice(receiver, literal) : nil
+        end
         return unless literal.is_a?(Crystal::NumberLiteral)
 
         index = literal.value.to_i?
@@ -640,6 +646,32 @@ module Heucristic
         return member || TypeRef.of(:nil) if call.name == "[]?"
 
         member || Unknown.new(:unresolved_name, "#{receiver} has no element #{index}")
+      end
+
+      private def tuple_slice(receiver : TypeRef, range : Crystal::RangeLiteral) : Resolution?
+        size = receiver.arguments.size
+        first = literal_index(range.from, size, 0)
+        last = literal_index(range.to, size, size - 1)
+        return unless first && last
+
+        last -= 1 if range.exclusive?
+        return if first < 0 || first > size || last >= size
+        TypeRef.of(:tuple, receiver.arguments[first..last])
+      end
+
+      private def literal_index(node : Crystal::ASTNode, size : Int32, open : Int32) : Int32?
+        return open if node.is_a?(Crystal::Nop)
+        return unless node.is_a?(Crystal::NumberLiteral)
+
+        index = node.value.to_i?
+        return unless index
+
+        index < 0 ? size + index : index
+      end
+
+      private def tuple_reversed(receiver : Resolved) : Resolution?
+        members = tuple_members(receiver)
+        TypeRef.of(:tuple, members.reverse) if members
       end
 
       private def constructed_type(
@@ -677,6 +709,7 @@ module Heucristic
         in .tuple_first_or_nil?    then nilable_member(tuple_members(receiver).try(&.first?))
         in .tuple_last_or_nil?     then nilable_member(tuple_members(receiver).try(&.last?))
         in .tuple_map?             then tuple_mapped(entry, receiver, arguments, site)
+        in .tuple_reverse?         then tuple_reversed(receiver)
         in .named_tuple_values?    then labelled_values(receiver)
         in .named_tuple_keys?      then labelled_keys(receiver)
         in .should_not?            then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)
@@ -939,6 +972,19 @@ module Heucristic
 
         base = declared_variable(name, frame, steps)
         narrow(base, name, steps, frame)
+      end
+
+      private def assigned_value(name : String, context : Syntax::Context) : Resolution?
+        ancestors = context.ancestors
+        return if ancestors.size < 2
+
+        target = ancestors[-1]
+        assign = ancestors[-2]
+        return unless assign.is_a?(Crystal::Assign) && assign.target.same?(target)
+        return unless target.is_a?(Crystal::Var) && target.name == name
+
+        value = assign.value
+        type_of(value, Frame.of(context.at(ancestors[0...-1] + [value])))
       end
 
       private def captured(

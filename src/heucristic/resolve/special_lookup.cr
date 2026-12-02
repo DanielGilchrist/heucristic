@@ -16,6 +16,7 @@ module Heucristic
         {SpecialKey.new("Tuple", :instance, "first?"), Special::TupleFirstOrNil},
         {SpecialKey.new("Tuple", :instance, "last?"), Special::TupleLastOrNil},
         {SpecialKey.new("Tuple", :instance, "map"), Special::TupleMap},
+        {SpecialKey.new("Tuple", :instance, "reverse"), Special::TupleReverse},
         {SpecialKey.new("NamedTuple", :instance, "values"), Special::NamedTupleValues},
         {SpecialKey.new("NamedTuple", :instance, "keys"), Special::NamedTupleKeys},
         {SpecialKey.new("Spec::ObjectExtensions", :instance, "should_not"), Special::ShouldNot},

@@ -13,6 +13,7 @@ module Heucristic
       TupleFirstOrNil
       TupleLastOrNil
       TupleMap
+      TupleReverse
       NamedTupleValues
       NamedTupleKeys
       ShouldNot
