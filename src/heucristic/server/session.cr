@@ -464,7 +464,11 @@ module Heucristic
 
         path = @documents.path(document)
         request_at = Completion::Request.new(document.text, offset, path, @sources.paths(@root))
-        items = @completion.complete(request_at)
+        items = begin
+          @completion.complete(request_at)
+        ensure
+          index_document(document)
+        end
         reply(request.id, LSProtocol::CompletionList.new(is_incomplete: false, items: items))
       end
 

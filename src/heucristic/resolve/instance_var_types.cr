@@ -100,27 +100,40 @@ module Heucristic
 
         typed = Array(Resolution).new(entries.size)
         entries.each do |entry|
-          type = entry.type
-          if type.is_a?(Syntax::Type)
-            typed << @types.resolve(type, scope.at(entry.path))
-            next
-          end
+          resolution = assigned(entry, level, scope, visiting)
+          return resolution if resolution.is_a?(Unknown)
 
-          expression = entry.expression
-          next unless expression && guessable?(expression)
-
-          context = Syntax::Context.new(
-            [level], @types.type_vars_of(level), entry.definition, entry.path
-          )
-          guessed = @typer.type_of(expression, Frame.new(context, Array(Binding).new, visiting))
-          typed << guessed unless guessed.is_a?(Unknown)
+          typed << resolution
         end
-        return @unions.union(typed) unless typed.empty?
+        @unions.union(typed)
+      end
 
-        assigned = entries.map(&.type).select(Syntax::TypeReader::Unsupported).map(&.source)
+      private def assigned(
+        entry : Index::InstanceVar,
+        level : Index::Identity,
+        scope : Scope,
+        visiting : Array(Visit),
+      ) : Resolution
+        type = entry.type
+        return @types.resolve(type, scope.at(entry.path)) if type.is_a?(Syntax::Type)
+
+        expression = entry.expression
+        return inference_needed(entry) unless expression && guessable?(expression)
+
+        context = Syntax::Context.new(
+          [level], @types.type_vars_of(level), entry.definition, entry.path
+        )
+        guessed = @typer.type_of(expression, Frame.new(context, Array(Binding).new, visiting))
+        guessed.is_a?(Unknown) ? inference_needed(entry) : guessed
+      end
+
+      private def inference_needed(entry : Index::InstanceVar) : Unknown
+        line = entry.name_span.start_line + 1
+        value = entry.expression.try(&.to_s) || "a value heucristic cannot read"
         Unknown.new(
-          :no_annotation,
-          "#{entries[0].name} is only assigned #{assigned.join(", ")}; declare its type",
+          :inference_needed,
+          "#{entry.name} is assigned #{value} at #{File.basename(entry.path)}:#{line}, " \
+          "which heucristic cannot type; declare it with `#{entry.name} : Type`",
         )
       end
 

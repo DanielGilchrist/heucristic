@@ -77,7 +77,7 @@ module Score
       in Heucristic::Index::Started, Heucristic::Index::Advanced, Heucristic::Index::Finished,
          Heucristic::Index::MacrosStarted, Heucristic::Index::CompilerStarted,
          Heucristic::Index::CompilerFinished, Heucristic::Index::CompilerFailed,
-         Heucristic::Index::CompilerUnavailable
+         Heucristic::Index::CompilerUnavailable, Heucristic::Index::LintFinished
         puts "macros: unexpected #{result.class.name}"
       end
       nil

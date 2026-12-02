@@ -177,8 +177,11 @@ describe Heucristic::Resolve::Receiver, "assignments" do
     receiver_at(source, 24, 12).should eq("unknown (unresolved name: no `build` on Session)")
   end
 
-  it "types an ivar from its evident assignments and ignores call results, like the compiler" do
-    receiver_at(source, 25, 12).should eq("Store")
+  it "refuses an ivar while one of its assignments is a call result it cannot type" do
+    receiver_at(source, 25, 12).should contain("inference needed: @store is assigned build")
+  end
+
+  it "types an ivar from its evident assignments" do
     receiver_at(source, 26, 12).should eq("Store | Nil")
   end
 end
@@ -1267,9 +1270,30 @@ describe Heucristic::Resolve::Receiver, "instance variables assigned from calls"
   end
 
   it "explains an instance variable assigned only from an untyped expression" do
-    receiver_of_size(source, "@computed.size").should eq(
-      "unknown (no annotation: @computed is only assigned build; declare its type)"
-    )
+    text = receiver_of_size(source, "@computed.size")
+    text.should contain("@computed is assigned build at")
+    text.should contain("declare it with `@computed : Type`")
+  end
+
+  it "does not answer from one assignment when another assignment cannot be typed" do
+    mixed = <<-CR
+      class Mixed
+        def initialize
+          @value = 1
+        end
+
+        def replace(other)
+          @value = other.fetch
+        end
+
+        def read
+          @value.size
+        end
+      end
+      CR
+
+    text = receiver_of_size(mixed, "@value.size")
+    text.should contain("inference needed: @value is assigned other.fetch")
   end
 end
 
