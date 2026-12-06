@@ -38,7 +38,9 @@ require "../index/sites"
 require "./compiler_state"
 require "./linter"
 require "./formatter"
+require "./format_result"
 require "./fixer"
+require "./fix_result"
 require "./notice"
 require "./indexed_payload"
 require "./published"
@@ -316,10 +318,15 @@ module Heucristic
 
       private def analyse(document : Document::Open, immediacy : Immediacy) : Outcome
         path = @documents.path(document)
-        tree = Syntax.parse(document.text.source, path)
+        tree = Syntax.recover(document.text.source, path)
         case tree
         in Syntax::Broken
           @published.syntax(document.uri, Diagnostics.for(tree, document.text))
+        in Syntax::Recovered
+          @documents.parsed(document.uri, tree.tree)
+          index_document(document)
+          @published.syntax(document.uri, Diagnostics.for(tree.error, document.text))
+          @published.checks(document.uri, Diagnostics.none)
         in Crystal::ASTNode
           @documents.parsed(document.uri, tree)
           index_document(document)
@@ -632,12 +639,12 @@ module Heucristic
       end
 
       private def lint_diagnostics(
-        outcome : Check::Lint::Outcome,
+        outcome : Check::LintOutcome,
         text : Document::Text,
       ) : Array(LSProtocol::Diagnostic)
         case outcome
-        in Check::Lint::Findings then outcome.issues.map { |issue| Diagnostics.lint(issue, text) }
-        in Check::Lint::Failed
+        in Check::LintFindings then outcome.issues.map { |issue| Diagnostics.lint(issue, text) }
+        in Check::LintFailed
           Log.info("ameba: #{outcome.reason}")
           Diagnostics.none
         end
@@ -652,11 +659,11 @@ module Heucristic
 
         formatted = Formatter.format(@executable || Compiler::DEFAULT, document.text.source)
         case formatted
-        in Formatter::Unchanged then reply(request.id, no_edits)
-        in Formatter::Failed
+        in FormatUnchanged then reply(request.id, no_edits)
+        in FormatFailed
           Log.info("format: #{formatted.reason}")
           reply(request.id, no_edits)
-        in Formatter::Formatted
+        in FormatFormatted
           range = whole_document(document.text)
           return reply(request.id, no_edits) unless range
 
@@ -678,11 +685,11 @@ module Heucristic
 
         fixed = Fixer.fix(executable, @root, document.text.source)
         case fixed
-        in Fixer::Unchanged then reply(request.id, no_actions)
-        in Fixer::Failed
+        in FixUnchanged then reply(request.id, no_actions)
+        in FixFailed
           Log.info("ameba fix: #{fixed.reason}")
           reply(request.id, no_actions)
-        in Fixer::Fixed
+        in FixApplied
           range = whole_document(document.text)
           return reply(request.id, no_actions) unless range
 

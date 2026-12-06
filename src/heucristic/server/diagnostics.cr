@@ -3,7 +3,8 @@ require "../syntax/broken"
 require "../document/text"
 require "../check/compiler_error"
 require "../check/finding"
-require "../check/lint"
+require "../check/lint_issue"
+require "../check/lint_severity"
 
 module Heucristic
   module Server
@@ -40,7 +41,7 @@ module Heucristic
         )
       end
 
-      def lint(issue : Check::Lint::Issue, text : Document::Text) : LSProtocol::Diagnostic
+      def lint(issue : Check::LintIssue, text : Document::Text) : LSProtocol::Diagnostic
         LSProtocol::Diagnostic.new(
           message: issue.message,
           range: lint_range(issue, text),
@@ -64,7 +65,7 @@ module Heucristic
         Array(LSProtocol::Diagnostic).new
       end
 
-      private def lint_severity(severity : Check::Lint::Severity) : LSProtocol::DiagnosticSeverity
+      private def lint_severity(severity : Check::LintSeverity) : LSProtocol::DiagnosticSeverity
         case severity
         in .error?       then LSProtocol::DiagnosticSeverity::Error
         in .warning?     then LSProtocol::DiagnosticSeverity::Warning
@@ -72,7 +73,7 @@ module Heucristic
         end
       end
 
-      private def lint_range(issue : Check::Lint::Issue, text : Document::Text) : LSProtocol::Range
+      private def lint_range(issue : Check::LintIssue, text : Document::Text) : LSProtocol::Range
         start = Document::Point.new(issue.line, issue.column)
         end_line = issue.end_line
         end_column = issue.end_column

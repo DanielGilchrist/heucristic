@@ -1,27 +1,21 @@
+require "./format_result"
+
 module Heucristic
   module Server
     module Formatter
       extend self
 
-      record Formatted, text : String
-      record Unchanged
-      record Failed, reason : String
-
-      alias Result = Formatted | Unchanged | Failed
-
-      record Missing
-
-      def format(executable : String, source : String) : Result
+      def format(executable : String, source : String) : FormatResult
         output = IO::Memory.new
         errors = IO::Memory.new
         status = spawn_format(executable, source, output, errors)
-        return Failed.new("#{executable} not found") if status.is_a?(Missing)
+        return FormatFailed.new("#{executable} not found") if status.is_a?(FormatMissing)
         unless status.success?
-          return Failed.new(errors.to_s.lines.first? || "crystal tool format failed")
+          return FormatFailed.new(errors.to_s.lines.first? || "crystal tool format failed")
         end
 
         text = output.to_s
-        text == source ? Unchanged.new : Formatted.new(text)
+        text == source ? FormatUnchanged.new : FormatFormatted.new(text)
       end
 
       private def spawn_format(
@@ -29,7 +23,7 @@ module Heucristic
         source : String,
         output : IO::Memory,
         errors : IO::Memory,
-      ) : Process::Status | Missing
+      ) : Process::Status | FormatMissing
         Process.run(
           executable,
           ["tool", "format", "-"],
@@ -38,7 +32,7 @@ module Heucristic
           error: errors,
         )
       rescue File::NotFoundError
-        Missing.new
+        FormatMissing.new
       end
     end
   end

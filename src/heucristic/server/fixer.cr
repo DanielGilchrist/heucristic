@@ -1,23 +1,18 @@
+require "./fix_result"
+
 module Heucristic
   module Server
     module Fixer
       extend self
 
-      record Fixed, text : String
-      record Unchanged
-      record Failed, reason : String
-      record Missing
-
-      alias Result = Fixed | Unchanged | Failed
-
-      def fix(executable : String, root : String, source : String) : Result
+      def fix(executable : String, root : String, source : String) : FixResult
         path = File.tempname("heucristic-fix", ".cr")
         File.write(path, source)
         status = spawn_fix(executable, root, path)
-        return Failed.new("#{executable} not found") if status.is_a?(Missing)
+        return FixFailed.new("#{executable} not found") if status.is_a?(FixMissing)
 
         fixed = File.read(path)
-        fixed == source ? Unchanged.new : Fixed.new(fixed)
+        fixed == source ? FixUnchanged.new : FixApplied.new(fixed)
       ensure
         File.delete(path) if path && File.exists?(path)
       end
@@ -26,7 +21,7 @@ module Heucristic
         executable : String,
         root : String,
         path : String,
-      ) : Process::Status | Missing
+      ) : Process::Status | FixMissing
         Process.run(
           executable,
           ["--fix", path],
@@ -35,7 +30,7 @@ module Heucristic
           error: Process::Redirect::Close,
         )
       rescue File::NotFoundError
-        Missing.new
+        FixMissing.new
       end
     end
   end

@@ -1,5 +1,9 @@
 require "json"
 require "./linter"
+require "./linter_auto"
+require "./linter_configured"
+require "./linter_disabled"
+require "./linter_setting"
 
 module Heucristic
   module Server
@@ -14,15 +18,15 @@ module Heucristic
         field(raw, "compiler").try(&.as_s?)
       end
 
-      def ameba(raw : JSON::Any?) : Linter::Setting
+      def ameba(raw : JSON::Any?) : LinterSetting
         value = field(raw, "ameba")
-        return Linter::Auto.new unless value
+        return LinterAuto.new unless value
 
         case value.raw
-        when false then Linter::Disabled.new
+        when false then LinterDisabled.new
         else
           executable = value.as_s?
-          executable ? Linter::Configured.new(executable) : Linter::Auto.new
+          executable ? LinterConfigured.new(executable) : LinterAuto.new
         end
       end
 

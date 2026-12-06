@@ -14,11 +14,11 @@ describe Heucristic::Server::Linter do
     event = events.receive.as(Heucristic::Index::LintFinished)
     event.uri.should eq("file://#{path}")
     event.generation.should eq(1)
-    outcome = event.outcome.as(Heucristic::Check::Lint::Findings)
+    outcome = event.outcome.as(Heucristic::Check::LintFindings)
     outcome.issues.map(&.rule).should eq(["Style/Thing", "Lint/Other"])
     outcome.issues.map(&.severity).should eq([
-      Heucristic::Check::Lint::Severity::Warning,
-      Heucristic::Check::Lint::Severity::Information,
+      Heucristic::Check::LintSeverity::Warning,
+      Heucristic::Check::LintSeverity::Information,
     ])
   end
 
@@ -35,7 +35,7 @@ describe Heucristic::Server::Linter do
 
   it "does nothing when ameba is disabled" do
     events = Channel(Heucristic::Index::Event).new(1)
-    linter = Heucristic::Server::Linter.new(events, Heucristic::Server::Linter::Disabled.new)
+    linter = Heucristic::Server::Linter.new(events, Heucristic::Server::LinterDisabled.new)
     linter.start("file://x", path, fixture, 1)
 
     select
@@ -48,32 +48,32 @@ describe Heucristic::Server::Linter do
     events = Channel(Heucristic::Index::Event).new(1)
     linter = Heucristic::Server::Linter.new(
       events,
-      Heucristic::Server::Linter::Configured.new(File.join(fixture, "bin", "ameba")),
+      Heucristic::Server::LinterConfigured.new(File.join(fixture, "bin", "ameba")),
     )
     linter.start("file://#{path}", path, without_ameba, 2)
 
     event = events.receive.as(Heucristic::Index::LintFinished)
-    event.outcome.as(Heucristic::Check::Lint::Findings).issues.size.should eq(2)
+    event.outcome.as(Heucristic::Check::LintFindings).issues.size.should eq(2)
   end
 
   it "reports a configured executable that does not exist" do
     events = Channel(Heucristic::Index::Event).new(1)
     missing = "/nonexistent/ameba"
-    setting = Heucristic::Server::Linter::Configured.new(missing)
+    setting = Heucristic::Server::LinterConfigured.new(missing)
     linter = Heucristic::Server::Linter.new(events, setting)
     linter.start("file://#{path}", path, fixture, 1)
 
     event = events.receive.as(Heucristic::Index::LintFinished)
-    event.outcome.as(Heucristic::Check::Lint::Failed).reason.should eq("#{missing} not found")
+    event.outcome.as(Heucristic::Check::LintFailed).reason.should eq("#{missing} not found")
   end
 
   it "reports output that is not ameba's JSON" do
     events = Channel(Heucristic::Index::Event).new(1)
-    setting = Heucristic::Server::Linter::Configured.new(fake)
+    setting = Heucristic::Server::LinterConfigured.new(fake)
     linter = Heucristic::Server::Linter.new(events, setting)
     linter.start("file://#{path}", path, fixture, 1)
 
     event = events.receive.as(Heucristic::Index::LintFinished)
-    event.outcome.should be_a(Heucristic::Check::Lint::Failed)
+    event.outcome.should be_a(Heucristic::Check::LintFailed)
   end
 end

@@ -1,5 +1,7 @@
 require "compiler/crystal/syntax"
 require "./syntax/broken"
+require "./syntax/recovered"
+require "./syntax/recovery"
 
 require "./syntax/variable_restorer"
 
@@ -26,6 +28,10 @@ module Heucristic
         Document::Point.new(error.line_number, error.column_number),
         error.size,
       )
+    end
+
+    def recover(source : String, path : String) : Crystal::ASTNode | Recovered | Broken
+      Recovery.recover(source, path)
     end
 
     def parse(source : String, path : String) : Crystal::ASTNode | Broken

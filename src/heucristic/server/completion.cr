@@ -45,8 +45,9 @@ module Heucristic
         constant = before == ':' || prefix[0]?.try(&.uppercase?) || false
         placeholder = constant ? PATH_PLACEHOLDER : PLACEHOLDER
         probe = request.text.splice(start, request.offset, placeholder)
-        tree = Syntax.parse(probe.source, request.path)
-        return Array(LSProtocol::CompletionItem).new if tree.is_a?(Syntax::Broken)
+        parsed = Syntax.recover(probe.source, request.path)
+        return Array(LSProtocol::CompletionItem).new if parsed.is_a?(Syntax::Broken)
+        tree = parsed.is_a?(Syntax::Recovered) ? parsed.tree : parsed
 
         @workspace.update(Index::Collector.collect(
           request.path, probe, tree, @workspace.crystal_version
