@@ -669,6 +669,21 @@ module Heucristic
         index < 0 ? size + index : index
       end
 
+      private def indexed_element(receiver : Resolved, depth : Int32) : Resolution?
+        return if depth.zero?
+
+        current : Resolution = receiver
+        depth.times do
+          return unless current.is_a?(TypeRef) && current.is?(:array)
+
+          element = current.arguments.first?
+          return unless element
+
+          current = element
+        end
+        current
+      end
+
       private def tuple_reversed(receiver : Resolved) : Resolution?
         members = tuple_members(receiver)
         TypeRef.of(:tuple, members.reverse) if members
@@ -710,6 +725,8 @@ module Heucristic
         in .tuple_last_or_nil?     then nilable_member(tuple_members(receiver).try(&.last?))
         in .tuple_map?             then tuple_mapped(entry, receiver, arguments, site)
         in .tuple_reverse?         then tuple_reversed(receiver)
+        in .indexable_dig?         then indexed_element(receiver, arguments.size)
+        in .indexable_dig_or_nil?  then nilable_member(indexed_element(receiver, arguments.size))
         in .named_tuple_values?    then labelled_values(receiver)
         in .named_tuple_keys?      then labelled_keys(receiver)
         in .should_not?            then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)

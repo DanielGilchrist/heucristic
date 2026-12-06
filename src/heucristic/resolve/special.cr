@@ -14,6 +14,8 @@ module Heucristic
       TupleLastOrNil
       TupleMap
       TupleReverse
+      IndexableDig
+      IndexableDigOrNil
       NamedTupleValues
       NamedTupleKeys
       ShouldNot

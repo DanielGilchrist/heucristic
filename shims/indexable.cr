@@ -88,4 +88,22 @@ module Indexable(T)
 
   def first(& : -> U) : T | U forall U
   end
+
+  def fetch(index : Int, & : Int -> U) : T | U forall U
+  end
+
+  def fetch(index : Int, default : U) : T | U forall U
+  end
+
+  def last(& : -> U) : T | U forall U
+  end
+
+  def find(if_none : N = nil, *, offset : Int, & : T -> _) : T | N forall N
+  end
+
+  def find(if_none : N, _offset offset : Int, & : T -> _) : T | N forall N
+  end
+
+  def equals?(other, & : T, U -> _) : Bool forall U
+  end
 end
