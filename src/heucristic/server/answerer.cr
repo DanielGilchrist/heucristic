@@ -232,6 +232,11 @@ module Heucristic
         end
 
         site = Resolve::Receiver::Site.new(call.block, Resolve::Frame.of(target.context))
+        if receiver.is_a?(Resolve::UnionRef)
+          combined = @receiver.type_of(call, Resolve::Frame.of(target.context))
+          return answer_members(receiver, shape, site, root, combined)
+        end
+
         sections = found.map do |entry|
           describe_resolved(entry, receiver, shape.types, site, root)
         end
@@ -403,6 +408,28 @@ module Heucristic
 
         span = text.span_at(location, size)
         spans << span if span
+      end
+
+      private def answer_members(
+        receiver : Resolve::UnionRef,
+        shape : Resolve::Methods::CallShape,
+        site : Resolve::Receiver::Site,
+        root : String,
+        combined : Resolve::Resolution,
+      ) : Answer
+        entries = Array(Index::Entry).new
+        sections = [typed(combined)]
+        receiver.members.each do |member|
+          next unless member.is_a?(Resolve::Resolved)
+
+          @receiver.implementations(member, shape).each do |entry|
+            next if entries.includes?(entry)
+
+            entries << entry
+            sections << describe_resolved(entry, member, shape.types, site, root)
+          end
+        end
+        Answer.new(entries, Array(Document::Span).new, sections, Array(String).new)
       end
 
       private def describe_resolved(
