@@ -37,6 +37,10 @@ module Heucristic
         listed.compact_map(&.as_s?)
       end
 
+      def dead_code?(raw : JSON::Any?) : Bool
+        field(raw, "deadCode").try(&.as_bool?) || false
+      end
+
       def stdlib?(raw : JSON::Any?) : Bool
         value = field(raw, "stdlib").try(&.as_bool?)
         value.nil? ? true : value

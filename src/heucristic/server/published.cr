@@ -10,6 +10,7 @@ module Heucristic
         @checks = Batch.new
         @compiler = Batch.new
         @lint = Batch.new
+        @dead = Batch.new
       end
 
       def syntax(uri : String, diagnostics : Array(LSProtocol::Diagnostic)) : Nil
@@ -35,6 +36,16 @@ module Heucristic
         end
       end
 
+      def forget_unreachable(uri : String) : Nil
+        @dead.delete(uri)
+      end
+
+      def unreachable(batch : Batch) : Array(String)
+        touched = @dead.keys | batch.keys
+        @dead = batch
+        touched
+      end
+
       def compiler(batch : Batch) : Array(String)
         touched = @compiler.keys | batch.keys
         @compiler = batch
@@ -57,7 +68,8 @@ module Heucristic
           errors.any? { |error| error.range.start.line == warning.range.start.line }
         end
         linted = @lint[uri]? || Array(LSProtocol::Diagnostic).new
-        (@syntax[uri]? || Array(LSProtocol::Diagnostic).new) + errors + warnings + linted
+        dead = @dead[uri]? || Array(LSProtocol::Diagnostic).new
+        (@syntax[uri]? || Array(LSProtocol::Diagnostic).new) + errors + warnings + linted + dead
       end
 
       private def same?(

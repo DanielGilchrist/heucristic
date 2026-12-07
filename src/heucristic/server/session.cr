@@ -37,6 +37,7 @@ require "./rename"
 require "../index/sites"
 require "./compiler_state"
 require "./linter"
+require "./unreachable_checker"
 require "./formatter"
 require "./format_result"
 require "./fixer"
@@ -76,6 +77,8 @@ module Heucristic
         @documents = OpenDocuments.new(@workspace)
         @compiler = CompilerState.new(events, @transport, @documents)
         @linter = Linter.new(events)
+        @unreachable = UnreachableChecker.new(events)
+        @unreachable_generation = 0
         @lint_generations = Hash(String, Int32).new
         @shims = Index::Shims.new
         @types = Resolve::Types.new(@workspace)
@@ -249,6 +252,7 @@ module Heucristic
         defines = Options.defines(params.initialization_options)
         @macros.defines(defines)
         @compiler.defines(defines)
+        @unreachable.configure(Options.dead_code?(params.initialization_options), defines)
         supported = params.capabilities.window.try(&.work_done_progress) || false
         @progress = Progress.new(@transport, supported)
 
@@ -612,8 +616,12 @@ module Heucristic
         @documents.saved(uri)
         @macros.saved(@root, @semantic)
         @compiler.start(@root, @executable)
+        @published.forget_unreachable(uri)
+        publish(uri, @documents.version(uri), @published.for(uri))
         document = @documents[uri]
         lint(document) if document.is_a?(Document::Open)
+        @unreachable_generation += 1
+        @unreachable.start(@root, @executable || Compiler::DEFAULT, @unreachable_generation)
         Silence.new
       end
 
@@ -629,6 +637,31 @@ module Heucristic
           Protocol::Encoder.notification(Protocol::Method::PublishDiagnostics, params)
         )
         Silence.new
+      end
+
+      def unreachable(event : Index::UnreachableFinished) : Nil
+        return unless event.generation == @unreachable_generation
+
+        outcome = event.outcome
+        case outcome
+        in Check::UnreachableFailed
+          Log.info("unreachable: #{outcome.reason}")
+        in Check::UnreachableFindings
+          touched = @published.unreachable(unreachable_batch(outcome, event.root))
+          touched.each { |uri| publish(uri, @documents.version(uri), @published.for(uri)) }
+        end
+      end
+
+      private def unreachable_batch(
+        findings : Check::UnreachableFindings,
+        root : String,
+      ) : Published::Batch
+        batch = Published::Batch.new
+        findings.findings.each do |finding|
+          uri = Uri.from_path(File.expand_path(finding.path, root))
+          (batch[uri] ||= Array(LSProtocol::Diagnostic).new) << Diagnostics.unreachable(finding)
+        end
+        batch
       end
 
       private def lint(document : Document::Open) : Nil

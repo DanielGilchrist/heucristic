@@ -54,12 +54,16 @@ class LspClient
     semantic : String? = nil,
     compiler : String? = nil,
     ameba : String | Bool | Nil = nil,
+    dead_code : Bool? = nil,
+    defines : Array(String)? = nil,
   ) : Heucristic::Protocol::Response
-    options = Hash(String, Bool | String).new
+    options = Hash(String, Bool | String | Array(String)).new
     options["stdlib"] = stdlib
     options["semantic"] = semantic if semantic
     options["compiler"] = compiler if compiler
     options["ameba"] = ameba unless ameba.nil?
+    options["deadCode"] = dead_code unless dead_code.nil?
+    options["defines"] = defines unless defines.nil?
     response = request(:initialize, {
       "processId"             => nil,
       "rootUri"               => "file://#{root}",

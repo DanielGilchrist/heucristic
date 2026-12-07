@@ -14,6 +14,7 @@ module Heucristic
       Sweep
       Check
       Lint
+      Unreachable
     end
 
     @@parallel_contexts = Hash(Name, Fiber::ExecutionContext::Parallel).new

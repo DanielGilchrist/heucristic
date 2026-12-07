@@ -124,6 +124,8 @@ module Heucristic
           @session.compiler_unavailable(event)
         in Index::LintFinished
           @session.linted(event)
+        in Index::UnreachableFinished
+          @session.unreachable(event)
         end
       end
     end

@@ -6,6 +6,7 @@ require "../check/compiler_error"
 require "./macro_target"
 require "./exclusions"
 require "../check/lint_outcome"
+require "../check/unreachable_outcome"
 
 module Heucristic
   module Index
@@ -33,10 +34,14 @@ module Heucristic
     record CompilerFailed, reason : String
     record CompilerUnavailable, reason : String
     record LintFinished, uri : String, generation : Int32, outcome : Check::LintOutcome
+    record UnreachableFinished,
+      generation : Int32,
+      root : String,
+      outcome : Check::UnreachableOutcome
 
     alias Event = Started | Advanced | Finished |
                   MacrosStarted | MacrosExpanded | MacrosFailed | MacrosUnavailable |
                   CompilerStarted | CompilerFinished | CompilerFailed | CompilerUnavailable |
-                  LintFinished
+                  LintFinished | UnreachableFinished
   end
 end

@@ -1,0 +1,7 @@
+name: unreachable
+version: 0.1.0
+targets:
+  unreachable:
+    main: src/main.cr
+  other:
+    main: src/other.cr

@@ -4,6 +4,7 @@ require "../document/text"
 require "../check/compiler_error"
 require "../check/finding"
 require "../check/lint_issue"
+require "../check/unreachable_finding"
 require "../check/lint_severity"
 
 module Heucristic
@@ -48,6 +49,24 @@ module Heucristic
           severity: lint_severity(issue.severity),
           source: LINTER,
           code: issue.rule,
+        )
+      end
+
+      def unreachable(finding : Check::UnreachableFinding) : LSProtocol::Diagnostic
+        start = LSProtocol::Position.new(
+          line: (finding.line - 1).to_u32, character: (finding.column - 1).to_u32
+        )
+        method = finding.name.split(/[#.]/).last
+        stop = LSProtocol::Position.new(
+          line: start.line, character: start.character + "def #{method}".size.to_u32
+        )
+        LSProtocol::Diagnostic.new(
+          message: "#{finding.name} is never called (#{finding.lines} lines)",
+          range: LSProtocol::Range.new(start: start, end: stop),
+          severity: LSProtocol::DiagnosticSeverity::Hint,
+          source: COMPILER,
+          code: "unreachable",
+          tags: [LSProtocol::DiagnosticTag::Unnecessary],
         )
       end
 
