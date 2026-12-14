@@ -102,7 +102,7 @@ module Heucristic
         if receiver.is_a?(Unknown)
           detail = "a literal argument takes the parameter's type, and the receiver of " \
                    "`#{call.name}` is unknown: #{receiver.detail}"
-          return Unknown.new(receiver.reason, detail)
+          return receiver.copy_with(detail: detail)
         end
 
         shape = unconverted(call, @receiver.shape_of(call, context))

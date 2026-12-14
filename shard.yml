@@ -18,6 +18,9 @@ dependencies:
     github: straight-shoota/sanitize
   reply:
     github: I3oris/reply
+  kebab:
+    github: DanielGilchrist/kebab
+    commit: bd306fbda60c83ae60c8df958d1b359d564f8f23
 
 development_dependencies:
   ameba:

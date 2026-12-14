@@ -1,3 +1,3 @@
-require "./heucristic/server/loop"
+require "./heucristic/cli/main"
 
-Heucristic::Server::Loop.new(STDIN, STDOUT).run
+exit Heucristic::Cli::Main.run(ARGV, STDOUT, STDERR)

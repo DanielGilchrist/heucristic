@@ -4,6 +4,10 @@ shards:
     git: https://github.com/crystal-ameba/ameba.git
     version: 1.7.0
 
+  kebab:
+    git: https://github.com/danielgilchrist/kebab.git
+    version: 0.1.0+git.commit.bd306fbda60c83ae60c8df958d1b359d564f8f23
+
   lsprotocol:
     git: https://github.com/nobodywasishere/lsprotocol-crystal.git
     version: 0.1.0+git.commit.28986890c7657af4aefea8355ca3f3c7fc2bc9dd

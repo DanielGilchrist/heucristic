@@ -11,6 +11,7 @@ An experimental language server for Crystal. It aims to be fast and responsive b
 - [Trade-offs](#trade-offs)
 - [Keeping the editor responsive](#keeping-the-editor-responsive)
 - [Project shims](#project-shims)
+- [Finding untyped calls](#finding-untyped-calls)
 - [Development](#development)
 - [License](#license)
 
@@ -101,6 +102,26 @@ end
 ```
 
 A shim matches a def by owner, name and parameters, and is only used when the real def has no return type. Otherwise it is ignored. Project shims are prioritised over the ones built into heucristic.
+
+## Finding untyped calls
+
+`heucristic untyped [project]` lists the calls in a project's `src/` that heucristic can't type, grouped by what would fix them: a return type on your own method, a shim for a shard or stdlib method, or a declared type on an instance variable. Each row counts the calls it leaves unknown, most first, and `--sites` lists them.
+
+```console
+$ heucristic untyped
+Your code: add a return type
+      3  Counter#label()  src/counter.cr:10
+
+Shards and the stdlib: add a shim in shims/ (see README, Project shims)
+      6  Crystal::BinaryOp#end_location()  compiler/crystal/syntax/ast.cr:1327
+
+Instance variables: declare a type
+      8  @enclosing in Scoped  src/scoped.cr:31
+
+17 of 14117 calls are unknown because of the rows above
+```
+
+It exits 1 while any row you can fix remains, so it can run in CI. It only lists what to fix and never writes a type for you. Fixing a row can reveal another one behind it, so run it again afterwards. Running `heucristic` with no arguments, or with `--stdio`, starts the language server.
 
 ## Development
 

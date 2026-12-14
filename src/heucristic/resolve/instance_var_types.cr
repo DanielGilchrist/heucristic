@@ -134,6 +134,7 @@ module Heucristic
           :inference_needed,
           "#{entry.name} is assigned #{value} at #{File.basename(entry.path)}:#{line}, " \
           "which heucristic cannot type; declare it with `#{entry.name} : Type`",
+          Unknown::UndeclaredInstanceVar.new(entry),
         )
       end
 

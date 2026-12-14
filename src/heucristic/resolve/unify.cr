@@ -25,7 +25,7 @@ module Heucristic
           existing = bindings.index(&.name.==(name))
           value = argument
           if argument.is_a?(Unknown)
-            value = Unknown.new(argument.reason, "#{name} = #{argument.detail}")
+            value = argument.copy_with(detail: "#{name} = #{argument.detail}")
           end
           if existing.nil?
             bindings << Binding.new(name, value)

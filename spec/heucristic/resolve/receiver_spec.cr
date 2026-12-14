@@ -4422,3 +4422,24 @@ describe "Heucristic::Resolve::Receiver memos" do
     allocations { receiver.of_call(target.node, target.context) }.should eq(2)
   end
 end
+
+describe "Heucristic::Resolve::Receiver unknown overloads" do
+  it "keeps overloads that all lack a return type as one unknown, not a disagreement" do
+    source = <<-CR
+      class Box
+        def put(value : Int32)
+          value
+        end
+
+        def put(value : String)
+          value
+        end
+      end
+
+      def run(box : Box, value)
+        box.put(value).size
+      end
+      CR
+    receiver_at(source, 12, 18).should start_with("unknown (no annotation: Box#put")
+  end
+end

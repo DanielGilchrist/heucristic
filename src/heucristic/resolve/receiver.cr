@@ -765,7 +765,11 @@ module Heucristic
           return read.asserted ? @narrowing.truthy(value) : value
         end
 
-        Unknown.new(:no_annotation, "#{entry.qualified} has no return type restriction")
+        Unknown.new(
+          :no_annotation,
+          "#{entry.qualified} has no return type restriction",
+          Unknown::MissingReturn.new(entry),
+        )
       end
 
       private def restricted_type(

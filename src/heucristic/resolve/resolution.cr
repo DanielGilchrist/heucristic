@@ -1,5 +1,7 @@
 require "../core_type"
+require "../index/def"
 require "../index/identity"
+require "../index/instance_var"
 
 module Heucristic
   module Resolve
@@ -106,7 +108,13 @@ module Heucristic
 
     alias Resolved = TypeRef | UnionRef | MetaRef | TypeVar | ProgramRef
 
-    record Unknown, reason : Reason, detail : String do
+    record Unknown, reason : Reason, detail : String, fix : Fix = NoFix.new do
+      record MissingReturn, definition : Index::Def
+      record UndeclaredInstanceVar, variable : Index::InstanceVar
+      record NoFix
+
+      alias Fix = MissingReturn | UndeclaredInstanceVar | NoFix
+
       enum Reason
         NoAnnotation
         UnresolvedName
@@ -120,6 +128,8 @@ module Heucristic
         Macro
         Splatted
       end
+
+      def_equals_and_hash reason, detail
 
       def to_s(io : IO) : Nil
         io << "unknown (" << reason.to_s.underscore.gsub('_', ' ') << ": " << detail << ')'
