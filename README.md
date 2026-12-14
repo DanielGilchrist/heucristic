@@ -105,23 +105,36 @@ A shim matches a def by owner, name and parameters, and is only used when the re
 
 ## Finding untyped calls
 
-`heucristic untyped [project]` lists the calls in a project's `src/` that heucristic can't type, grouped by what would fix them: a return type on your own method, a shim for a shard or stdlib method, or a declared type on an instance variable. Each row counts the calls it leaves unknown, most first, and `--sites` lists them.
+`heucristic untyped [project]` lists the calls in a project's `src/` that heucristic can't type, grouped by what would fix them: a return type on your own method, a shim for a shard or stdlib method, or a declared type on an instance variable. Each row counts the calls it leaves unknown, most first, and starts with the `path:line` to fix. `--sites` lists the calls under each row. Output is coloured on a terminal unless `NO_COLOR` is set.
 
 ```console
 $ heucristic untyped
-Your code: add a return type
-      3  Counter#label()  src/counter.cr:10
+Your methods: add a return type  (3 calls)
+  3  src/counter.cr:10  Counter#label()
 
-Shards and the stdlib: add a shim in shims/ (see README, Project shims)
-      6  Crystal::BinaryOp#end_location()  compiler/crystal/syntax/ast.cr:1327
+Shards and stdlib: add a shim in shims/  (6 calls)
+  6  compiler/crystal/syntax/ast.cr:1327  Crystal::BinaryOp#end_location()
 
-Instance variables: declare a type
-      8  @enclosing in Scoped  src/scoped.cr:31
+Your instance variables: declare a type  (12 calls)
+  Scoped
+    8  src/scoped.cr:31  @enclosing
+    4  src/scoped.cr:33  @defs
 
-17 of 14117 calls are unknown because of the rows above
+4 fixes to make, covering 21 of 14117 calls
 ```
 
-It exits 1 while any row you can fix remains, so it can run in CI. It only lists what to fix and never writes a type for you. Fixing a row can reveal another one behind it, so run it again afterwards. Running `heucristic` with no arguments, or with `--stdio`, starts the language server.
+It exits 1 while any row you can fix remains, so it can run in CI. It only lists what to fix and never writes a type for you.
+
+`--format quickfix` prints one `path:line:col: message` line per row you can fix, for an editor's quickfix list (`:cexpr system('heucristic untyped --format quickfix')` in Vim). `--format github` prints them as GitHub Actions error annotations, with a shard or stdlib row placed at its first call in the project. Neither prints headings, colours or a summary, and both leave out rows you can't fix.
+
+To adopt it gradually, record a "baseline" of what is already untyped with `--baseline untyped.txt --update-baseline`, then run with `--baseline untyped.txt`. Rows in the baseline are dimmed and tagged `baselined`, left out of `--format` output, and don't fail the run, so only newly introduced untyped calls fail. Once a baselined row is fixed the summary will communicate so, and `--update-baseline` drops it.
+
+```yaml
+- name: Untyped calls
+  run: heucristic untyped --baseline untyped.txt --format github
+```
+
+Fixing a row can reveal more untyped calls, so it's a good idea to run it again after typing calls. Running `heucristic` with no arguments, or with `--stdio`, starts the language server.
 
 ## Development
 

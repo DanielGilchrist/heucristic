@@ -1,6 +1,12 @@
 require "../disk"
-require "./detail"
+require "./annotations"
+require "./baseline"
 require "./gap"
+require "./key"
+require "./output"
+require "./printer"
+require "./roots"
+require "./section"
 
 module Heucristic
   module Untyped
@@ -8,50 +14,53 @@ module Heucristic
       getter gaps : Array(Gap)
 
       def initialize(
-        @root : String,
-        @libraries : Array(String),
+        root : String,
+        libraries : Array(String),
         @calls : Int32,
         @gaps : Array(Gap),
         @unreadable : Array(Disk::Unreadable),
       ) : Nil
+        @roots = Roots.new(root, libraries)
       end
 
-      def fixable? : Bool
-        @gaps.any?(&.section(@root).fixable?)
+      def outstanding?(baseline : Baseline) : Bool
+        keys.any? { |key| !baseline.includes?(key) }
       end
 
-      def render(io : IO, detail : Detail) : Nil
-        by_section = @gaps.group_by(&.section(@root))
-        Section.each do |section|
+      def keys : Array(Key)
+        fixes.map(&.key(@roots))
+      end
+
+      def render(io : IO, output : Output, baseline : Baseline) : Nil
+        case output
+        in Human  then human(io, output, baseline)
+        in Format then machine(io, output, baseline)
+        end
+      end
+
+      private def human(io : IO, output : Human, baseline : Baseline) : Nil
+        printer = Printer.new(io, output.detail, output.styling, @roots, baseline)
+        sections.each { |section, gaps| printer.section(section, gaps) }
+        printer.summary(fixes, @calls)
+        printer.stale(baseline.stale(keys))
+        @unreadable.each { |file| printer.skipped(file) }
+      end
+
+      private def machine(io : IO, format : Format, baseline : Baseline) : Nil
+        annotations = Annotations.new(io, @roots, baseline)
+        sections.each { |section, gaps| annotations.section(section, gaps, format) }
+      end
+
+      private def sections : Array({Section, Array(Gap)})
+        by_section = @gaps.group_by(&.section(@roots))
+        Section.values.compact_map do |section|
           gaps = by_section[section]?
-          next unless gaps
-
-          io.puts section.heading
-          width = gaps.max_of(&.label.size)
-          gaps.sort_by { |gap| {-gap.sites.size, gap.label} }.each do |gap|
-            render_gap(io, gap, width, detail)
-          end
-          io.puts
-        end
-        unknown = @gaps.select(&.section(@root).fixable?).sum(&.sites.size)
-        io.puts "#{unknown} of #{@calls} calls are unknown because of the rows above"
-        @unreadable.each { |file| io.puts "skipped #{shown(file.path)}: #{file.reason}" }
-      end
-
-      private def render_gap(io : IO, gap : Gap, width : Int32, detail : Detail) : Nil
-        place = gap.place
-        io << "  " << gap.sites.size.to_s.rjust(5) << "  " << gap.label.ljust(width)
-        io << "  " << shown(place.path) << ':' << place.line << '\n'
-        return if detail.summary?
-
-        gap.sites.sort_by { |site| {site.path, site.line, site.column} }.each do |site|
-          io << "         " << shown(site.path) << ':' << site.line << ':' << site.column << '\n'
+          {section, gaps} if gaps
         end
       end
 
-      private def shown(path : String) : String
-        base = ([@root] + @libraries).find { |root| path.starts_with?(root + "/") }
-        base ? path[(base.size + 1)..] : path
+      private def fixes : Array(Gap)
+        @gaps.select(&.section(@roots).fixable?)
       end
     end
   end
