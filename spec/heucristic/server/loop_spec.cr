@@ -11,6 +11,10 @@ private def definition_columns(response : Heucristic::Protocol::Response) : Arra
   response.result.try(&.as_a?).try(&.map(&.["range"]["start"]["character"].as_i))
 end
 
+private def from_compiler?(diagnostics : Array(JSON::Any)) : Bool
+  diagnostics.any? { |diagnostic| diagnostic["source"]?.try(&.as_s?) == "crystal" }
+end
+
 private alias Notice = Heucristic::Server::Notice
 private alias Stage = Heucristic::Server::Stage
 
@@ -1217,9 +1221,7 @@ describe Heucristic::Server::Loop, "compiler diagnostics" do
     ]
     ENV["HEUCRISTIC_FAKE_ERRORS"] = frames.to_json
     client.save(broken_uri)
-    published = client.await_diagnostics
-    diagnostics = published.params.try(&.["diagnostics"].as_a) || Array(JSON::Any).new
-    published.params.try(&.["uri"].as_s).should eq(broken_uri)
+    diagnostics = client.await_diagnostics(broken_uri) { |published| from_compiler?(published) }
     diagnostics.size.should eq(1)
     diagnostics[0]["source"].as_s.should eq("crystal")
     diagnostics[0]["severity"].as_i.should eq(1)
@@ -1237,8 +1239,7 @@ describe Heucristic::Server::Loop, "compiler diagnostics" do
 
     ENV.delete("HEUCRISTIC_FAKE_ERRORS")
     client.save(broken_uri)
-    cleared = client.await_diagnostics
-    cleared.params.try(&.["diagnostics"].as_a.size).should eq(0)
+    client.await_diagnostics(broken_uri, &.empty?).should be_empty
     client.shutdown
   end
 
@@ -1257,8 +1258,7 @@ describe Heucristic::Server::Loop, "compiler diagnostics" do
     ]
     ENV["HEUCRISTIC_FAKE_ERRORS"] = frames.to_json
     client.save(broken_uri)
-    published = client.await_diagnostics
-    diagnostics = published.params.try(&.["diagnostics"].as_a) || Array(JSON::Any).new
+    diagnostics = client.await_diagnostics(broken_uri) { |published| from_compiler?(published) }
     diagnostics.map(&.["range"]["start"]["line"].as_i).should eq([1])
     ENV.delete("HEUCRISTIC_FAKE_ERRORS")
     client.shutdown
