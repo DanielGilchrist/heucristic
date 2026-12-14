@@ -56,7 +56,7 @@ module Score
         site : Site,
       ) : Observation
         point = Heucristic::Document::Point.new(site.line, site.column)
-        target = Heucristic::Syntax::Cursor.find(tree, point, path, @version, text.source)
+        target = Heucristic::Syntax::Cursor.find(tree, point, path, @version, text)
         case target
         in Heucristic::Syntax::NoTarget
           Observation.new(path, site, Untargeted.new, nil, nil)

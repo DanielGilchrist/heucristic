@@ -51,7 +51,8 @@ describe "Crystal version regions" do
 
     version = Heucristic::CrystalVersion.parse("1.21.0")
     point = Heucristic::Document::Point.new(3, 11)
-    target = Heucristic::Syntax::Cursor.find(tree, point, "a.cr", version, SOURCE)
+    text = Heucristic::Document::Text.new(SOURCE)
+    target = Heucristic::Syntax::Cursor.find(tree, point, "a.cr", version, text)
     target.should be_a(Heucristic::Syntax::OnDef)
   end
 end

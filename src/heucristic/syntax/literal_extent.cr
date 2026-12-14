@@ -2,6 +2,7 @@ require "compiler/crystal/syntax"
 require "../document/no_region"
 require "../document/point"
 require "../document/region"
+require "../document/text"
 
 module Heucristic
   module Syntax
@@ -13,14 +14,14 @@ module Heucristic
         node : Crystal::StringLiteral | Crystal::StringInterpolation | Crystal::CharLiteral |
                Crystal::BoolLiteral | Crystal::NilLiteral | Crystal::RegexLiteral |
                Crystal::NumberLiteral | Crystal::SymbolLiteral,
-        lines : Array(String),
+        text : Document::Text,
       ) : LiteralExtent | Document::NoRegion
         region = Document::Region.of(node)
         return region if region.is_a?(Document::NoRegion)
 
         case node
         in Crystal::StringLiteral, Crystal::StringInterpolation
-          heredoc(region, lines)
+          heredoc(region, text)
         in Crystal::CharLiteral, Crystal::BoolLiteral, Crystal::NilLiteral, Crystal::RegexLiteral,
            Crystal::NumberLiteral, Crystal::SymbolLiteral
           new([region])
@@ -30,17 +31,17 @@ module Heucristic
       def self.delimiters(
         node : Crystal::ArrayLiteral | Crystal::HashLiteral | Crystal::TupleLiteral |
                Crystal::NamedTupleLiteral | Crystal::RangeLiteral | Crystal::ProcLiteral,
-        lines : Array(String),
+        text : Document::Text,
       ) : LiteralExtent | Document::NoRegion
         case node
         in Crystal::ArrayLiteral
-          bracketed(node, node.name, node.of.try(&.location), lines)
+          bracketed(node, node.name, node.of.try(&.location), text)
         in Crystal::HashLiteral
-          bracketed(node, node.name, node.of.try(&.key.location), lines)
+          bracketed(node, node.name, node.of.try(&.key.location), text)
         in Crystal::TupleLiteral, Crystal::NamedTupleLiteral
-          bracketed(node, nil, nil, lines)
-        in Crystal::RangeLiteral then operator(node, lines)
-        in Crystal::ProcLiteral  then arrow(node, lines)
+          bracketed(node, nil, nil, text)
+        in Crystal::RangeLiteral then operator(node, text)
+        in Crystal::ProcLiteral  then arrow(node, text)
         end
       end
 
@@ -48,10 +49,10 @@ module Heucristic
         regions.any?(&.includes?(point))
       end
 
-      private def self.heredoc(whole : Document::Region, lines : Array(String)) : LiteralExtent
+      private def self.heredoc(whole : Document::Region, text : Document::Text) : LiteralExtent
         return new([whole]) unless whole.first.line < whole.last.line
 
-        written = lines[whole.first.line - 1]?.try(&.[(whole.first.column - 1)..]?)
+        written = text.line?(whole.first.line - 1).try(&.[(whole.first.column - 1)..]?)
         opener = written.try { |text| HEREDOC_OPENER.match(text) }
         return new([whole]) unless opener
 
@@ -66,24 +67,24 @@ module Heucristic
         node : Crystal::ASTNode,
         name : Crystal::ASTNode?,
         element_type : Crystal::Location?,
-        lines : Array(String),
+        text : Document::Text,
       ) : LiteralExtent | Document::NoRegion
         whole = Document::Region.of(node)
         return whole if whole.is_a?(Document::NoRegion)
 
         name_end = name.try(&.end_location)
         from = name_end ? Document::Point.from(name_end).advance(1) : whole.first
-        regions = [opening(from, lines)]
+        regions = [opening(from, text)]
         if element_type
-          regions.concat(before_of(Document::Point.from(element_type), lines))
+          regions.concat(before_of(Document::Point.from(element_type), text))
         else
           regions << Document::Region.new(whole.last, whole.last)
         end
         new(regions)
       end
 
-      private def self.opening(first : Document::Point, lines : Array(String)) : Document::Region
-        line = lines[first.line - 1]?
+      private def self.opening(first : Document::Point, text : Document::Text) : Document::Region
+        line = text.line?(first.line - 1)
         index = line.try(&.index(OPENER, first.column - 1))
         return Document::Region.new(first, first) unless line && index
 
@@ -92,9 +93,9 @@ module Heucristic
 
       private def self.before_of(
         type_start : Document::Point,
-        lines : Array(String),
+        text : Document::Text,
       ) : Array(Document::Region)
-        line = lines[type_start.line - 1]?
+        line = text.line?(type_start.line - 1)
         return Array(Document::Region).new unless line
 
         keyword_end = skip_back(line, type_start.column - 2)
@@ -121,14 +122,14 @@ module Heucristic
 
       private def self.operator(
         node : Crystal::RangeLiteral,
-        lines : Array(String),
+        text : Document::Text,
       ) : LiteralExtent | Document::NoRegion
         whole = Document::Region.of(node)
         return whole if whole.is_a?(Document::NoRegion)
 
         after = node.from.end_location
         start = after ? Document::Point.from(after).advance(1) : whole.first
-        line = lines[start.line - 1]?
+        line = text.line?(start.line - 1)
         return Document::NoRegion.new unless line
 
         column = start.column
@@ -143,12 +144,12 @@ module Heucristic
 
       private def self.arrow(
         node : Crystal::ProcLiteral,
-        lines : Array(String),
+        text : Document::Text,
       ) : LiteralExtent | Document::NoRegion
         first = node.location
         return Document::NoRegion.new unless first
 
-        written = lines[first.line_number - 1]?.try(&.[(first.column_number - 1), 2]?)
+        written = text.line?(first.line_number - 1).try(&.[(first.column_number - 1), 2]?)
         return Document::NoRegion.new unless written == "->"
 
         new([Document::Region.at(first.line_number, first.column_number, first.column_number + 1)])

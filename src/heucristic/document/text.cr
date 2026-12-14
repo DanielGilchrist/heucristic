@@ -31,7 +31,7 @@ module Heucristic
         units = 0_u32
         offset = start
 
-        line_slice(start, stop).each_char do |char|
+        each_char_between(start, stop) do |char|
           break if units >= position.character
           units += utf16_units(char)
           offset += char.bytesize
@@ -40,21 +40,29 @@ module Heucristic
         offset
       end
 
+      def line_count : Int32
+        @line_starts.size
+      end
+
+      def line?(index : Int32) : String?
+        return unless 0 <= index < @line_starts.size
+
+        line_slice(@line_starts[index], line_end(index))
+      end
+
       def point(position : LSProtocol::Position) : Point | OutOfRange
         offset = offset(position)
         return offset if offset.is_a?(OutOfRange)
 
         line = position.line.to_i32
-        column = line_slice(@line_starts[line], offset).size
-        Point.new(line + 1, column + 1)
+        Point.new(line + 1, chars_between(@line_starts[line], offset) + 1)
       end
 
       def point_at(offset : Int32) : Point | OutOfRange
         return OutOfRange.new(0_u32) if offset < 0 || offset > @source.bytesize
 
         line = @line_starts.rindex { |start| start <= offset } || 0
-        column = line_slice(@line_starts[line], offset).size
-        Point.new(line + 1, column + 1)
+        Point.new(line + 1, chars_between(@line_starts[line], offset) + 1)
       end
 
       def position(point : Point) : LSProtocol::Position | OutOfRange
@@ -66,7 +74,7 @@ module Heucristic
         units = 0_u32
         remaining = point.column - 1
 
-        line_slice(start, stop).each_char do |char|
+        each_char_between(start, stop) do |char|
           break if remaining <= 0
           units += utf16_units(char)
           remaining -= 1
@@ -126,6 +134,20 @@ module Heucristic
 
       private def line_slice(start : Int32, stop : Int32) : String
         @source.byte_slice(start, stop - start)
+      end
+
+      private def each_char_between(start : Int32, stop : Int32, & : Char ->) : Nil
+        reader = Char::Reader.new(@source, start)
+        while reader.pos < stop
+          yield reader.current_char
+          reader.next_char
+        end
+      end
+
+      private def chars_between(start : Int32, stop : Int32) : Int32
+        count = 0
+        each_char_between(start, stop) { count += 1 }
+        count
       end
 
       private def utf16_units(char : Char) : UInt32

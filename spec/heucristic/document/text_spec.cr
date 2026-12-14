@@ -54,4 +54,27 @@ describe Heucristic::Document::Text do
     location = Crystal::Location.new(nil, 5, 1)
     text("ab\ncd").span_at(location, 2).should be_nil
   end
+
+  it "converts positions, offsets and points without allocating" do
+    converted = text("héllo 😀 world\nsecond line\n")
+    at = position(0, 10)
+    allocations { converted.offset(at) }.should eq(0)
+    allocations { converted.point(at) }.should eq(0)
+    allocations { converted.point_at(12) }.should eq(0)
+  end
+
+  it "allocates only the position it returns for a point" do
+    converted = text("héllo 😀 world\nsecond line\n")
+    point = Heucristic::Document::Point.new(1, 10)
+    allocations { converted.position(point) }.should eq(1)
+  end
+
+  it "reads one line by index, without its line ending" do
+    converted = text("ab\r\ncd\nef")
+    converted.line?(0).should eq("ab")
+    converted.line?(2).should eq("ef")
+    converted.line?(3).should be_nil
+    converted.line?(-1).should be_nil
+    converted.line_count.should eq(3)
+  end
 end

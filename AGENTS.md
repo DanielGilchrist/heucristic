@@ -487,7 +487,7 @@ Nested constants, aliases, records and enums. Then `def self.x`, `initialize`, p
 
 - Hover and definition on an indexed workspace answer from memory with no parsing and no I/O.
 - Every interactive request has a budget and a spec that fails when it is exceeded.
-- Hot paths get allocation budgets via `assert_allocates_under`. (TODO: decide) That helper does not exist.
+- Hot paths get allocation budgets with `allocations { }` from `spec/support/allocation.cr`, which counts every GC allocation one call makes. Prefer `assert_constant_allocation(small, large) { |input| ... }`, which asserts that allocations don't increase with larger inputs. Use `eq(0)` to assert no allocations are introduced. Never measure with `GC.stats.total_bytes` as Boehm counts it in blocks of up to 4 KB, so one call reads as 0 or 4096.
 - Indexing a file depends only on that file. Keep a spec that indexes it with and without the rest of the workspace and compares.
 - Give collections `initial_capacity:` when the size is known.
 - A speed claim needs a number from a real run.

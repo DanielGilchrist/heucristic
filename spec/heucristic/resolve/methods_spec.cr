@@ -946,3 +946,48 @@ describe Heucristic::Resolve::Methods, "metaclass arguments" do
     admits_metaclass?(type_ref("Animal"), dog).should be_false
   end
 end
+
+private def fillers_then_leaf(count : Int32) : String
+  String.build do |io|
+    count.times do |index|
+      io << "module Outer\n  class Filler" << index << "\n"
+      io << "    def size(x : Int32) : Int32\n      x\n    end\n  end\nend\n\n"
+    end
+    io << "class Leaf\n  def size : Int32\n    1\n  end\nend\n"
+  end
+end
+
+private record WarmLookup,
+  methods : Heucristic::Resolve::Methods,
+  receiver : Heucristic::Resolve::Resolution,
+  call : Heucristic::Resolve::Methods::CallShape
+
+private def warm_lookup(fillers : Int32) : WarmLookup
+  source = fillers_then_leaf(fillers)
+  tree = Heucristic::Syntax.parse(source, "a.cr")
+  raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+  workspace = Heucristic::Index::Workspace.new
+  workspace.update(
+    Heucristic::Index::Collector.collect(
+      "a.cr", Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
+    )
+  )
+  types = Heucristic::Resolve::Types.new(workspace)
+  named = Heucristic::Syntax::Named.new(["Leaf"], false)
+  leaf = types.resolve(named, Heucristic::Resolve::Scope::TOP)
+  methods = Heucristic::Resolve::Methods.new(workspace, types)
+  call = call_shape("size", 0, false)
+  methods.lookup(leaf, call).map(&.qualified).should eq(["Leaf#size"])
+  WarmLookup.new(methods, leaf, call)
+end
+
+describe "Heucristic::Resolve::Methods allocation" do
+  it "allocates no more for a lookup in a workspace ten times the size" do
+    small = warm_lookup(10)
+    large = warm_lookup(100)
+    assert_constant_allocation(small, large) do |warm|
+      warm.methods.lookup(warm.receiver, warm.call)
+    end
+  end
+end

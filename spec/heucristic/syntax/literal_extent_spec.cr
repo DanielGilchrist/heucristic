@@ -1,5 +1,9 @@
 require "../../spec_helper"
 
+private def text(source : String) : Heucristic::Document::Text
+  Heucristic::Document::Text.new(source)
+end
+
 private def parse_value(source : String) : Crystal::ASTNode
   tree = Heucristic::Syntax.parse(source, "a.cr")
   raise "unexpected syntax error" unless tree.is_a?(Crystal::Assign)
@@ -15,7 +19,7 @@ private def whole_of(
   node : Crystal::NumberLiteral | Crystal::StringLiteral | Crystal::StringInterpolation,
   source : String,
 ) : Heucristic::Syntax::LiteralExtent
-  extent = Heucristic::Syntax::LiteralExtent.whole(node, source.lines)
+  extent = Heucristic::Syntax::LiteralExtent.whole(node, text(source))
   raise "unlocated" if extent.is_a?(Heucristic::Document::NoRegion)
 
   extent
@@ -54,7 +58,7 @@ describe Heucristic::Syntax::LiteralExtent do
   it "owns only an array's brackets" do
     source = "x = [1, 2]\n"
     node = parse_value(source).as(Crystal::ArrayLiteral)
-    extent = Heucristic::Syntax::LiteralExtent.delimiters(node, source.lines)
+    extent = Heucristic::Syntax::LiteralExtent.delimiters(node, text(source))
     raise "unlocated" if extent.is_a?(Heucristic::Document::NoRegion)
 
     {5, 10}.each { |column| extent.includes?(point(1, column)).should be_true }
@@ -64,7 +68,7 @@ describe Heucristic::Syntax::LiteralExtent do
   it "owns an array's `of` keyword and the bracket before it" do
     source = "x = [ ] of Int64\n"
     node = parse_value(source).as(Crystal::ArrayLiteral)
-    extent = Heucristic::Syntax::LiteralExtent.delimiters(node, source.lines)
+    extent = Heucristic::Syntax::LiteralExtent.delimiters(node, text(source))
     raise "unlocated" if extent.is_a?(Heucristic::Document::NoRegion)
 
     {5, 7, 9, 10}.each { |column| extent.includes?(point(1, column)).should be_true }
@@ -74,7 +78,7 @@ describe Heucristic::Syntax::LiteralExtent do
   it "owns only a range's operator" do
     source = "x = 1 ... 3\n"
     node = parse_value(source).as(Crystal::RangeLiteral)
-    extent = Heucristic::Syntax::LiteralExtent.delimiters(node, source.lines)
+    extent = Heucristic::Syntax::LiteralExtent.delimiters(node, text(source))
     raise "unlocated" if extent.is_a?(Heucristic::Document::NoRegion)
 
     {7, 8, 9}.each { |column| extent.includes?(point(1, column)).should be_true }
@@ -83,7 +87,7 @@ describe Heucristic::Syntax::LiteralExtent do
 
   it "reports a node without a location as unlocated" do
     unlocated = Crystal::NumberLiteral.new(1)
-    extent = Heucristic::Syntax::LiteralExtent.whole(unlocated, Array(String).new)
+    extent = Heucristic::Syntax::LiteralExtent.whole(unlocated, text(""))
     extent.should be_a(Heucristic::Document::NoRegion)
   end
 end

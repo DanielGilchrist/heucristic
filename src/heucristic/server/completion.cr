@@ -57,7 +57,7 @@ module Heucristic
         return Array(LSProtocol::CompletionItem).new if point.is_a?(Document::OutOfRange)
 
         target = Syntax::Cursor.find(
-          tree, point, request.path, @workspace.crystal_version, probe.source
+          tree, point, request.path, @workspace.crystal_version, probe
         )
         items = case target
                 in Syntax::OnCall then calls(target, prefix)

@@ -116,13 +116,12 @@ describe Heucristic::Index::Generated do
   end
 
   it "compares generated defs against many same-named loaded defs without building strings" do
-    workspace = Heucristic::Index::Workspace.new
-    workspace.update(file("src/user.cr", same_name_defs("User", 200)))
     generated = file("<macros>", same_name_defs("::Other", 50))
-    merge_into(workspace, generated)
-    before = GC.stats.total_bytes
-    merge_into(workspace, generated)
-    (GC.stats.total_bytes - before).should be < 200_000
+    small = Heucristic::Index::Workspace.new
+    small.update(file("src/user.cr", same_name_defs("User", 20)))
+    large = Heucristic::Index::Workspace.new
+    large.update(file("src/user.cr", same_name_defs("User", 200)))
+    assert_constant_allocation(small, large) { |workspace| merge_into(workspace, generated) }
   end
 
   it "types the == a def_equals expansion generates as Bool, other generated defs untouched" do

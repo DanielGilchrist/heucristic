@@ -46,7 +46,11 @@ private def receiver_of(marker : String) : String
   line = SOURCE.lines.index!(&.includes?(marker)) + 1
   column = SOURCE.lines[line - 1].index!(marker) + 1
   target = Heucristic::Syntax::Cursor.find(
-    tree, Heucristic::Document::Point.new(line, column), "a.cr", SPEC_CRYSTAL, SOURCE
+    tree,
+    Heucristic::Document::Point.new(line, column),
+    "a.cr",
+    SPEC_CRYSTAL,
+    Heucristic::Document::Text.new(SOURCE),
   )
   case target
   in Heucristic::Syntax::OnCall        then receiver.of_call(target.node, target.context).to_s
@@ -3669,7 +3673,11 @@ describe Heucristic::Resolve::Receiver, "memoised call results" do
       line = source.lines.index!(&.includes?(marker)) + 1
       column = source.lines[line - 1].index!(".done") + 2
       target = Heucristic::Syntax::Cursor.find(
-        tree, Heucristic::Document::Point.new(line, column), "a.cr", SPEC_CRYSTAL, source
+        tree,
+        Heucristic::Document::Point.new(line, column),
+        "a.cr",
+        SPEC_CRYSTAL,
+        Heucristic::Document::Text.new(source),
       )
       case target
       in Heucristic::Syntax::OnCall then receiver.of_call(target.node, target.context).to_s
@@ -3728,7 +3736,11 @@ describe Heucristic::Resolve::Receiver, "memo contexts that share a fingerprint"
     shims = Heucristic::Index::Shims.new
     receiver = Heucristic::Resolve::Receiver.new(workspace, shims, types, methods)
     target = Heucristic::Syntax::Cursor.find(
-      tree, Heucristic::Document::Point.new(5, 7), "a.cr", SPEC_CRYSTAL, source
+      tree,
+      Heucristic::Document::Point.new(5, 7),
+      "a.cr",
+      SPEC_CRYSTAL,
+      Heucristic::Document::Text.new(source),
     )
     raise "cursor did not land on a call" unless target.is_a?(Heucristic::Syntax::OnCall)
 
@@ -4374,5 +4386,39 @@ describe Heucristic::Resolve::Receiver, "splat block parameters" do
   it "types the parameter before a splat and leaves the splat unknown" do
     receiver_of_size(source, "first.size").should eq("Int32")
     receiver_of_size(source, "rest.size }").should start_with("unknown")
+  end
+end
+
+private def chained(links : Int32) : String
+  String.build do |io|
+    io << "class Link\n  def next_link : Link\n    Link.new\n  end\n\n"
+    io << "  def size : Int32\n    1\n  end\nend\n\n"
+    io << "def run(link : Link)\n  link" << ".next_link" * links << ".size\nend\n"
+  end
+end
+
+describe "Heucristic::Resolve::Receiver memos" do
+  it "answers a memoised call without resolving its chain again" do
+    source = chained(20)
+    tree = Heucristic::Syntax.parse(source, "a.cr")
+    raise "syntax error" if tree.is_a?(Heucristic::Syntax::Broken)
+
+    workspace = Heucristic::Index::Workspace.new
+    text = Heucristic::Document::Text.new(source)
+    workspace.update(Heucristic::Index::Collector.collect("a.cr", text, tree, SPEC_CRYSTAL))
+    types = Heucristic::Resolve::Types.new(workspace)
+    methods = Heucristic::Resolve::Methods.new(workspace, types)
+    receiver = Heucristic::Resolve::Receiver.new(
+      workspace, Heucristic::Index::Shims.new, types, methods
+    )
+    line = source.lines.index!(&.includes?(".size"))
+    column = source.lines[line].index!(".size") + 2
+    target = Heucristic::Syntax::Cursor.find(
+      tree, Heucristic::Document::Point.new(line + 1, column), "a.cr", SPEC_CRYSTAL, text
+    )
+    raise "cursor did not land on a call" unless target.is_a?(Heucristic::Syntax::OnCall)
+
+    receiver.of_call(target.node, target.context).to_s.should eq("Link")
+    allocations { receiver.of_call(target.node, target.context) }.should eq(2)
   end
 end

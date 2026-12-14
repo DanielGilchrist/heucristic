@@ -55,13 +55,13 @@ module Heucristic
 
       def visit(node : Crystal::Def) : Bool
         @defs << node
-        @type_vars.concat(node.free_vars || Array(String).new)
+        node.free_vars.try { |vars| @type_vars.concat(vars) }
         true
       end
 
       def end_visit(node : Crystal::Def) : Nil
         @defs.pop
-        (node.free_vars || Array(String).new).size.times { @type_vars.pop }
+        node.free_vars.try(&.size.times { @type_vars.pop })
       end
 
       def visit(node : Crystal::Call) : Bool
@@ -85,7 +85,7 @@ module Heucristic
         node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::EnumDef | Crystal::LibDef,
       ) : Bool
         @enclosing << identity_of(node.name, node)
-        @type_vars.concat(type_vars_of(node))
+        type_vars_of(node).try { |vars| @type_vars.concat(vars) }
         true
       end
 
@@ -119,7 +119,7 @@ module Heucristic
         node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::EnumDef | Crystal::LibDef,
       ) : Nil
         @enclosing.pop
-        type_vars_of(node).size.times { @type_vars.pop }
+        type_vars_of(node).try(&.size.times { @type_vars.pop })
       end
 
       protected def expansion_of(
@@ -132,10 +132,10 @@ module Heucristic
         Context.new(@enclosing.dup, @type_vars.dup, @defs.last?, @blocks.dup, @nodes.dup, @path)
       end
 
-      private def type_vars_of(node : Crystal::ASTNode) : Array(String)
+      private def type_vars_of(node : Crystal::ASTNode) : Array(String)?
         case node
-        in Crystal::ClassDef, Crystal::ModuleDef then node.type_vars || Array(String).new
-        in Crystal::ASTNode                      then Array(String).new
+        in Crystal::ClassDef, Crystal::ModuleDef then node.type_vars
+        in Crystal::ASTNode                      then nil
         end
       end
 
@@ -151,7 +151,7 @@ module Heucristic
       end
 
       private def qualify(name : Crystal::Path) : String
-        own = name.names.join("::")
+        own = name.names.size == 1 ? name.names.first : name.names.join("::")
         return own if name.global? || @enclosing.empty?
 
         "#{@enclosing.last}::#{own}"

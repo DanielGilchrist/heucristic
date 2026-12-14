@@ -596,7 +596,7 @@ module Heucristic
 
         path = @documents.path(document)
         found = Syntax::Cursor.find(
-          tree, point, path, @workspace.crystal_version, document.text.source
+          tree, point, path, @workspace.crystal_version, document.text
         )
         case found
         in Syntax::NoTarget then found

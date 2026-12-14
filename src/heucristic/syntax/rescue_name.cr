@@ -1,15 +1,16 @@
 require "compiler/crystal/syntax"
+require "../document/text"
 
 module Heucristic
   module Syntax
     module RescueName
       KEYWORD = /\Arescue\s+/
 
-      def self.location(clause : Crystal::Rescue, lines : Array(String)) : Crystal::Location?
+      def self.location(clause : Crystal::Rescue, text : Document::Text) : Crystal::Location?
         start = clause.location
         return unless start && clause.name
 
-        tail = lines[start.line_number - 1]?.try(&.[(start.column_number - 1)..]?)
+        tail = text.line?(start.line_number - 1).try(&.[(start.column_number - 1)..]?)
         keyword = tail.try(&.match(KEYWORD))
         return unless keyword
 

@@ -9,7 +9,11 @@ private def target_at(
   raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
 
   Heucristic::Syntax::Cursor.find(
-    tree, Heucristic::Document::Point.new(line, column), "a.cr", SPEC_CRYSTAL, source
+    tree,
+    Heucristic::Document::Point.new(line, column),
+    "a.cr",
+    SPEC_CRYSTAL,
+    Heucristic::Document::Text.new(source),
   )
 end
 
@@ -162,6 +166,13 @@ describe Heucristic::Syntax::Cursor do
     middle = target_at(source, 1, 13).as?(Heucristic::Syntax::OnPath)
     last = target_at(source, 1, 20).as?(Heucristic::Syntax::OnPath)
     {first.try(&.segment), middle.try(&.segment), last.try(&.segment)}.should eq({0, 1, 2})
+  end
+
+  it "covers a global path up to its last character and no further" do
+    source = "x = ::Outer::Thing\n"
+    target_at(source, 1, 5).as?(Heucristic::Syntax::OnPath).try(&.segment).should eq(0)
+    target_at(source, 1, 18).as?(Heucristic::Syntax::OnPath).try(&.segment).should eq(1)
+    target_at(source, 1, 19).should be_a(Heucristic::Syntax::NoTarget)
   end
 
   describe "index calls" do
@@ -392,7 +403,11 @@ describe Heucristic::Syntax::Cursor do
       number = tree.args[0].restriction.as(Crystal::Generic).type_vars[1]
       number.end_location = number.location
       found = Heucristic::Syntax::Cursor.find(
-        tree, Heucristic::Document::Point.new(1, 30), "a.cr", SPEC_CRYSTAL, source
+        tree,
+        Heucristic::Document::Point.new(1, 30),
+        "a.cr",
+        SPEC_CRYSTAL,
+        Heucristic::Document::Text.new(source),
       )
       found.should be_a(Heucristic::Syntax::NoTarget)
     end
@@ -541,10 +556,63 @@ describe Heucristic::Syntax::Cursor do
           Heucristic::Document::Point.new(position.line, position.column),
           "a.cr",
           SPEC_CRYSTAL,
-          position.source,
+          Heucristic::Document::Text.new(position.source),
         )
         found.should be_a(Heucristic::Syntax::NoTarget)
       end
+    end
+  end
+end
+
+private def growing_class(methods : Int32) : String
+  String.build do |io|
+    io << "module Outer\n  class Big\n"
+    methods.times do |index|
+      io << "    def filler" << index << "(named value : Int32) : Array(Int32)\n"
+      io << "      value.abs\n      \"text\"\n      [value]\n"
+      io << "    rescue error : ArgumentError\n      [1]\n    end\n\n"
+    end
+    io << "    def target(named value : Int32) : Array(Int32)\n"
+    io << "      value.abs\n      \"text\"\n"
+    io << "    rescue error : ArgumentError\n      [1, 2]\n    end\n  end\nend\n"
+  end
+end
+
+private record Located,
+  tree : Crystal::ASTNode,
+  text : Heucristic::Document::Text,
+  point : Heucristic::Document::Point do
+  def find : Heucristic::Syntax::Target | Heucristic::Syntax::NoTarget
+    Heucristic::Syntax::Cursor.find(tree, point, "a.cr", SPEC_CRYSTAL, text)
+  end
+end
+
+private def located(methods : Int32, marker : String, offset : Int32) : Located
+  source = growing_class(methods)
+  tree = Heucristic::Syntax.parse(source, "a.cr")
+  raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+  lines = source.lines
+  line = lines.rindex!(&.includes?(marker))
+  column = lines[line].index!(marker) + offset
+  point = Heucristic::Document::Point.new(line + 1, column + 1)
+  Located.new(tree, Heucristic::Document::Text.new(source), point)
+end
+
+describe "Heucristic::Syntax::Cursor allocation" do
+  {
+    {"value.abs", 6, Heucristic::Syntax::OnCall},
+    {"\"text\"", 1, Heucristic::Syntax::OnLiteral},
+    {"[1, 2]", 0, Heucristic::Syntax::OnLiteral},
+    {"named value", 6, Heucristic::Syntax::OnVar},
+    {"error :", 0, Heucristic::Syntax::OnVar},
+  }.each do |marker, offset, kind|
+    it "allocates no more for #{marker} in a class ten times the size" do
+      small = located(10, marker, offset)
+      large = located(100, marker, offset)
+      large.find.class.should eq(kind)
+
+      assert_constant_allocation(small, large, &.find)
     end
   end
 end

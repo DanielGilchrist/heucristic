@@ -13,12 +13,12 @@ module Score
       getter sites : Array(Site)
 
       def self.sites(tree : Crystal::ASTNode, source : String) : Array(Site)
-        walker = new(source.lines)
+        walker = new(Heucristic::Document::Text.new(source))
         tree.accept(walker)
         walker.sites
       end
 
-      def initialize(@lines : Array(String)) : Nil
+      def initialize(@text : Heucristic::Document::Text) : Nil
         @sites = Array(Site).new
         @written = Set(UInt64).new
         @synthesized = Set(UInt64).new
@@ -285,7 +285,7 @@ module Score
       ) : Nil
         return unless @type_depth.zero?
 
-        extent = Heucristic::Syntax::LiteralExtent.delimiters(node, @lines)
+        extent = Heucristic::Syntax::LiteralExtent.delimiters(node, @text)
         return if extent.is_a?(Heucristic::Document::NoRegion)
 
         first = extent.regions.first.first
@@ -337,7 +337,7 @@ module Score
 
       private def rescue_variable(node : Crystal::Rescue) : Nil
         name = node.name
-        location = Heucristic::Syntax::RescueName.location(node, @lines)
+        location = Heucristic::Syntax::RescueName.location(node, @text)
         add(Kind::LocalDefinition, location, name) if name && location
       end
 
@@ -389,7 +389,7 @@ module Score
       end
 
       private def spelled?(location : Crystal::Location, column : Int32, name : String) : Bool
-        line = @lines[location.line_number - 1]?
+        line = @text.line?(location.line_number - 1)
         return false unless line
 
         written = line[(column - 1)..]?

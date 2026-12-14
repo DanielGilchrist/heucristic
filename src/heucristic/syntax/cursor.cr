@@ -4,6 +4,7 @@ require "./interpolation"
 require "./literal_extent"
 require "./macro_code"
 require "../document/point"
+require "../document/text"
 require "./no_target"
 require "./placements"
 require "./parameter_name"
@@ -14,16 +15,15 @@ module Heucristic
   module Syntax
     class Cursor < Scoped
       getter target : Target?
-      @lines : Array(String)?
 
       def self.find(
         tree : Crystal::ASTNode,
         point : Document::Point,
         path : String?,
         version : CrystalVersion::Detected,
-        source : String,
+        text : Document::Text,
       ) : Target | NoTarget
-        cursor = new(point, path, version, source)
+        cursor = new(point, path, version, text)
         tree.accept(cursor)
         cursor.target || NoTarget.new
       end
@@ -32,10 +32,9 @@ module Heucristic
         @point : Document::Point,
         path : String?,
         version : CrystalVersion::Detected,
-        @source : String,
+        @text : Document::Text,
       ) : Nil
         super(path, version)
-        @lines = nil
       end
 
       def visit(node : Crystal::Def) : Bool
@@ -51,7 +50,7 @@ module Heucristic
       end
 
       def visit(node : Crystal::Path) : Bool
-        if (location = node.location) && over?(location, node.to_s.size)
+        if (location = node.location) && over?(location, written_size(node))
           @target = OnPath.new(node, context, segment_at(node, location))
         end
         @target.nil?
@@ -66,13 +65,17 @@ module Heucristic
 
       def visit(node : Crystal::Rescue) : Bool
         name = node.name
-        location = RescueName.location(node, lines)
-        @target = OnVar.new(name, location, context) if name && over?(location, name.size)
+        return true unless name && spans_point?(node)
+
+        location = RescueName.location(node, @text)
+        @target = OnVar.new(name, location, context) if over?(location, name.size)
         @target.nil?
       end
 
       def visit(node : Crystal::Arg) : Bool
-        location = ParameterName.location(node, @source)
+        return true unless names_point?(node)
+
+        location = ParameterName.location(node, @text)
         @target = OnVar.new(node.name, location, context) if over?(location, node.name.size + 1)
         @target.nil?
       end
@@ -140,7 +143,7 @@ module Heucristic
         node : Crystal::StringLiteral | Crystal::StringInterpolation | Crystal::CharLiteral |
                Crystal::BoolLiteral | Crystal::NilLiteral | Crystal::RegexLiteral,
       ) : Nil
-        return unless @target.nil? && holds?(node) { LiteralExtent.whole(node, lines) }
+        return unless @target.nil? && holds?(node) { LiteralExtent.whole(node, @text) }
 
         @target = OnLiteral.new(node, context)
       end
@@ -149,13 +152,13 @@ module Heucristic
         node : Crystal::ArrayLiteral | Crystal::HashLiteral | Crystal::TupleLiteral |
                Crystal::NamedTupleLiteral | Crystal::RangeLiteral | Crystal::ProcLiteral,
       ) : Nil
-        return unless @target.nil? && holds?(node) { LiteralExtent.delimiters(node, lines) }
+        return unless @target.nil? && holds?(node) { LiteralExtent.delimiters(node, @text) }
 
         @target = OnLiteral.new(node, context)
       end
 
       def end_visit(node : Crystal::NumberLiteral | Crystal::SymbolLiteral) : Nil
-        return unless @target.nil? && holds?(node) { LiteralExtent.whole(node, lines) }
+        return unless @target.nil? && holds?(node) { LiteralExtent.whole(node, @text) }
 
         @target = OnAutocast.new(node, Placements.of(node, @nodes), context)
       end
@@ -164,10 +167,6 @@ module Heucristic
         node : Crystal::MacroIf,
       ) : Index::MacroText::Expansion | Index::MacroText::Undecidable
         Index::MacroText.expand_at(node, @point, @version)
-      end
-
-      private def lines : Array(String)
-        @lines ||= @source.lines
       end
 
       private def segment_at(node : Crystal::Path, location : Crystal::Location) : Int32
@@ -179,9 +178,14 @@ module Heucristic
         node.names.size - 1
       end
 
+      private def written_size(path : Crystal::Path) : Int32
+        separators = path.names.size - (path.global? ? 0 : 1)
+        path.names.sum(&.size) + separators * 2
+      end
+
       private def declared_name(name : Crystal::Path) : Nil
         location = name.location
-        return unless location && over?(location, name.to_s.size)
+        return unless location && over?(location, written_size(name))
 
         @target = OnPath.new(name, context, segment_at(name, location))
       end
@@ -226,6 +230,22 @@ module Heucristic
         return false unless hull.is_a?(Document::Region) && hull.includes?(@point)
 
         inside?(yield)
+      end
+
+      private def spans_point?(node : Crystal::ASTNode) : Bool
+        case (region = Document::Region.of(node))
+        in Document::Region   then region.includes?(@point)
+        in Document::NoRegion then true
+        end
+      end
+
+      private def names_point?(node : Crystal::Arg) : Bool
+        start = node.location
+        return true unless start
+        return false if @point < Document::Point.from(start)
+
+        after = node.restriction.try(&.location) || node.default_value.try(&.location)
+        after.nil? || @point < Document::Point.from(after)
       end
 
       private def inside?(extent : LiteralExtent | Document::NoRegion) : Bool
