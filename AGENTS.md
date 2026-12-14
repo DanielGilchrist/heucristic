@@ -494,8 +494,8 @@ Nested constants, aliases, records and enums. Then `def self.x`, `initialize`, p
 
 ## Concurrency
 
-- The document store is the single source of truth for open buffers and has one writer. `didChange` applies the edit and bumps a revision synchronously, and never waits on analysis.
-- A request snapshots the revision it answers for. If the revision moved it returns `ContentModified`. (TODO: decide) This is not implemented.
+- The document store is the single source of truth for open buffers and has one writer. `didChange` applies the edit and records the client's version synchronously, and never waits on analysis.
+- Requests and edits are handled in order on the loop fiber, so a request always answers for the text current when it arrived. Never return `ContentModified` for an edit still queued: LSP 3.17 says a server should not. If request handling ever moves off the loop fiber, snapshot the version first.
 - Background indexing runs on its own `Fiber::ExecutionContext` and publishes whole immutable index values.
 - An unhandled exception in a fiber does not stop the process. Spawn every fiber through `Fibers`, never a bare `spawn`.
 - Block variables are shared across fibers spawned in a loop. Pass per-worker state as method parameters, and make the loop body a single method call.
