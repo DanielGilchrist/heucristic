@@ -770,10 +770,11 @@ module Heucristic
         return instance_candidates(CoreType::Class.identity) if of.is_a?(TypeVar)
 
         found = Array(Index::Def).new
+        extending = extending_levels(of.identity)
         levels(of.identity).each do |level|
           @workspace.defs_of(level).each { |entry| found << entry if entry.receiver.metaclass? }
+          found.concat(extended_candidates(level)) if extending.includes?(level)
         end
-        found.concat(extended_candidates(of.identity))
         found.concat(instance_candidates(CoreType::Class.identity))
         found
       end
@@ -1119,15 +1120,13 @@ module Heucristic
         default_constructor(type, call)
       end
 
-      private def extended_candidates(type : Index::Identity) : Array(Index::Def)
+      private def extended_candidates(level : Index::Identity) : Array(Index::Def)
         found = Array(Index::Def).new
-        extending_levels(type).each do |level|
-          @workspace.mixins_of(level).each do |mixin|
-            next unless mixin.kind.extend?
+        @workspace.mixins_of(level).each do |mixin|
+          next unless mixin.kind.extend?
 
-            module_name = extended_module(mixin, level)
-            found.concat(instance_candidates(module_name)) if module_name
-          end
+          module_name = extended_module(mixin, level)
+          found.concat(instance_candidates(module_name)) if module_name
         end
         found
       end

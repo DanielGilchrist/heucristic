@@ -1128,6 +1128,41 @@ describe Heucristic::Server::Loop, "completion" do
     completion_labels(client.completion(URI_A, 12, 8)).should eq(["now", "nod"])
     client.shutdown
   end
+
+  it "orders class methods nearest first: the type's own, what it extends, then its ancestors" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      module Helpers
+        def helper_thing : Int32
+          1
+        end
+      end
+
+      class Base
+        def self.base_thing : Int32
+          1
+        end
+      end
+
+      class Child < Base
+        extend Helpers
+
+        def self.own_thing : Int32
+          1
+        end
+      end
+
+      Child.
+      CR
+    client.await_diagnostics
+
+    labels = completion_labels(client.completion(URI_A, 20, 6)) || Array(String).new
+    labels.select(&.ends_with?("_thing")).should eq(["own_thing", "helper_thing", "base_thing"])
+    client.shutdown
+  end
 end
 
 describe Heucristic::Server::Loop, "rename" do
