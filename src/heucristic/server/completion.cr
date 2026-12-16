@@ -22,7 +22,10 @@ module Heucristic
         path : String,
         source_paths : Array(String)
 
-      alias Child = {String, LSProtocol::CompletionItemKind}
+      record TypeChild, name : String, kind : LSProtocol::CompletionItemKind
+      record ConstantChild, name : String, entry : Index::Constant
+
+      alias Child = TypeChild | ConstantChild
 
       REQUIRE_PREFIX = /\A\s*require\s+"([^"]*)\z/
 
@@ -157,7 +160,9 @@ module Heucristic
           next unless name.starts_with?(prefix)
 
           items << LSProtocol::CompletionItem.new(
-            label: name, kind: LSProtocol::CompletionItemKind::Variable
+            label: name,
+            kind: LSProtocol::CompletionItemKind::Variable,
+            label_details: typed_details(@receiver.variable(name, target.context)),
           )
         end
         @workspace.defs_of(Index::TopLevel.new).each do |entry|
@@ -192,10 +197,10 @@ module Heucristic
                     owners
                   end
         parents.each do |parent|
-          children_of(parent).each do |name, kind|
-            next unless name.starts_with?(prefix)
+          children_of(parent).each do |child|
+            next unless child.name.starts_with?(prefix)
 
-            items << LSProtocol::CompletionItem.new(label: name, kind: kind)
+            items << child_item(child)
           end
         end
         items
@@ -222,17 +227,17 @@ module Heucristic
           file.namespaces.each do |entry|
             next unless direct_child?(entry.name, prefix)
 
-            found << {entry.name.lchop(prefix), namespace_kind(entry)}
+            found << TypeChild.new(entry.name.lchop(prefix), namespace_kind(entry))
           end
           file.constants.each do |entry|
             next unless direct_child?(entry.name, prefix)
 
-            found << {entry.name.lchop(prefix), LSProtocol::CompletionItemKind::Constant}
+            found << ConstantChild.new(entry.name.lchop(prefix), entry)
           end
           file.aliases.each do |entry|
             next unless direct_child?(entry.name, prefix)
 
-            found << {entry.name.lchop(prefix), LSProtocol::CompletionItemKind::Class}
+            found << TypeChild.new(entry.name.lchop(prefix), LSProtocol::CompletionItemKind::Class)
           end
         end
         found
@@ -303,6 +308,29 @@ module Heucristic
           io << entry.qualified
           parameter_list(entry).try { |list| io << list }
           Index::Restrictions.write(io, entry.return_type)
+        end
+      end
+
+      private def typed_details(
+        resolution : Resolve::Resolution,
+      ) : LSProtocol::CompletionItemLabelDetails?
+        case resolution
+        in Resolve::Resolved
+          LSProtocol::CompletionItemLabelDetails.new(description: resolution.to_s)
+        in Resolve::Unknown then nil
+        end
+      end
+
+      private def child_item(child : Child) : LSProtocol::CompletionItem
+        case child
+        in TypeChild
+          LSProtocol::CompletionItem.new(label: child.name, kind: child.kind)
+        in ConstantChild
+          LSProtocol::CompletionItem.new(
+            label: child.name,
+            kind: LSProtocol::CompletionItemKind::Constant,
+            label_details: typed_details(@receiver.type_of(child.entry)),
+          )
         end
       end
     end

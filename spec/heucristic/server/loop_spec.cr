@@ -11,6 +11,13 @@ private def definition_columns(response : Heucristic::Protocol::Response) : Arra
   response.result.try(&.as_a?).try(&.map(&.["range"]["start"]["character"].as_i))
 end
 
+private def described(client : LspClient, line : Int32, column : Int32) : Array({String, String?})
+  items = client.completion(URI_A, line, column).result.try(&.["items"].as_a)
+  (items || Array(JSON::Any).new).map do |item|
+    {item["label"].as_s, item["labelDetails"]?.try(&.["description"]?.try(&.as_s))}
+  end
+end
+
 private def from_compiler?(diagnostics : Array(JSON::Any)) : Bool
   diagnostics.any? { |diagnostic| diagnostic["source"]?.try(&.as_s?) == "crystal" }
 end
@@ -1164,6 +1171,31 @@ describe Heucristic::Server::Loop, "completion" do
       {"at", "(hour : Int32, minute : Int32)", "String"},
       {"tick", nil, nil},
     ])
+    client.shutdown
+  end
+
+  it "shows the type of a local or constant beside its label, and nothing when it is unknown" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      module Config
+        LIMIT = 10
+
+        def self.run(other)
+          counter = "a"
+          coun
+          oth
+          LIM
+        end
+      end
+      CR
+    client.await_diagnostics
+
+    described(client, 5, 8).should eq([{"counter", "String"}])
+    described(client, 6, 7).should eq([{"other", nil}])
+    described(client, 7, 7).should eq([{"LIMIT", "Int32"}])
     client.shutdown
   end
 
