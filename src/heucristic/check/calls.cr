@@ -162,22 +162,11 @@ module Heucristic
         end
         return false unless defs.all?(&.visibility.protected?)
         return false unless receiver.is_a?(Resolve::TypeRef)
-        return false unless protected_from_outside?(receiver.identity, context.owner)
+        return false unless @methods.protected_from_outside?(receiver.identity, context.owner)
 
         message = "protected method '#{call.name}' called for #{described(receiver)}"
         findings << Finding.new(:protected_call, message, span)
         true
-      end
-
-      private def protected_from_outside?(receiver : Index::Identity, caller : Index::Owner) : Bool
-        return true if caller.is_a?(Index::TopLevel)
-        return false if caller == receiver
-        return false if @methods.levels(caller).includes?(receiver)
-        return false if @methods.levels(receiver).includes?(caller)
-
-        receiver_root = receiver.name.partition("::")[0]
-        caller_root = caller.name.partition("::")[0]
-        receiver_root != caller_root
       end
 
       private def macro_call(

@@ -307,6 +307,17 @@ module Heucristic
         top_level(call)
       end
 
+      def protected_from_outside?(receiver : Index::Identity, caller : Index::Owner) : Bool
+        return true if caller.is_a?(Index::TopLevel)
+        return false if caller == receiver
+        return false if levels(caller).includes?(receiver)
+        return false if levels(receiver).includes?(caller)
+
+        receiver_root = receiver.name.partition("::")[0]
+        caller_root = caller.name.partition("::")[0]
+        receiver_root != caller_root
+      end
+
       def missing(name : String, receiver : Resolution) : Unknown
         if receiver.is_a?(TypeRef)
           chain = @types.ancestors(receiver.identity)

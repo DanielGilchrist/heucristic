@@ -7,6 +7,7 @@ require "../resolve/methods"
 require "../resolve/types"
 require "../syntax"
 require "../syntax/cursor"
+require "../syntax/well_known"
 require "../syntax/defined_variables"
 require "../requires"
 require "./resolver_caches"
@@ -154,6 +155,7 @@ module Heucristic
         if receiver.is_a?(Resolve::Resolved)
           @methods.candidates(receiver).each do |entry|
             next unless entry.name.starts_with?(prefix)
+            next unless reachable?(entry, call, receiver, target.context)
 
             items << method_item(entry, returned_on(entry, receiver))
           end
@@ -359,6 +361,25 @@ module Heucristic
         )
         resolved = @types.resolve(entry.return_type, scope)
         resolved.is_a?(Resolve::Resolved) ? resolved.to_s : written
+      end
+
+      private def reachable?(
+        entry : Index::Def,
+        call : Crystal::Call,
+        receiver : Resolve::Resolved,
+        context : Syntax::Context,
+      ) : Bool
+        obj = call.obj
+        return true if obj.nil?
+        return true if obj.is_a?(Crystal::Var) && Syntax::WellKnown::SelfName.named?(obj.name)
+
+        case entry.visibility
+        in .public?  then true
+        in .private? then false
+        in .protected?
+          !receiver.is_a?(Resolve::TypeRef) ||
+            !@methods.protected_from_outside?(receiver.identity, context.owner)
+        end
       end
     end
   end

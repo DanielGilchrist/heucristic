@@ -1228,6 +1228,41 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  it "offers private and protected methods only where calling them compiles" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Box
+        def m_open : Nil
+        end
+
+        protected def m_guarded : Nil
+        end
+
+        private def m_secret : Nil
+        end
+
+        def inside(other : Box) : Nil
+          self.m_
+          other.m_
+        end
+      end
+
+      def outside(box : Box) : Nil
+        box.m_
+      end
+      CR
+    client.await_diagnostics
+
+    everything = ["m_open", "m_guarded", "m_secret"]
+    completion_labels(client.completion(URI_A, 11, 11)).should eq(everything)
+    completion_labels(client.completion(URI_A, 12, 12)).should eq(["m_open", "m_guarded"])
+    completion_labels(client.completion(URI_A, 17, 8)).should eq(["m_open"])
+    client.shutdown
+  end
+
   it "orders class methods nearest first: the type's own, what it extends, then its ancestors" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")
