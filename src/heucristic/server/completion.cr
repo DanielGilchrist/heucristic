@@ -153,7 +153,9 @@ module Heucristic
         receiver = @receiver.of_call(call, target.context)
         if receiver.is_a?(Resolve::Resolved)
           @methods.candidates(receiver).each do |entry|
-            items << method_item(entry) if entry.name.starts_with?(prefix)
+            next unless entry.name.starts_with?(prefix)
+
+            items << method_item(entry, returned_on(entry, receiver))
           end
         end
         return items if call.obj
@@ -168,7 +170,9 @@ module Heucristic
           )
         end
         @workspace.defs_of(Index::TopLevel.new).each do |entry|
-          items << method_item(entry) if entry.name.starts_with?(prefix)
+          next unless entry.name.starts_with?(prefix)
+
+          items << method_item(entry, Index::Restrictions.text(entry.return_type))
         end
         items
       end
@@ -267,13 +271,13 @@ module Heucristic
         end
       end
 
-      private def method_item(entry : Index::Def) : LSProtocol::CompletionItem
+      private def method_item(entry : Index::Def, returned : String?) : LSProtocol::CompletionItem
         required = entry.parameters.select do |parameter|
           parameter.kind.positional? && parameter.default.nil?
         end
         details = LSProtocol::CompletionItemLabelDetails.new(
           detail: parameter_list(entry),
-          description: Index::Restrictions.text(entry.return_type),
+          description: returned,
         )
         if required.empty?
           return LSProtocol::CompletionItem.new(
@@ -334,6 +338,27 @@ module Heucristic
             label_details: typed_details(@receiver.type_of(child.entry)),
           )
         end
+      end
+
+      private def returned_on(entry : Index::Def, receiver : Resolve::Resolved) : String?
+        written = Index::Restrictions.text(entry.return_type)
+        return unless written
+
+        owner = entry.owner
+        return written if owner.is_a?(Index::TopLevel)
+
+        instance = receiver.is_a?(Resolve::MetaRef) ? receiver.of : receiver
+        return written unless instance.is_a?(Resolve::TypeRef)
+
+        bindings = @types.bindings(instance, owner)
+        return written if bindings.is_a?(Resolve::Unknown)
+
+        type_vars = @types.type_vars_of(owner) + entry.free_vars
+        scope = Resolve::Scope.new(
+          owner, type_vars, bindings + [Resolve::Binding.new("self", instance)], entry.path
+        )
+        resolved = @types.resolve(entry.return_type, scope)
+        resolved.is_a?(Resolve::Resolved) ? resolved.to_s : written
       end
     end
   end

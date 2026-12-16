@@ -1199,6 +1199,35 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  it "shows return types with the receiver's type arguments filled in" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Box(T)
+        def first_one : T
+        end
+
+        def first_few(n : Int32) : Array(T)
+        end
+
+        def first_mapped(& : T -> U) : Array(U) forall U
+        end
+      end
+
+      def run(box : Box(String))
+        box.first
+      end
+      CR
+    client.await_diagnostics
+
+    described(client, 12, 11).should eq([
+      {"first_one", "String"}, {"first_few", "Array(String)"}, {"first_mapped", "Array(U)"},
+    ])
+    client.shutdown
+  end
+
   it "orders class methods nearest first: the type's own, what it extends, then its ancestors" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")
