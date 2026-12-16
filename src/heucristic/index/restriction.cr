@@ -13,6 +13,14 @@ module Heucristic
         Syntax::TypeReader.read(node)
       end
 
+      def self.text(restriction : Restriction) : String?
+        case restriction
+        in Unrestricted                    then nil
+        in Syntax::TypeReader::Unsupported then restriction.source
+        in Syntax::Type                    then restriction.to_s
+        end
+      end
+
       def self.write(io : IO, restriction : Restriction) : Nil
         case restriction
         in Unrestricted                    then nil

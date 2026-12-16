@@ -1099,7 +1099,7 @@ describe Heucristic::Server::Loop, "completion" do
     completion_labels(client.completion(URI_A, 8, 8)).should eq(["grow", "grown"])
     completion_labels(client.completion(URI_A, 9, 9)).should eq(["Shapes"])
     detail = client.completion(URI_A, 7, 14).result.try(&.["items"][0]["detail"].as_s)
-    detail.should eq("def area : Float64")
+    detail.should eq("Shapes::Circle#area : Float64")
     client.shutdown
   end
 
@@ -1126,6 +1126,44 @@ describe Heucristic::Server::Loop, "completion" do
     client.await_diagnostics
 
     completion_labels(client.completion(URI_A, 12, 8)).should eq(["now", "nod"])
+    client.shutdown
+  end
+
+  it "lists every overload with its parameters and return type beside the label" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Clock
+        def at(hour : Int32) : String
+          ""
+        end
+
+        def at(hour : Int32, minute : Int32) : String
+          ""
+        end
+
+        def tick
+        end
+      end
+
+      Clock.new.
+      CR
+    client.await_diagnostics
+
+    items = client.completion(URI_A, 13, 10).result.try(&.["items"].as_a) || Array(JSON::Any).new
+    shown = items.select { |item| {"at", "tick"}.includes?(item["label"].as_s) }.map do |item|
+      details = item["labelDetails"]?
+      parameters = details.try(&.["detail"]?.try(&.as_s))
+      returned = details.try(&.["description"]?.try(&.as_s))
+      {item["label"].as_s, parameters, returned}
+    end
+    shown.should eq([
+      {"at", "(hour : Int32)", "String"},
+      {"at", "(hour : Int32, minute : Int32)", "String"},
+      {"tick", nil, nil},
+    ])
     client.shutdown
   end
 

@@ -71,7 +71,7 @@ module Heucristic
                    Syntax::NoTarget
                   Array(LSProtocol::CompletionItem).new
                 end
-        items.uniq!(&.label)
+        items.uniq! { |item| {item.label, item.label_details.try(&.detail)} }
         items.reject!(&.label.starts_with?("__"))
         ranked = Array(LSProtocol::CompletionItem).new(items.size)
         items.each_with_index do |item, index|
@@ -79,6 +79,7 @@ module Heucristic
             label: item.label,
             kind: item.kind,
             detail: item.detail,
+            label_details: item.label_details,
             insert_text: item.insert_text,
             insert_text_format: item.insert_text_format,
             text_edit: item.text_edit,
@@ -263,11 +264,16 @@ module Heucristic
         required = entry.parameters.select do |parameter|
           parameter.kind.positional? && parameter.default.nil?
         end
+        details = LSProtocol::CompletionItemLabelDetails.new(
+          detail: parameter_list(entry),
+          description: Index::Restrictions.text(entry.return_type),
+        )
         if required.empty?
           return LSProtocol::CompletionItem.new(
             label: entry.name,
             kind: LSProtocol::CompletionItemKind::Property,
-            detail: entry.signature,
+            detail: qualified_signature(entry),
+            label_details: details,
             insert_text: entry.name,
             insert_text_format: LSProtocol::InsertTextFormat::PlainText,
           )
@@ -279,10 +285,25 @@ module Heucristic
         LSProtocol::CompletionItem.new(
           label: entry.name,
           kind: LSProtocol::CompletionItemKind::Method,
-          detail: entry.signature,
+          detail: qualified_signature(entry),
+          label_details: details,
           insert_text: "#{entry.name}(#{placeholders.join(", ")})",
           insert_text_format: LSProtocol::InsertTextFormat::Snippet,
         )
+      end
+
+      private def parameter_list(entry : Index::Def) : String?
+        return if entry.parameters.empty?
+
+        "(#{entry.parameters.join(", ")})"
+      end
+
+      private def qualified_signature(entry : Index::Def) : String
+        String.build do |io|
+          io << entry.qualified
+          parameter_list(entry).try { |list| io << list }
+          Index::Restrictions.write(io, entry.return_type)
+        end
       end
     end
   end
