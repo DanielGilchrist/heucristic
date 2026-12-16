@@ -1263,6 +1263,37 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  it "completes instance variables after @, inherited ones included, replacing the @ too" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Base
+        @count_base : Int32 = 0
+      end
+
+      class Box < Base
+        @count : String = ""
+        @other : Int32 = 0
+
+        def run : Nil
+          @cou
+        end
+      end
+      CR
+    client.await_diagnostics
+
+    items = client.completion(URI_A, 9, 8).result.try(&.["items"].as_a) || Array(JSON::Any).new
+    shown = items.map do |item|
+      edit = item["textEdit"]
+      start = edit["range"]["start"]["character"].as_i
+      {item["label"].as_s, item["labelDetails"]["description"].as_s, start, edit["newText"].as_s}
+    end
+    shown.should eq([{"@count", "String", 4, "@count"}, {"@count_base", "Int32", 4, "@count_base"}])
+    client.shutdown
+  end
+
   it "orders class methods nearest first: the type's own, what it extends, then its ancestors" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")

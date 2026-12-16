@@ -66,11 +66,11 @@ module Heucristic
           tree, point, request.path, @workspace.crystal_version, probe
         )
         items = case target
-                in Syntax::OnCall then calls(target, prefix)
-                in Syntax::OnPath then paths(target, prefix)
+                in Syntax::OnCall        then calls(target, prefix)
+                in Syntax::OnPath        then paths(target, prefix)
+                in Syntax::OnInstanceVar then instance_vars(target, prefix, request, start)
                 in Syntax::OnDef,
                    Syntax::OnVar,
-                   Syntax::OnInstanceVar,
                    Syntax::OnLiteral,
                    Syntax::OnAutocast,
                    Syntax::OnRequire,
@@ -380,6 +380,45 @@ module Heucristic
           !receiver.is_a?(Resolve::TypeRef) ||
             !@methods.protected_from_outside?(receiver.identity, context.owner)
         end
+      end
+
+      private def instance_vars(
+        target : Syntax::OnInstanceVar,
+        prefix : String,
+        request : Request,
+        start : Int32,
+      ) : Array(LSProtocol::CompletionItem)
+        items = Array(LSProtocol::CompletionItem).new
+        owner = target.context.owner
+        return items if owner.is_a?(Index::TopLevel) || target.name.starts_with?("@@")
+
+        replaced = sigil_span(request.text, start - 1, request.offset)
+        return items unless replaced
+
+        wanted = "@#{prefix}"
+        names = Set(String).new
+        @methods.levels(owner).each do |level|
+          @workspace.instance_vars_of(level).each do |entry|
+            next unless entry.name.starts_with?(wanted) && names.add?(entry.name)
+
+            items << LSProtocol::CompletionItem.new(
+              label: entry.name,
+              kind: LSProtocol::CompletionItemKind::Field,
+              label_details: typed_details(@receiver.instance_var(entry.name, target.context)),
+              text_edit: LSProtocol::TextEdit.new(range: replaced.to_range, new_text: entry.name),
+            )
+          end
+        end
+        items
+      end
+
+      private def sigil_span(text : Document::Text, from : Int32, to : Int32) : Document::Span?
+        first = text.point_at(from)
+        last = text.point_at(to)
+        return if first.is_a?(Document::OutOfRange) || last.is_a?(Document::OutOfRange)
+
+        span = text.span(first, last)
+        span.is_a?(Document::Span) ? span : nil
       end
     end
   end
