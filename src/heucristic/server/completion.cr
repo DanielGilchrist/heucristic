@@ -9,6 +9,7 @@ require "../syntax"
 require "../syntax/cursor"
 require "../syntax/defined_variables"
 require "../requires"
+require "./resolver_caches"
 
 module Heucristic
   module Server
@@ -34,6 +35,7 @@ module Heucristic
         @types : Resolve::Types,
         @methods : Resolve::Methods,
         @receiver : Resolve::Receiver,
+        @caches : ResolverCaches,
       ) : Nil
       end
 
@@ -52,10 +54,10 @@ module Heucristic
         return Array(LSProtocol::CompletionItem).new if parsed.is_a?(Syntax::Broken)
         tree = parsed.is_a?(Syntax::Recovered) ? parsed.tree : parsed
 
-        @workspace.update(Index::Collector.collect(
+        changed = @workspace.update(Index::Collector.collect(
           request.path, probe, tree, @workspace.crystal_version
         ))
-        @types.invalidate
+        @caches.invalidate if changed
         point = probe.point_at(start)
         return Array(LSProtocol::CompletionItem).new if point.is_a?(Document::OutOfRange)
 

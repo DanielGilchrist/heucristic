@@ -91,7 +91,7 @@ module Heucristic
         @sources = SourcePaths.new
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
         @symbols = Symbols.new(@workspace)
-        @completion = Completion.new(@workspace, @types, @methods, @receiver)
+        @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
         @rename = Rename.new
         @index_stdlib = true
         @progress = Progress.new(@transport, false)
