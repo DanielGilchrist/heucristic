@@ -62,6 +62,12 @@ describe Heucristic::Server::Loop, "completion while the file does not parse" do
     {"a def missing its end far above the cursor",
      "class Box\n  def one\n    1\n\n" +
      "  def two\n    name = \"abc\"\n    name.§\n  end\nend", "size"},
+    {"an unclosed call argument above an end", "def run\n  puts(Ti§\nend\n", "Time"},
+    {
+      "an unclosed call argument inside nested ends",
+      "module App\n  struct Roster\n    def run : Nil\n      on(Ti§\n    end\n  end\nend\n",
+      "Time",
+    },
     {"several missing ends and a missing paren at once",
      "class Box\n  def run\n    name = \"abc\"\n" + "    [1].each do |x|\n      name.§", "size"},
   }

@@ -1,3 +1,4 @@
+require "../document/text"
 require "./broken"
 require "./recovered"
 require "./recovery_search"
@@ -24,7 +25,11 @@ module Heucristic
       def candidates(broken : Broken, source : String) : Array(Repair)
         message = broken.message
         if (match = message.match(CLOSER))
-          return [at_end("closed the bracket `#{match[1]}`", source, match[1])]
+          closer = match[1]
+          description = "closed the bracket `#{closer}`"
+          return [
+            at_error(description, broken, source, closer), at_end(description, source, closer),
+          ].compact
         end
         if (closer = literal_closer(message))
           return [at_end("closed the bracket `#{closer}`", source, closer)]
@@ -88,6 +93,22 @@ module Heucristic
         return unless line
 
         Repair.new("closed a string on line #{line + 1}", line_end(source, line), "\"")
+      end
+
+      private def at_error(
+        description : String,
+        broken : Broken,
+        source : String,
+        text : String,
+      ) : Repair?
+        document = Document::Text.new(source)
+        position = document.position(broken.at)
+        return if position.is_a?(Document::OutOfRange)
+
+        offset = document.offset(position)
+        return if offset.is_a?(Document::OutOfRange)
+
+        Repair.new(description, offset, text)
       end
 
       private def at_end(description : String, source : String, text : String) : Repair
