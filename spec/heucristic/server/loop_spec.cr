@@ -1102,6 +1102,32 @@ describe Heucristic::Server::Loop, "completion" do
     detail.should eq("def area : Float64")
     client.shutdown
   end
+
+  it "completes the methods a module makes callable on itself with extend self" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      module Clock
+        extend self
+
+        def now : Int32
+          1
+        end
+
+        def nod : Int32
+          2
+        end
+      end
+
+      Clock.no
+      CR
+    client.await_diagnostics
+
+    completion_labels(client.completion(URI_A, 12, 8)).should eq(["now", "nod"])
+    client.shutdown
+  end
 end
 
 describe Heucristic::Server::Loop, "rename" do
