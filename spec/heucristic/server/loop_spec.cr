@@ -1294,6 +1294,33 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  it "offers the named arguments a call still takes, skipping ones already given" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Box
+        def open(lap : Int32, label_text : String, *, label_size : Int32 = 1) : Nil
+        end
+      end
+
+      def run(box : Box, label_value : String) : Nil
+        box.open(1, la)
+        box.open(la, lap: 1)
+      end
+      CR
+    client.await_diagnostics
+
+    described(client, 6, 16).should eq([
+      {"label_text:", "String"}, {"label_size:", "Int32"}, {"label_value", "String"},
+    ])
+    described(client, 7, 13).should eq([
+      {"label_text:", "String"}, {"label_size:", "Int32"}, {"label_value", "String"},
+    ])
+    client.shutdown
+  end
+
   it "orders class methods nearest first: the type's own, what it extends, then its ancestors" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")

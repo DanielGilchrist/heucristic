@@ -24,6 +24,7 @@ module Heucristic
         path : String,
         source_paths : Array(String)
 
+      record Slot, call : Crystal::Call, position : Int32
       record TypeChild, name : String, kind : LSProtocol::CompletionItemKind
       record ConstantChild, name : String, entry : Index::Constant
 
@@ -162,6 +163,7 @@ module Heucristic
         end
         return items if call.obj
 
+        items.concat(named_arguments(target, prefix))
         variables(target.context).each do |name|
           next unless name.starts_with?(prefix)
 
@@ -419,6 +421,55 @@ module Heucristic
 
         span = text.span(first, last)
         span.is_a?(Document::Span) ? span : nil
+      end
+
+      private def named_arguments(
+        target : Syntax::OnCall,
+        prefix : String,
+      ) : Array(LSProtocol::CompletionItem)
+        items = Array(LSProtocol::CompletionItem).new
+        slot = slot_of(target)
+        return items unless slot
+
+        receiver = @receiver.of_call(slot.call, target.context)
+        return items unless receiver.is_a?(Resolve::Resolved)
+
+        given = slot.call.named_args.try(&.map(&.name)) || Array(String).new
+        seen = Set(String).new
+        @methods.named_on(receiver, slot.call.name, target.context.path).each do |entry|
+          entry.parameters.each_with_index do |parameter, index|
+            next unless parameter.kind.unprefixed?
+            next if parameter.kind.positional? && index < slot.position
+
+            name = parameter.external_name
+            next if given.includes?(name)
+            next unless name.starts_with?(prefix) && seen.add?(name)
+
+            items << LSProtocol::CompletionItem.new(
+              label: "#{name}:",
+              kind: LSProtocol::CompletionItemKind::Property,
+              label_details: LSProtocol::CompletionItemLabelDetails.new(
+                description: Index::Restrictions.text(parameter.restriction)
+              ),
+              insert_text: "#{name}: ",
+              insert_text_format: LSProtocol::InsertTextFormat::PlainText,
+            )
+          end
+        end
+        items
+      end
+
+      private def slot_of(target : Syntax::OnCall) : Slot?
+        child = target.node
+        target.context.ancestors.reverse_each do |node|
+          next if node.same?(child)
+          next unless node.is_a?(Crystal::Call)
+
+          position = node.args.index(&.same?(child))
+          return Slot.new(node, position) if position
+          return
+        end
+        nil
       end
     end
   end
