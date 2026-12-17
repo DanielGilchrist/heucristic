@@ -17,6 +17,7 @@ require "../resolve/receiver"
 require "../resolve/methods"
 require "../index/loader"
 require "./uri"
+require "./watched_files"
 require "./diagnostics"
 require "./decoded_params"
 require "./outcome"
@@ -92,6 +93,8 @@ module Heucristic
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
         @symbols = Symbols.new(@workspace)
         @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
+        @watched = WatchedFiles.new(@workspace, @receiver, @caches)
+        @watching = false
         @rename = Rename.new
         @index_stdlib = true
         @progress = Progress.new(@transport, false)
@@ -118,7 +121,8 @@ module Heucristic
         in .document_formatting? then formatting(request)
         in .code_action?         then code_action(request)
         in .initialized?, .exit?, .did_open?, .did_change?, .did_close?, .did_save?,
-           .publish_diagnostics?, .progress?, .work_done_progress_create?
+           .did_change_watched_files?, .publish_diagnostics?, .progress?,
+           .work_done_progress_create?, .register_capability?
           error(
             request.id,
             Protocol::Encoder::INVALID_REQUEST,
@@ -132,16 +136,17 @@ module Heucristic
         return Silence.new unless method
 
         case method
-        in .exit?        then Stop.new
-        in .did_open?    then did_open(notification)
-        in .did_change?  then did_change(notification)
-        in .did_close?   then did_close(notification)
-        in .did_save?    then did_save(notification)
-        in .initialized? then Silence.new
+        in .exit?                     then Stop.new
+        in .did_open?                 then did_open(notification)
+        in .did_change?               then did_change(notification)
+        in .did_close?                then did_close(notification)
+        in .did_save?                 then did_save(notification)
+        in .did_change_watched_files? then did_change_watched_files(notification)
+        in .initialized?              then register_watchers
         in .initialize?, .shutdown?, .hover?, .definition?, .references?, .document_symbol?,
            .completion?, .rename?, .workspace_symbol?, .document_formatting?, .code_action?,
            .publish_diagnostics?,
-           .progress?, .work_done_progress_create?
+           .progress?, .work_done_progress_create?, .register_capability?
           Log.info("#{notification.method} arrived as a notification and was ignored")
           Silence.new
         end
@@ -255,6 +260,7 @@ module Heucristic
         @unreachable.configure(Options.dead_code?(params.initialization_options), defines)
         supported = params.capabilities.window.try(&.work_done_progress) || false
         @progress = Progress.new(@transport, supported)
+        @watching = WatchedFiles.supported?(params.capabilities)
 
         reply(request.id, LSProtocol::InitializeResult.new(
           capabilities: LSProtocol::ServerCapabilities.new(
@@ -306,6 +312,34 @@ module Heucristic
           Log.info("edit out of range at line #{document.line} in #{params.text_document.uri}")
           Silence.new
         end
+      end
+
+      private def register_watchers : Outcome
+        return Silence.new unless @watching
+
+        request = Protocol::Encoder.request(
+          WatchedFiles::REGISTRATION,
+          Protocol::Method::RegisterCapability,
+          WatchedFiles.registration,
+        )
+        @transport.send(request)
+        Silence.new
+      end
+
+      private def did_change_watched_files(notification : Protocol::Notification) : Outcome
+        params = DecodedParams.decode(notification.params, LSProtocol::DidChangeWatchedFilesParams)
+        return Silence.new if params.is_a?(DecodedParams::Invalid)
+
+        change = @watched.apply(
+          params.changes, @documents.paths, shim_roots, @root, @workspace.crystal_version
+        )
+        change.deleted.each do |path|
+          uri = Uri.from_path(path)
+          @published.forget(uri)
+          publish(uri, nil, @published.for(uri))
+        end
+        sweep if change.touched
+        Silence.new
       end
 
       private def did_close(notification : Protocol::Notification) : Outcome

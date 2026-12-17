@@ -56,6 +56,7 @@ class LspClient
     ameba : String | Bool | Nil = nil,
     dead_code : Bool? = nil,
     defines : Array(String)? = nil,
+    watch_files : Bool = false,
   ) : Heucristic::Protocol::Response
     options = Hash(String, Bool | String | Array(String)).new
     options["stdlib"] = stdlib
@@ -65,9 +66,12 @@ class LspClient
     options["deadCode"] = dead_code unless dead_code.nil?
     options["defines"] = defines unless defines.nil?
     response = request(:initialize, {
-      "processId"             => nil,
-      "rootUri"               => "file://#{root}",
-      "capabilities"          => {"window" => {"workDoneProgress" => progress}},
+      "processId"    => nil,
+      "rootUri"      => "file://#{root}",
+      "capabilities" => {
+        "window"    => {"workDoneProgress" => progress},
+        "workspace" => {"didChangeWatchedFiles" => {"dynamicRegistration" => watch_files}},
+      },
       "initializationOptions" => options,
     })
     notify(:initialized, Hash(String, String).new)
@@ -169,6 +173,15 @@ class LspClient
     loop do
       notification = await_notification(notice, timeout)
       return notification if Heucristic::Server::Stage.read(notification.params) == stage
+    end
+  end
+
+  def await_request(timeout : Time::Span = DEFAULT_TIMEOUT) : Heucristic::Protocol::Request
+    select
+    when request = @requests.receive
+      request
+    when timeout(timeout)
+      raise "timed out waiting for a request from the server"
     end
   end
 

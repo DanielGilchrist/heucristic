@@ -11,6 +11,7 @@ module Heucristic
       DidChange
       DidClose
       DidSave
+      DidChangeWatchedFiles
       PublishDiagnostics
       Hover
       Definition
@@ -23,6 +24,7 @@ module Heucristic
       CodeAction
       Progress
       WorkDoneProgressCreate
+      RegisterCapability
 
       def self.from_wire(name : String) : Method?
         each { |method| return method if method.wire == name }
@@ -39,6 +41,7 @@ module Heucristic
         in .did_change?                then LSProtocol::TEXT_DOCUMENT_DID_CHANGE
         in .did_close?                 then LSProtocol::TEXT_DOCUMENT_DID_CLOSE
         in .did_save?                  then LSProtocol::TEXT_DOCUMENT_DID_SAVE
+        in .did_change_watched_files?  then LSProtocol::WORKSPACE_DID_CHANGE_WATCHED_FILES
         in .publish_diagnostics?       then LSProtocol::TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS
         in .hover?                     then LSProtocol::TEXT_DOCUMENT_HOVER
         in .definition?                then LSProtocol::TEXT_DOCUMENT_DEFINITION
@@ -51,6 +54,7 @@ module Heucristic
         in .code_action?               then LSProtocol::TEXT_DOCUMENT_CODE_ACTION
         in .progress?                  then LSProtocol::PROGRESS
         in .work_done_progress_create? then LSProtocol::WINDOW_WORK_DONE_PROGRESS_CREATE
+        in .register_capability?       then LSProtocol::CLIENT_REGISTER_CAPABILITY
         end
       end
     end
