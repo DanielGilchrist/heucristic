@@ -46,4 +46,26 @@ describe Heucristic::Server::Loop, "files changed outside the editor" do
       FileUtils.rm_rf(root)
     end
   end
+
+  it "keeps a change reported before the initial index finishes" do
+    root = File.join(Dir.tempdir, "heucristic-spec-watched-early-#{Process.pid}")
+    clock = File.join(root, "src", "clock.cr")
+    Dir.mkdir_p(File.dirname(clock))
+    begin
+      write_clock(clock, "Int32")
+      client = LspClient.in_process
+      client.initialize!(root, stdlib: true, watch_files: true)
+      write_clock(clock, "String")
+      watched(client, clock, 2)
+      client.await_notification(Notice::Indexed, 60.seconds)
+
+      uri = "file://#{root}/src/main.cr"
+      client.open(uri, "def run(clock : Clock)\n  clock.now\nend\n")
+      client.await_diagnostics
+      hover_text(client.hover(uri, 1, 9)).to_s.should contain("String")
+      client.shutdown
+    ensure
+      FileUtils.rm_rf(root)
+    end
+  end
 end

@@ -17,6 +17,7 @@ require "../resolve/receiver"
 require "../resolve/methods"
 require "../index/loader"
 require "./uri"
+require "./watch_queue"
 require "./watched_files"
 require "./diagnostics"
 require "./decoded_params"
@@ -94,6 +95,7 @@ module Heucristic
         @symbols = Symbols.new(@workspace)
         @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
         @watched = WatchedFiles.new(@workspace, @receiver, @caches)
+        @watch_queue = WatchQueue.new
         @watching = false
         @rename = Rename.new
         @index_stdlib = true
@@ -178,6 +180,7 @@ module Heucristic
         @macros.restore
         @caches.invalidate
         @documents.each { |document| index_document(document) }
+        apply_watched(@watch_queue.release)
         @transport.send(Protocol::Encoder.notification(
           Notice::Indexed.method,
           IndexedPayload.new(
@@ -330,15 +333,7 @@ module Heucristic
         params = DecodedParams.decode(notification.params, LSProtocol::DidChangeWatchedFilesParams)
         return Silence.new if params.is_a?(DecodedParams::Invalid)
 
-        change = @watched.apply(
-          params.changes, @documents.paths, shim_roots, @root, @workspace.crystal_version
-        )
-        change.deleted.each do |path|
-          uri = Uri.from_path(path)
-          @published.forget(uri)
-          publish(uri, nil, @published.for(uri))
-        end
-        sweep if change.touched
+        apply_watched(@watch_queue.admit(params.changes))
         Silence.new
       end
 
@@ -803,6 +798,20 @@ module Heucristic
 
       private def invalid(id : Protocol::Id, failure : DecodedParams::Invalid) : Reply
         error(id, Protocol::Encoder::INVALID_PARAMS, failure.reason)
+      end
+
+      private def apply_watched(changes : Array(LSProtocol::FileEvent)) : Nil
+        return if changes.empty?
+
+        change = @watched.apply(
+          changes, @documents.paths, shim_roots, @root, @workspace.crystal_version
+        )
+        change.deleted.each do |path|
+          uri = Uri.from_path(path)
+          @published.forget(uri)
+          publish(uri, nil, @published.for(uri))
+        end
+        sweep if change.touched
       end
     end
   end
