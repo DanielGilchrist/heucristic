@@ -80,7 +80,8 @@ module Heucristic
         roots = @session.index_roots
         shim_roots = @session.shim_roots
         events = @events
-        Fibers.detach(:indexer) { Index::Loader.load(roots, shim_roots, version, events) }
+        workers = @session.index_workers
+        Fibers.detach(:indexer) { Index::Loader.load(roots, shim_roots, version, events, workers) }
       end
 
       private def indexing(event : Index::Event) : Nil

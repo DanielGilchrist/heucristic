@@ -13,13 +13,15 @@ module Heucristic
     module Loader
       extend self
 
-      REPORT_EVERY = 32
+      REPORT_EVERY    = 32
+      DEFAULT_WORKERS =  2
 
       def load(
         roots : Array(String),
         shim_roots : Array(String),
         version : CrystalVersion::Detected,
         events : Channel(Event),
+        workers : Int32 = DEFAULT_WORKERS,
       ) : Nil
         started = Time.instant
         generated, shim_paths = glob(shim_roots).partition { |path| generated?(path) }
@@ -28,7 +30,7 @@ module Heucristic
         events.send(Started.new(paths.size))
 
         results = Channel(Indexed?).new(paths.size + 1)
-        workers = Math.min(Fibers::WORKER_THREADS, Math.max(paths.size, 1))
+        workers = workers.clamp(1, Math.max(paths.size, 1))
         project = roots.first?
         Fibers.detach(:indexer) do
           Fibers.parallel(:indexer, workers) do |worker|

@@ -1,8 +1,10 @@
 require "json"
+require "../index/loader"
 require "./linter"
 require "./linter_auto"
 require "./linter_configured"
 require "./linter_disabled"
+require "./invalid_workers"
 require "./linter_setting"
 
 module Heucristic
@@ -44,6 +46,14 @@ module Heucristic
       def stdlib?(raw : JSON::Any?) : Bool
         value = field(raw, "stdlib").try(&.as_bool?)
         value.nil? ? true : value
+      end
+
+      def workers(raw : JSON::Any?) : Int32 | InvalidWorkers
+        value = field(raw, "indexWorkers")
+        return Index::Loader::DEFAULT_WORKERS unless value
+
+        count = value.as_i?
+        count && count > 0 ? count : InvalidWorkers.new(value.to_json)
       end
 
       private def field(raw : JSON::Any?, name : String) : JSON::Any?

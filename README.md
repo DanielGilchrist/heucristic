@@ -78,6 +78,7 @@ Optional `init_options`:
 | `stdlib` | `false` skips indexing the standard library |
 | `compiler` | Path to the `crystal` used for diagnostics on save |
 | `semantic` | Path to `heucristic-semantic` if it isn't next to the server |
+| `indexWorkers` | Threads indexing the workspace at startup, default `2`. More threads mostly wait on the garbage collector's allocation lock, so raising it rarely helps |
 
 ## Trade-offs
 

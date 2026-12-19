@@ -162,6 +162,8 @@ module Heucristic
         @workspace.crystal_version = CrystalDetection.detect
       end
 
+      getter index_workers : Int32 = Index::Loader::DEFAULT_WORKERS
+
       def index_roots : Array(String)
         roots = [@root]
         return roots unless @index_stdlib
@@ -264,6 +266,11 @@ module Heucristic
         supported = params.capabilities.window.try(&.work_done_progress) || false
         @progress = Progress.new(@transport, supported)
         @watching = WatchedFiles.supported?(params.capabilities)
+        case (workers = Options.workers(params.initialization_options))
+        in Int32 then @index_workers = workers
+        in InvalidWorkers
+          Log.info("indexWorkers must be a positive integer, not #{workers.value}")
+        end
 
         reply(request.id, LSProtocol::InitializeResult.new(
           capabilities: LSProtocol::ServerCapabilities.new(
