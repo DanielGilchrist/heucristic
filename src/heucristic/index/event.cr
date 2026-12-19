@@ -12,6 +12,7 @@ module Heucristic
   module Index
     record Started, total : Int32
     record Advanced, done : Int32, total : Int32
+    record ProjectIndexed, files : Array(File), shims : Array(File), sites : Array(Sites)
     record Finished,
       files : Array(File),
       shims : Array(File),
@@ -39,7 +40,7 @@ module Heucristic
       root : String,
       outcome : Check::UnreachableOutcome
 
-    alias Event = Started | Advanced | Finished |
+    alias Event = Started | Advanced | ProjectIndexed | Finished |
                   MacrosStarted | MacrosExpanded | MacrosFailed | MacrosUnavailable |
                   CompilerStarted | CompilerFinished | CompilerFailed | CompilerUnavailable |
                   LintFinished | UnreachableFinished

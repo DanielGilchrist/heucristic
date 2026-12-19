@@ -52,4 +52,38 @@ describe Heucristic::Index::Loader do
       FileUtils.rm_rf(base)
     end
   end
+
+  it "sends once every project file is in, even one that does not parse, before the rest" do
+    base = File.join(Dir.tempdir, "heucristic-spec-loader-first-#{Process.pid}")
+    project = File.join(base, "project")
+    stdlib = File.join(base, "stdlib")
+    Dir.mkdir_p(File.join(project, "src"))
+    Dir.mkdir_p(File.join(project, "lib", "shard"))
+    Dir.mkdir_p(stdlib)
+    begin
+      File.write(File.join(project, "src", "app.cr"), "class App\nend\n")
+      File.write(File.join(project, "src", "broken.cr"), "class Broken\n")
+      File.write(File.join(project, "lib", "shard", "shard.cr"), "class Shard\nend\n")
+      File.write(File.join(stdlib, "string.cr"), "class String\nend\n")
+
+      events = Channel(Heucristic::Index::Event).new(256)
+      Heucristic::Index::Loader.load([project, stdlib], Array(String).new, SPEC_CRYSTAL, events)
+      received = Array(Heucristic::Index::Event).new
+      loop do
+        event = events.receive
+        received << event
+        break if event.is_a?(Heucristic::Index::Finished)
+      end
+
+      first = received.index!(&.is_a?(Heucristic::Index::ProjectIndexed))
+      received.index!(&.is_a?(Heucristic::Index::Finished)).should be > first
+      partial = received.compact_map(&.as?(Heucristic::Index::ProjectIndexed)).first
+      partial.files.map { |file| File.basename(file.path) }.should contain("app.cr")
+      finished = received.compact_map(&.as?(Heucristic::Index::Finished)).first
+      names = finished.files.map { |file| File.basename(file.path) }.sort!
+      names.should eq(["app.cr", "shard.cr", "string.cr"])
+    ensure
+      FileUtils.rm_rf(base)
+    end
+  end
 end

@@ -175,10 +175,14 @@ module Heucristic
         ShimRoots.for(@root)
       end
 
+      def project_indexed(event : Index::ProjectIndexed) : Nil
+        install(event.files, event.shims, event.sites)
+        @caches.invalidate
+        @documents.each { |document| index_document(document) }
+      end
+
       def indexed(event : Index::Finished) : Nil
-        @shims.replace_all(event.shims)
-        @workspace.replace_all(event.files)
-        @workspace.replace_sites(event.sites)
+        install(event.files, event.shims, event.sites)
         @macros.restore
         @caches.invalidate
         @documents.each { |document| index_document(document) }
@@ -819,6 +823,16 @@ module Heucristic
           publish(uri, nil, @published.for(uri))
         end
         sweep if change.touched
+      end
+
+      private def install(
+        files : Array(Index::File),
+        shims : Array(Index::File),
+        sites : Array(Index::Sites),
+      ) : Nil
+        @shims.replace_all(shims)
+        @workspace.replace_all(files)
+        @workspace.replace_sites(sites)
       end
     end
   end

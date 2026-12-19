@@ -89,7 +89,8 @@ module Heucristic
         in Index::Started
           @next_request_id += 1
           @session.progress.begin(event, @next_request_id)
-        in Index::Advanced then @session.progress.advance(event)
+        in Index::Advanced       then @session.progress.advance(event)
+        in Index::ProjectIndexed then @session.project_indexed(event)
         in Index::Finished
           @session.progress.finish(event)
           @session.indexed(event)
