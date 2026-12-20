@@ -55,37 +55,37 @@ module Heucristic
 
       def visit(node : Crystal::Def) : Bool
         @defs << node
-        node.free_vars.try { |vars| @type_vars.concat(vars) }
+        node.free_vars.try { |vars| @type_vars += vars }
         true
       end
 
       def end_visit(node : Crystal::Def) : Nil
         @defs.pop
-        node.free_vars.try(&.size.times { @type_vars.pop })
+        node.free_vars.try { |vars| drop_type_vars(vars.size) }
       end
 
       def visit(node : Crystal::Call) : Bool
-        @blocks << node if node.block
+        @blocks += [node] if node.block
         if (head = Index::RecordHead.of(node))
-          @enclosing << identity_of(head.name, node)
-          @type_vars.concat(head.type_vars)
+          @enclosing += [identity_of(head.name, node)]
+          @type_vars += head.type_vars
         end
         true
       end
 
       def end_visit(node : Crystal::Call) : Nil
-        @blocks.pop if node.block
+        @blocks = @blocks[0, @blocks.size - 1] if node.block
         return unless (head = Index::RecordHead.of(node))
 
-        @enclosing.pop
-        head.type_vars.size.times { @type_vars.pop }
+        @enclosing = @enclosing[0, @enclosing.size - 1]
+        drop_type_vars(head.type_vars.size)
       end
 
       def visit(
         node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::EnumDef | Crystal::LibDef,
       ) : Bool
-        @enclosing << identity_of(node.name, node)
-        type_vars_of(node).try { |vars| @type_vars.concat(vars) }
+        @enclosing += [identity_of(node.name, node)]
+        type_vars_of(node).try { |vars| @type_vars += vars }
         true
       end
 
@@ -118,8 +118,8 @@ module Heucristic
       def end_visit(
         node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::EnumDef | Crystal::LibDef,
       ) : Nil
-        @enclosing.pop
-        type_vars_of(node).try(&.size.times { @type_vars.pop })
+        @enclosing = @enclosing[0, @enclosing.size - 1]
+        type_vars_of(node).try { |vars| drop_type_vars(vars.size) }
       end
 
       protected def expansion_of(
@@ -129,7 +129,13 @@ module Heucristic
       end
 
       protected def context : Context
-        Context.new(@enclosing.dup, @type_vars.dup, @defs.last?, @blocks.dup, @nodes.dup, @path)
+        Context.new(@enclosing, @type_vars, @defs.last?, @blocks, @nodes.dup, @path)
+      end
+
+      private def drop_type_vars(count : Int32) : Nil
+        return if count.zero?
+
+        @type_vars = @type_vars[0, @type_vars.size - count]
       end
 
       private def type_vars_of(node : Crystal::ASTNode) : Array(String)?

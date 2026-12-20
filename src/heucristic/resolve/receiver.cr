@@ -137,7 +137,7 @@ module Heucristic
         exhausted = @depth_exhausted
         result = computed_result(call, frame)
         if exhausted == @depth_exhausted && !unsettled?(result)
-          @memos.call_results[key] = CachedCall.new(call, frame.context.copy, result)
+          @memos.call_results[key] = CachedCall.new(call, frame.context, result)
         end
         result
       end
@@ -1172,7 +1172,7 @@ module Heucristic
         result = computed_result(call, Frame.new(context, Array(Binding).new, visiting))
         if exhausted == @depth_exhausted && !unsettled?(result)
           stored = ConstructionKey.new(key.call, visiting.dup)
-          @memos.constructions[stored] = CachedCall.new(call, context.copy, result)
+          @memos.constructions[stored] = CachedCall.new(call, context, result)
         end
         result
       end

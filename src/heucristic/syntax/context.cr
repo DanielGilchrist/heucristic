@@ -39,12 +39,6 @@ module Heucristic
           same_nodes?(blocks, other.blocks) && same_nodes?(ancestors, other.ancestors)
       end
 
-      def copy : Context
-        Context.new(
-          enclosing.dup, type_vars.dup, def_node, blocks.dup, ancestors.dup, path, instance
-        )
-      end
-
       def instance_code? : Bool
         instance || accessor_block.try(&.receiver.instance?) || false
       end
