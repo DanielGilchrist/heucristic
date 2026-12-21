@@ -11,6 +11,11 @@ require "../index/file_privacy"
 module Heucristic
   module Syntax
     class Scoped < Crystal::Visitor
+      @enclosing : Array(Index::Identity)
+      @type_vars : Array(String)
+      @defs : Array(Crystal::Def)
+      @blocks : Array(Crystal::Call)
+
       def initialize(@path : String?, @version : CrystalVersion::Detected) : Nil
         @privacy = Index::FilePrivacy.new(@path)
         @enclosing = Array(Index::Identity).new

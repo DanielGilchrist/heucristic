@@ -48,6 +48,7 @@ module Heucristic
       end
 
       @focus : String?
+      @current : Group
 
       delegate facts, typed_values, call_results, constructions, block_inputs, yield_scopes,
         expanded, macro_assigned, exit_answers, to: @current

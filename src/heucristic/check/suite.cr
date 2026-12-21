@@ -20,6 +20,8 @@ require "./settled"
 module Heucristic
   module Check
     class Suite
+      @receiver : Resolve::Receiver
+
       def initialize(environment : Environment) : Nil
         @receiver = environment.receiver
         @calls = Calls.new(environment)
