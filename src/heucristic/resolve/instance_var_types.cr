@@ -121,10 +121,17 @@ module Heucristic
         return inference_needed(entry) unless expression && guessable?(expression)
 
         context = Syntax::Context.new(
-          [level], @types.type_vars_of(level), entry.definition, entry.path
+          [level], @types.type_vars_of(level), locals_from(entry), entry.path
         )
         guessed = @typer.type_of(expression, Frame.new(context, Array(Binding).new, visiting))
         guessed.is_a?(Unknown) ? inference_needed(entry) : guessed
+      end
+
+      private def locals_from(entry : Index::InstanceVar) : Crystal::Def?
+        case (place = entry.assigned_in)
+        in Index::InstanceVar::ReadsMethod                               then place.definition
+        in Index::InstanceVar::AtTypeLevel, Index::InstanceVar::InMethod then nil
+        end
       end
 
       private def inference_needed(entry : Index::InstanceVar) : Unknown

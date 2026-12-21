@@ -731,3 +731,24 @@ describe Heucristic::Index::Collector, "lib declaration name spans" do
     covered.sort.should eq(%w[Count Event Handle Mode Native Wide poll])
   end
 end
+
+describe Heucristic::Index::Collector, "where an instance variable is assigned" do
+  it "keeps the method only when the assigned expression reads a variable from it" do
+    file = index(<<-CR)
+      class Box
+        @top = 1
+
+        def initialize(size : Int32)
+          @fixed = 0
+          @sized = size
+        end
+      end
+      CR
+    places = file.instance_vars.to_h do |entry|
+      {entry.name, entry.assigned_in.class.name.split("::").last}
+    end
+    places.should eq({"@top" => "AtTypeLevel", "@fixed" => "InMethod", "@sized" => "ReadsMethod"})
+    file.instance_vars.map { |entry| {entry.name, entry.in_def?} }.to_h
+      .should eq({"@top" => false, "@fixed" => true, "@sized" => true})
+  end
+end

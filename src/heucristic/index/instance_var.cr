@@ -4,6 +4,7 @@ require "../syntax/type_reader"
 require "./origin"
 require "./identity"
 require "./shared_record"
+require "./variable_mention"
 
 module Heucristic
   module Index
@@ -16,7 +17,13 @@ module Heucristic
       origin : Origin,
       expression : Crystal::ASTNode? = nil,
       initialized : Bool = false,
-      definition : Crystal::Def? = nil do
+      assigned_in : AssignedIn = AtTypeLevel.new do
+      record AtTypeLevel
+      record InMethod
+      record ReadsMethod, definition : Crystal::Def
+
+      alias AssignedIn = AtTypeLevel | InMethod | ReadsMethod
+
       def self.build(
         name : String,
         owner : Identity,
@@ -29,11 +36,21 @@ module Heucristic
         definition : Crystal::Def?,
       ) : InstanceVar
         initialized ||= origin.assigned? && definition.nil?
-        new(name, owner, type, path, name_span, origin, expression, initialized, definition)
+        new(
+          name, owner, type, path, name_span, origin, expression, initialized,
+          assigned_in(definition, expression),
+        )
+      end
+
+      def self.assigned_in(definition : Crystal::Def?, expression : Crystal::ASTNode?) : AssignedIn
+        return AtTypeLevel.new unless definition
+        return InMethod.new unless expression && VariableMention.in?(expression)
+
+        ReadsMethod.new(definition)
       end
 
       def in_def? : Bool
-        !definition.nil?
+        !assigned_in.is_a?(AtTypeLevel)
       end
     end
   end
