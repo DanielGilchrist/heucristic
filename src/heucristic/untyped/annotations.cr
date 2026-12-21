@@ -6,6 +6,7 @@ require "./gap"
 require "./order"
 require "./outside"
 require "./place"
+require "./problem"
 require "./roots"
 require "./section"
 
@@ -31,12 +32,12 @@ module Heucristic
       private def quickfix(section : Section, gap : Gap) : Nil
         place = gap.place
         @io << @roots.openable(place.path) << ':' << place.line << ':' << place.column << ": "
-        @io << problem(section, gap) << " (" << calls(gap) << ")\n"
+        @io << Problem.of(section, gap) << " (" << calls(gap) << ")\n"
       end
 
       private def github(section : Section, gap : Gap) : Nil
         @io << "::error" << location(section, gap) << "::"
-        text = "#{problem(section, gap)} (#{calls(gap)}#{defined_at(section, gap)})"
+        text = "#{Problem.of(section, gap)} (#{calls(gap)}#{defined_at(section, gap)})"
         @io << Escape.message(text) << '\n'
       end
 
@@ -64,16 +65,6 @@ module Heucristic
 
         place = gap.place
         "; defined at #{@roots.shown(place.path)}:#{place.line}"
-      end
-
-      private def problem(section : Section, gap : Gap) : String
-        case (fix = gap.fix)
-        in Resolve::Unknown::MissingReturn
-          suffix = section.shim? ? ": add a shim in shims/" : ""
-          "#{fix.definition.qualified} has no return type#{suffix}"
-        in Resolve::Unknown::UndeclaredInstanceVar
-          "#{fix.variable.name} in #{fix.variable.owner.name} needs a declared type"
-        end
       end
 
       private def calls(gap : Gap) : String

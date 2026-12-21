@@ -79,6 +79,7 @@ Optional `init_options`:
 | `compiler` | Path to the `crystal` used for diagnostics on save |
 | `semantic` | Path to `heucristic-semantic` if it isn't next to the server |
 | `indexWorkers` | Threads indexing the workspace at startup, default `2`. More threads mostly wait on the garbage collector's allocation lock, so raising it rarely helps |
+| `untyped` | `true` warns on each call in `src/` that heucristic can't type because of a missing return type or instance variable type (see [Finding untyped calls](#finding-untyped-calls)). Default `false` |
 
 ## Trade-offs
 
@@ -146,7 +147,15 @@ To adopt it gradually, record a "baseline" of what is already untyped with `--ba
   run: heucristic untyped --baseline untyped.txt --format github
 ```
 
-Fixing a row can reveal more untyped calls, so it's a good idea to run it again after typing calls. Running `heucristic` with no arguments, or with `--stdio`, starts the language server.
+Fixing a row can reveal more untyped calls, so it's a good idea to run it again after typing calls. To see them as warnings while you edit, set the `untyped` init option to `true`:
+
+```lua
+vim.lsp.config("heucristic", { init_options = { untyped = true } })
+```
+
+Each warning sits on the call and names what to type. In a chain like `a.b.c`, only the call that lost the type is marked. Rows in a `--baseline` file are still shown.
+
+Running `heucristic` with no arguments, or with `--stdio`, starts the language server.
 
 ## Development
 

@@ -6,6 +6,7 @@ require "./linter_configured"
 require "./linter_disabled"
 require "./invalid_workers"
 require "./linter_setting"
+require "./untyped_warnings"
 
 module Heucristic
   module Server
@@ -41,6 +42,10 @@ module Heucristic
 
       def dead_code?(raw : JSON::Any?) : Bool
         field(raw, "deadCode").try(&.as_bool?) || false
+      end
+
+      def untyped(raw : JSON::Any?) : UntypedWarnings
+        field(raw, "untyped").try(&.as_bool?) ? UntypedWarnings::On : UntypedWarnings::Off
       end
 
       def stdlib?(raw : JSON::Any?) : Bool

@@ -23,6 +23,7 @@ module Heucristic
       PrivateCall
       ProtectedCall
       MacroArgument
+      Untyped
 
       def code : String
         to_s.underscore.gsub('_', '-')

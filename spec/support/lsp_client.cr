@@ -57,6 +57,7 @@ class LspClient
     dead_code : Bool? = nil,
     defines : Array(String)? = nil,
     watch_files : Bool = false,
+    untyped : Bool? = nil,
   ) : Heucristic::Protocol::Response
     options = Hash(String, Bool | String | Array(String)).new
     options["stdlib"] = stdlib
@@ -64,6 +65,7 @@ class LspClient
     options["compiler"] = compiler if compiler
     options["ameba"] = ameba unless ameba.nil?
     options["deadCode"] = dead_code unless dead_code.nil?
+    options["untyped"] = untyped unless untyped.nil?
     options["defines"] = defines unless defines.nil?
     response = request(:initialize, {
       "processId"    => nil,

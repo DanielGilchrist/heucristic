@@ -24,6 +24,10 @@ module Heucristic
         inside?(project, path) && !inside?(File.join(project, "lib"), path)
       end
 
+      def surveys?(path : String) : Bool
+        inside?(File.join(project, "src"), path)
+      end
+
       private def inside?(root : String, path : String) : Bool
         path.starts_with?(root + "/")
       end

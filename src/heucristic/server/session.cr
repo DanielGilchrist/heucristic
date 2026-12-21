@@ -50,6 +50,8 @@ require "./published"
 require "./immediacy"
 require "../check/suite"
 require "../check/settled"
+require "../untyped/inline"
+require "../untyped/roots"
 require "../index/collector"
 require "../index/macro_target"
 
@@ -65,6 +67,8 @@ module Heucristic
       @semantic : String?
 
       @executable : String?
+
+      @untyped : UntypedWarnings
 
       getter progress : Progress
 
@@ -99,6 +103,7 @@ module Heucristic
         @watching = false
         @rename = Rename.new
         @index_stdlib = true
+        @untyped = UntypedWarnings::Off
         @progress = Progress.new(@transport, false)
       end
 
@@ -262,6 +267,7 @@ module Heucristic
         @index_stdlib = Options.stdlib?(params.initialization_options)
         @semantic = Options.semantic(params.initialization_options)
         @executable = Options.compiler(params.initialization_options)
+        @untyped = Options.untyped(params.initialization_options)
         @linter.configure(Options.ameba(params.initialization_options))
         defines = Options.defines(params.initialization_options)
         @macros.defines(defines)
@@ -423,7 +429,17 @@ module Heucristic
         suite = Check::Suite.new(
           Check::Environment.new(@workspace, @types, @methods, @receiver, settled, @root)
         )
-        suite.findings(sites).map { |finding| Diagnostics.warning(finding) }
+        findings = suite.findings(sites) + untyped(sites)
+        findings.map { |finding| Diagnostics.warning(finding) }
+      end
+
+      private def untyped(sites : Index::Sites) : Array(Check::Finding)
+        case @untyped
+        in .off? then Array(Check::Finding).new
+        in .on?
+          roots = Untyped::Roots.new(@root, Array(String).new)
+          Untyped::Inline.new(@receiver, roots).findings(sites)
+        end
       end
 
       private def shimmed?(path : String) : Bool

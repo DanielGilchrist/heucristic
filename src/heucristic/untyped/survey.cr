@@ -10,6 +10,7 @@ require "../resolve/types"
 require "../server/shim_roots"
 require "../syntax"
 require "../syntax/uses"
+require "./fix"
 require "./report"
 require "./unavailable"
 
@@ -87,11 +88,8 @@ module Heucristic
         return unless location
 
         @calls += 1
-        result = @receiver.result_of(site.call, Resolve::Frame.of(site.context))
-        return unless result.is_a?(Resolve::Unknown)
-
-        fix = result.fix
-        return if fix.is_a?(Resolve::Unknown::NoFix)
+        fix = Fix.of(site.call, site.context, @receiver)
+        return unless fix
 
         sites = @sites[fix] ||= Array(Site).new
         sites << Site.new(path, location.line_number, location.column_number)
