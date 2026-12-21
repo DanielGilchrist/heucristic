@@ -74,7 +74,8 @@ module Score
         puts "macros (#{target.wire}): failed (#{result.reason})"
       in Heucristic::Index::MacrosUnavailable
         puts "macros (#{target.wire}): unavailable (#{result.reason})"
-      in Heucristic::Index::Started, Heucristic::Index::Advanced, Heucristic::Index::Finished,
+      in Heucristic::Index::Started, Heucristic::Index::Advanced,
+         Heucristic::Index::ProjectIndexed, Heucristic::Index::Finished,
          Heucristic::Index::MacrosStarted, Heucristic::Index::CompilerStarted,
          Heucristic::Index::CompilerFinished, Heucristic::Index::CompilerFailed,
          Heucristic::Index::CompilerUnavailable, Heucristic::Index::LintFinished,
