@@ -52,6 +52,7 @@ module Score
       @corpus.sites.each do |sites|
         next if skipped?(sites.path)
 
+        @corpus.suite(@corpus.settled).run(sites)
         spent = Time.measure { ROUNDS.times { @corpus.suite(@corpus.settled).run(sites) } }
         timings << Timing.new(@corpus.relative(sites.path), spent.total_milliseconds / ROUNDS)
       end
