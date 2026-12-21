@@ -56,6 +56,8 @@ module Heucristic
         tree = Syntax.parse(source, path)
         return unless tree.is_a?(Crystal::ASTNode)
 
+        @receiver.focus(path)
+
         Syntax::Uses.in(tree, path, @workspace.crystal_version).calls.each do |site|
           note(path, site)
         end

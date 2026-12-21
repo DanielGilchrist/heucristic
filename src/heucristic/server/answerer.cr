@@ -47,6 +47,7 @@ module Heucristic
         text : Document::Text,
         root : String,
       ) : Answer
+        @receiver.focus(path)
         case target
         in Syntax::OnDef  then answer_def(target)
         in Syntax::OnCall then answer_call(target, root)

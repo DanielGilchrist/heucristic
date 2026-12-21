@@ -21,6 +21,7 @@ module Heucristic
   module Check
     class Suite
       def initialize(environment : Environment) : Nil
+        @receiver = environment.receiver
         @calls = Calls.new(environment)
         @inspections = [
           Cases.new(environment),
@@ -34,6 +35,7 @@ module Heucristic
       end
 
       def run(sites : Index::Sites) : Outcome
+        @receiver.focus(sites.path)
         outcome = @calls.run(sites)
         findings = outcome.findings
         @inspections.each(&.run(sites, findings))

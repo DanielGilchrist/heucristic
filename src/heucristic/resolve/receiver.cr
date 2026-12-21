@@ -331,6 +331,10 @@ module Heucristic
         @memos.forget(path)
       end
 
+      def focus(path : String?) : Nil
+        @memos.focus(path)
+      end
+
       def remembered_exit(
         call : Crystal::Call,
         context : Syntax::Context,

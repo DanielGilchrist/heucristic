@@ -42,6 +42,7 @@ module Heucristic
       end
 
       def complete(request : Request) : Array(LSProtocol::CompletionItem)
+        @receiver.focus(request.path)
         source = request.text.source
         required = require_string(source, request.offset)
         return requires(request, required) if required
