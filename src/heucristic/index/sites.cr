@@ -2,10 +2,11 @@ require "compiler/crystal/syntax"
 require "../document/text"
 require "../syntax/uses"
 require "../crystal_version"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record Sites,
+    shared_record Sites,
       path : String,
       text : Document::Text,
       tree : Crystal::ASTNode,

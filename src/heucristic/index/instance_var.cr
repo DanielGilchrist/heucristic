@@ -3,10 +3,11 @@ require "../document/span"
 require "../syntax/type_reader"
 require "./origin"
 require "./identity"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record InstanceVar,
+    shared_record InstanceVar,
       name : String,
       owner : Identity,
       type : Syntax::TypeReader::Outcome,

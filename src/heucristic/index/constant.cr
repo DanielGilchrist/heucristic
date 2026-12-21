@@ -2,10 +2,11 @@ require "../document/span"
 require "../syntax/type"
 require "./evident"
 require "./identity"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record Constant,
+    shared_record Constant,
       identity : Identity,
       path : String,
       name_span : Document::Span,

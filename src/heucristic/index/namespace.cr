@@ -2,10 +2,11 @@ require "../document/span"
 require "./restriction"
 require "./identity"
 require "./class_kind"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record ClassNamespace,
+    shared_record ClassNamespace,
       identity : Identity,
       path : String,
       name_span : Document::Span,
@@ -21,7 +22,7 @@ module Heucristic
       end
     end
 
-    record ModuleNamespace,
+    shared_record ModuleNamespace,
       identity : Identity,
       path : String,
       name_span : Document::Span,
@@ -33,7 +34,7 @@ module Heucristic
       end
     end
 
-    record EnumNamespace,
+    shared_record EnumNamespace,
       identity : Identity,
       path : String,
       name_span : Document::Span,
@@ -46,7 +47,7 @@ module Heucristic
       end
     end
 
-    record LibNamespace,
+    shared_record LibNamespace,
       identity : Identity,
       path : String,
       name_span : Document::Span do
@@ -57,7 +58,7 @@ module Heucristic
       end
     end
 
-    record AnnotationNamespace,
+    shared_record AnnotationNamespace,
       identity : Identity,
       path : String,
       name_span : Document::Span do

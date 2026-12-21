@@ -5,10 +5,11 @@ require "./parameter"
 require "./arity"
 require "./argument_check"
 require "./macro_effect"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record MacroDef,
+    shared_record MacroDef,
       name : String,
       owner : Owner,
       path : String,

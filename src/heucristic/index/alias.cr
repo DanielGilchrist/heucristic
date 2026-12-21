@@ -1,10 +1,11 @@
 require "../document/span"
 require "../syntax/type_reader"
 require "./identity"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record Alias,
+    shared_record Alias,
       identity : Identity,
       target : Syntax::TypeReader::Outcome,
       path : String,

@@ -6,10 +6,11 @@ require "./signature"
 require "./receiver"
 require "./visibility"
 require "./instance_var_read"
+require "./shared_record"
 
 module Heucristic
   module Index
-    record Def,
+    shared_record Def,
       name : String,
       owner : Owner,
       receiver : Receiver,
