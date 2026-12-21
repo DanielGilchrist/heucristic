@@ -29,7 +29,10 @@ module Heucristic
         generated, shim_paths = glob(shim_roots).partition { |path| generated?(path) }
         shim_set = shim_paths.to_set
         project = roots.first?
-        own, rest = glob(roots).reject { |path| shim_set.includes?(path) }.partition do |path|
+        indexable = glob(roots).reject do |path|
+          shim_set.includes?(path) || shard_spec?(path, project)
+        end
+        own, rest = indexable.partition do |path|
           own?(path, project)
         end
         first = own + shim_paths + generated
@@ -77,6 +80,15 @@ module Heucristic
 
       def generated?(path : String) : Bool
         path.includes?("/generated/")
+      end
+
+      def shard_spec?(path : String, project : String?) : Bool
+        return false unless project
+
+        vendored = ::File.join(project, "lib") + "/"
+        return false unless path.starts_with?(vendored)
+
+        path[vendored.size..].split('/', 3)[1]? == "spec"
       end
 
       def index_path(

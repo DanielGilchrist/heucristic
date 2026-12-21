@@ -50,6 +50,7 @@ module Heucristic
           path = Uri.to_path(event.uri.to_s)
           next unless path.is_a?(String) && path.ends_with?(".cr")
           next if open.includes?(path) || Index::Loader.generated?(path)
+          next if Index::Loader.shard_spec?(path, root)
           next if skipped_roots.any? { |skipped| path.starts_with?(skipped + "/") }
 
           case event.type

@@ -53,6 +53,16 @@ describe Heucristic::Index::Loader do
     end
   end
 
+  it "skips a shard's specs, which no program requires" do
+    loader = Heucristic::Index::Loader
+    project = "/work/app"
+    loader.shard_spec?("/work/app/lib/avram/spec/support/helper.cr", project).should be_true
+    loader.shard_spec?("/work/app/lib/avram/src/avram/spec.cr", project).should be_false
+    loader.shard_spec?("/work/app/spec/app_spec.cr", project).should be_false
+    loader.shard_spec?("/work/app/lib/spec/src/spec.cr", project).should be_false
+    loader.shard_spec?("/work/app/lib/avram/spec/x.cr", nil).should be_false
+  end
+
   it "sends once every project file is in, even one that does not parse, before the rest" do
     base = File.join(Dir.tempdir, "heucristic-spec-loader-first-#{Process.pid}")
     project = File.join(base, "project")
@@ -64,6 +74,8 @@ describe Heucristic::Index::Loader do
       File.write(File.join(project, "src", "app.cr"), "class App\nend\n")
       File.write(File.join(project, "src", "broken.cr"), "class Broken\n")
       File.write(File.join(project, "lib", "shard", "shard.cr"), "class Shard\nend\n")
+      Dir.mkdir_p(File.join(project, "lib", "shard", "spec"))
+      File.write(File.join(project, "lib", "shard", "spec", "helper.cr"), "module Helper\nend\n")
       File.write(File.join(stdlib, "string.cr"), "class String\nend\n")
 
       events = Channel(Heucristic::Index::Event).new(256)

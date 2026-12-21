@@ -68,4 +68,29 @@ describe Heucristic::Server::Loop, "files changed outside the editor" do
       FileUtils.rm_rf(root)
     end
   end
+
+  it "ignores a shard's spec file changed on disk" do
+    root = File.join(Dir.tempdir, "heucristic-spec-watched-shard-spec-#{Process.pid}")
+    clock = File.join(root, "src", "clock.cr")
+    helper = File.join(root, "lib", "timer", "spec", "clock_helper.cr")
+    Dir.mkdir_p(File.dirname(clock))
+    Dir.mkdir_p(File.dirname(helper))
+    begin
+      write_clock(clock, "Int32")
+      client = LspClient.in_process
+      client.initialize!(root, watch_files: true)
+      client.await_notification(Notice::Indexed)
+
+      uri = "file://#{root}/src/main.cr"
+      client.open(uri, "def run(clock : Clock)\n  clock.now\nend\n")
+      client.await_diagnostics
+
+      write_clock(helper, "String")
+      watched(client, helper, 1)
+      hover_text(client.hover(uri, 1, 9)).to_s.should_not contain("String")
+      client.shutdown
+    ensure
+      FileUtils.rm_rf(root)
+    end
+  end
 end
