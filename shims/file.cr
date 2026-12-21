@@ -24,3 +24,8 @@ class File
   def self.new(filename : Path | String, mode = "r", perm = DEFAULT_CREATE_PERMISSIONS, encoding = nil, invalid = nil, blocking = nil) : self
   end
 end
+
+class File
+  def self.tempname(prefix : String?, suffix : String?, *, dir : String = Dir.tempdir) : String
+  end
+end

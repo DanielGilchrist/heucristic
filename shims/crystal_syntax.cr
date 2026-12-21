@@ -71,7 +71,72 @@ class Crystal::Expressions
   end
 end
 
+class Crystal::BinaryOp
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Transformer
+  def transform(node : AsmOperand) : Crystal::AsmOperand
+  end
+end
+
 class Crystal::UnaryExpression
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::NamedArgument
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Assign
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::OpAssign
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::MultiAssign
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::VisibilityModifier
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::ControlExpression
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Yield
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Include
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Extend
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Cast
+  def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::NilableCast
   def end_location : Crystal::Location?
   end
 end

@@ -80,6 +80,9 @@ module Enumerable(T)
   def sum(& : T -> U) : U forall U
   end
 
+  def sum(initial : I, & : T -> U) : I | U forall I, U
+  end
+
   def to_h(& : T -> Tuple(K, V)) : Hash(K, V) forall K, V
   end
 

@@ -3,3 +3,6 @@ end
 
 def gets(*args, **options) : String?
 end
+
+def pp(object) : typeof(object)
+end

@@ -11,3 +11,8 @@ module Colorize::ObjectExtensions
   def colorize(fore : Symbol) : Colorize::Object(self)
   end
 end
+
+struct Colorize::Object
+  def toggle(flag) : self
+  end
+end
