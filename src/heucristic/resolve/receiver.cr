@@ -75,6 +75,8 @@ module Heucristic
 
       record ConstructionKey, call : CallKey, visiting : Array(Visit)
 
+      record TypedValue, node : Crystal::ASTNode, result : Resolution
+
       record CachedCall, node : Crystal::Call, context : Syntax::Context, result : Resolution
 
       record Site,
@@ -1225,7 +1227,7 @@ module Heucristic
       private def value_type(value : Crystal::ASTNode, locals : Array(Binding)) : Resolution?
         return unless locals.empty?
 
-        @memos.typed_values[value.object_id]?
+        @memos.typed_values[value.object_id]?.try(&.result)
       end
 
       private def remember_value(
@@ -1233,7 +1235,9 @@ module Heucristic
         typed : Resolution,
         locals : Array(Binding),
       ) : Resolution
-        @memos.typed_values[value.object_id] = typed if locals.empty? && !unsettled?(typed)
+        if locals.empty? && !unsettled?(typed)
+          @memos.typed_values[value.object_id] = TypedValue.new(value, typed)
+        end
         typed
       end
 

@@ -10,7 +10,7 @@ module Heucristic
 
       class Group
         getter facts : Hash(UInt64, BodyFacts)
-        getter typed_values : Hash(UInt64, Resolution)
+        getter typed_values : Hash(UInt64, Receiver::TypedValue)
         getter call_results : Hash(Receiver::CallKey, Receiver::CachedCall)
         getter constructions : Hash(Receiver::ConstructionKey, Receiver::CachedCall)
         getter block_inputs : Hash({UInt64, Int32}, Resolution)
@@ -21,7 +21,7 @@ module Heucristic
         def initialize : Nil
           @exit_answers = Hash(String, Hash(UInt64, Bool)).new
           @facts = Hash(UInt64, BodyFacts).new
-          @typed_values = Hash(UInt64, Resolution).new
+          @typed_values = Hash(UInt64, Receiver::TypedValue).new
           @call_results = Hash(Receiver::CallKey, Receiver::CachedCall).new
           @constructions = Hash(Receiver::ConstructionKey, Receiver::CachedCall).new
           @block_inputs = Hash({UInt64, Int32}, Resolution).new

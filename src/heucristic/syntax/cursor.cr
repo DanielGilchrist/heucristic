@@ -93,6 +93,11 @@ module Heucristic
         @target.nil?
       end
 
+      def visit(node : Crystal::AnnotationDef) : Bool
+        declared_name(node.name)
+        false
+      end
+
       def visit(node : Crystal::Alias) : Bool
         declared_name(node.name)
         @target.nil?

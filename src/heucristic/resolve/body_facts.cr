@@ -1,4 +1,5 @@
 require "compiler/crystal/syntax"
+require "../syntax/assign_targets"
 require "./reassignment"
 require "./local_assignments"
 
@@ -78,10 +79,10 @@ module Heucristic
       end
 
       def visit(node : Crystal::MultiAssign) : Bool
-        node.targets.each do |target|
+        Syntax::AssignTargets.each(node) do |target|
           next unless target.is_a?(Crystal::Var)
 
-          value = LocalAssignments.unpacked(node, target.name)
+          value = Syntax::AssignTargets.value_of(node, target.name)
           remember(target.name, value) if value
         end
         true

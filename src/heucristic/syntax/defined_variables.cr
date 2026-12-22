@@ -1,4 +1,5 @@
 require "compiler/crystal/syntax"
+require "./assign_targets"
 
 module Heucristic
   module Syntax
@@ -30,7 +31,13 @@ module Heucristic
       end
 
       def visit(node : Crystal::MultiAssign) : Bool
-        node.targets.each { |target| @names << target.name if target.is_a?(Crystal::Var) }
+        AssignTargets.each(node) { |target| @names << target.name if target.is_a?(Crystal::Var) }
+        true
+      end
+
+      def visit(node : Crystal::Out) : Bool
+        target = node.exp
+        @names << target.name if target.is_a?(Crystal::Var)
         true
       end
 

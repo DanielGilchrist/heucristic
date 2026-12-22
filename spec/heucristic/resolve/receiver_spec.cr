@@ -3502,6 +3502,16 @@ describe Heucristic::Resolve::Receiver, "macro expansions" do
         value
       end
 
+      macro gathered
+        *value, other = {1, 2}
+        value
+      end
+
+      macro written
+        LibC.time(out value)
+        value
+      end
+
       def maybe : Int32?
       end
 
@@ -3518,6 +3528,8 @@ describe Heucristic::Resolve::Receiver, "macro expansions" do
       def assigned : Nil
         value = 1
         shadow.size
+        gathered.size
+        written.size
         value.size
       end
     end
@@ -3528,6 +3540,8 @@ describe Heucristic::Resolve::Receiver, "macro expansions" do
     expansion_at(source, "shadow.size", "shadow", %(value = "text"\nvalue)),
     expansion_at(source, "nested.size", "nested", "if value = maybe\n  value\nend"),
     expansion_at(source, "branchy.size", "branchy", "if maybe\n  value = 1\nend\nvalue"),
+    expansion_at(source, "gathered.size", "gathered", "*value, other = {1, 2}\nvalue"),
+    expansion_at(source, "written.size", "written", "LibC.time(out value)\nvalue"),
   ]
 
   it "types a macro call from its expansion (crystal run: String)" do
@@ -3540,6 +3554,15 @@ describe Heucristic::Resolve::Receiver, "macro expansions" do
 
   it "keeps the expansion's locals apart from the def's (crystal run: Int32 | Nil)" do
     receiver_of_size(source, "nested.size", expansions).should eq("Int32 | Nil")
+  end
+
+  it "keeps a splat or out local of the expansion apart from the def's" do
+    {"gathered", "written"}.each do |name|
+      receiver_of_size(source, "#{name}.size", expansions).should eq(
+        "unknown (macro: `value` is assigned inside the expansion of `#{name}` " \
+        "where flow decides its type)"
+      )
+    end
   end
 
   it "leaves a local the expansion assigns in a branch unknown (crystal run: Int32 | Nil)" do

@@ -1,4 +1,5 @@
 require "compiler/crystal/syntax"
+require "../syntax/assign_targets"
 require "./terminator"
 require "./local_assignments"
 require "./reassignment"
@@ -185,7 +186,7 @@ module Heucristic
 
           @steps << OrAssigned.new(statement.value, here)
         in Crystal::MultiAssign
-          value = LocalAssignments.unpacked(statement, @name)
+          value = Syntax::AssignTargets.value_of(statement, @name)
           @steps << Assigned.new(value, here) if value
         in Crystal::If
           branches = [Branch.new(true, statement.then), Branch.new(false, statement.else)]
