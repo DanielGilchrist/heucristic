@@ -13,14 +13,17 @@ module Score
     macros : Bool,
     specs : Bool,
     count : Int32?,
-    main : String? do
+    main : String?,
+    seed : Int32 do
     enum Mode
       Scan
       Check
       Features
     end
 
-    record Verification, count : Int32, main : String
+    record Verification, count : Int32, main : String, seed : Int32
+
+    DEFAULT_SEED = 7
 
     def self.parse(args : Array(String)) : Options | Invalid
       first = args[0]?
@@ -34,6 +37,7 @@ module Score
       at = nil
       count = nil
       main = nil
+      seed = DEFAULT_SEED
       defines = Array(String).new
 
       index = project ? 1 : 0
@@ -50,7 +54,7 @@ module Score
           mode = Mode::Features
         when "--specs"
           specs = true
-        when "--only", "--main", "--define", "--at", "--verify"
+        when "--only", "--main", "--define", "--at", "--verify", "--seed"
           value = args[index + 1]?
           return Invalid.new("#{argument} needs a value") unless value
 
@@ -64,6 +68,11 @@ module Score
             return parsed if parsed.is_a?(Invalid)
 
             at = parsed
+          when "--seed"
+            parsed = value.to_i32?
+            return Invalid.new("--seed needs a number, got #{value}") unless parsed
+
+            seed = parsed
           else
             count = value.to_i32?
             return Invalid.new("--verify needs a number, got #{value}") unless count
@@ -74,8 +83,8 @@ module Score
         index += 1
       end
 
-      verification = count && main && count > 0 ? Verification.new(count, main) : nil
-      new(root, mode, why, only, at, verification, defines, macros, specs, count, main)
+      verification = count && main && count > 0 ? Verification.new(count, main, seed) : nil
+      new(root, mode, why, only, at, verification, defines, macros, specs, count, main, seed)
     end
   end
 end

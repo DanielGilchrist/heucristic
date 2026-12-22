@@ -9,8 +9,6 @@ require "./judge"
 module Score
   module Features
     class Verification
-      SEED = 7
-
       def initialize(@corpus : Corpus, @options : Options, @definitions : Set(Place)) : Nil
       end
 
@@ -61,7 +59,8 @@ module Score
 
         calls = pool.select { |observation| observation.site.kind.group.try(&.call?) }
         outcomes = pick(calls, count).compact_map { |observation| outcome_of(observation) }
-        Audit.new(@corpus, @options.only).run(outcomes, Options::Verification.new(count, main))
+        verification = Options::Verification.new(count, main, @options.seed)
+        Audit.new(@corpus, @options.only).run(outcomes, verification)
       end
 
       private def outcome_of(observation : Observation) : Outcome?
@@ -78,7 +77,7 @@ module Score
       end
 
       private def pick(pool : Array(Observation), count : Int32) : Array(Observation)
-        pool.sample(Math.min(count, pool.size), Random.new(SEED))
+        pool.sample(Math.min(count, pool.size), Random.new(@options.seed))
       end
 
       private def where(observation : Observation) : String

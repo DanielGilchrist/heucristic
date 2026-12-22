@@ -11,7 +11,7 @@ module Score
     def run(outcomes : Array(Outcome), verification : Options::Verification) : Nil
       resolved = outcomes.select(&.result.is_a?(Heucristic::Resolve::Resolved))
       verifiable = resolved.reject(&.interpolated)
-      sample = pick(verifiable, verification.count)
+      sample = pick(verifiable, verification)
       puts
       puts "verifying #{sample.size} resolved calls against `crystal tool implementations`"
       left_out = resolved.size - verifiable.size
@@ -28,12 +28,16 @@ module Score
       puts "not verified inside string interpolation: #{left_out}"
     end
 
-    private def pick(verifiable : Array(Outcome), count : Int32) : Array(Outcome)
+    private def pick(
+      verifiable : Array(Outcome),
+      verification : Options::Verification,
+    ) : Array(Outcome)
       only = @only
       if only
         verifiable.select(&.location.ends_with?(only))
       else
-        verifiable.sample(Math.min(count, verifiable.size), Random.new(7))
+        count = Math.min(verification.count, verifiable.size)
+        verifiable.sample(count, Random.new(verification.seed))
       end
     end
 

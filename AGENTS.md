@@ -68,7 +68,7 @@ Rebuild before `bin/probe`, it does not rebuild the server. Anything the probe s
 - `--why`: with `--check`, say why each skipped call was not checkable.
 - `--only <suffix>`: restrict the sweep and timing to one file, for profiling with `sample`.
 - `--at src/file.cr:LINE`: for every call on the line, print the receiver, argument types with `Precision`, candidate defs with verdicts, and the findings within 40 lines. Use it to debug a false positive.
-- `--verify N --main src/x.cr`: re-check N random resolved calls against `crystal tool implementations` from the project root. The wrong bucket, where we disagree with the compiler, must stay empty.
+- `--verify N --main src/x.cr`: re-check N random resolved calls against `crystal tool implementations` from the project root. The wrong bucket, where we disagree with the compiler, must stay empty. The sample is the same every run, so pass `--seed N` to check different calls.
 - `--define <flag>`: a compile-time flag, repeatable.
 - `--features`: hover and definition at every identifier position (calls, locals, ivars, constants, block parameters, def names, requires), bucketed by kind. Lists empty hovers, crashes, positions the cursor can't find and positions with no definition. Exits 2 on any of the first three.
 - `--features --verify N [--main src/x.cr]`: also checks N answered definitions per kind against the source, and calls against the compiler when `--main` is given. Exits 2 on a failure.
