@@ -13,3 +13,36 @@ class Mail
 end
 
 Mail::Inner.new.inner
+
+module Counted
+  macro counts(name)
+    @{{ name.id }}_count = Slice(Int32).new(1, 0)
+    getter {{ name.id }}_rate = 0.5
+    @@{{ name.id }}_top = 1
+
+    def {{ name.id }}_first : Int32
+      @{{ name.id }}_count[0] + @@{{ name.id }}_top
+    end
+  end
+
+  macro included
+    @closed = false
+  end
+
+  def close : Nil
+    @closed = true
+  end
+end
+
+class Tally(T)
+  include Counted
+  counts seen
+  getter plain = 1
+
+  def initialize(@value : T) : Nil
+  end
+end
+
+record Row, field : Int32
+
+Tally.new('c').seen_first

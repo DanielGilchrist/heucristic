@@ -785,6 +785,29 @@ describe Heucristic::Server::Loop, "macro expansion" do
     client.shutdown
   end
 
+  it "types an instance variable a macro creates and jumps to the macro call" do
+    counting = File.expand_path("../../support/fake_counting_semantic", __DIR__)
+    client = LspClient.in_process
+    client.initialize!(root, semantic: counting)
+    client.await_notification(Notice::Indexed)
+    client.await_stage(Notice::Macros, Stage::Done)
+
+    client.open(URI_A, <<-CR)
+      class Shop::Counter
+        def bump : Nil
+          @seen_count
+        end
+      end
+      CR
+    client.await_diagnostics
+    hover_text(client.hover(URI_A, 2, 6)).to_s.should contain("Int32")
+
+    definition = client.definition(URI_A, 2, 6).result.try(&.as_a?)
+    definition.try(&.map(&.["uri"].as_s)).should eq(["file://#{root}/src/sample.cr"])
+    definition.try(&.map(&.["range"]["start"]["line"].as_i)).should eq([1])
+    client.shutdown
+  end
+
   it "answers hover on a def inside an opaque block from the generated def" do
     client = LspClient.in_process
     client.initialize!(root, semantic: fake)

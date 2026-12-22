@@ -1,6 +1,7 @@
 require "compiler/requires"
 require "../../src/heucristic/index/macro_site"
 require "./generated"
+require "./variable"
 
 module Semantic
   module Sites
@@ -24,6 +25,17 @@ module Semantic
     ) : Heucristic::Index::MacroSite
       expanded = real_location(file.expanded_location)
       build(line, type.to_s, file.macro.name, false, file, expanded, private_to)
+    end
+
+    def self.variable(
+      line : Int32,
+      owner : Crystal::Type,
+      variable : Variable,
+      private_to : String?,
+    ) : Heucristic::Index::MacroSite
+      file = variable.file
+      expanded = real_location(file.expanded_location)
+      build(line, owner.to_s, variable.name, false, file, expanded, private_to)
     end
 
     def self.build(

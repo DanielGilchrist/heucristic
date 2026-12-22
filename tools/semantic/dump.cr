@@ -4,9 +4,13 @@ require "../entry_program"
 require "./sites"
 require "./header"
 require "./expansions"
+require "./type_name"
+require "./variable"
 
 module Semantic
   class Dump
+    @type_name : TypeName?
+
     def initialize(@entry : String, @root : String, @defines : Array(String)) : Nil
       @source = String::Builder.new
       @sites = Array(Heucristic::Index::MacroSite).new
@@ -25,7 +29,9 @@ module Semantic
       program.color = false
       program.wants_doc = false
       node, _ = program.top_level_semantic(EntryProgram.parse(@entry))
-      collect(program)
+      declared = TypeLevelVariables.new(program)
+      node.accept(declared)
+      collect(program, declared)
       expansions = Expansions.new(program, @root)
       node.accept(expansions)
       elapsed = Time.instant - started
@@ -47,7 +53,7 @@ module Semantic
       Heucristic::Index::MacroOutput.new(error: error.message || error.class.name).to_json(io)
     end
 
-    private def collect(program : Crystal::Program) : Nil
+    private def collect(program : Crystal::Program, declared : TypeLevelVariables) : Nil
       all_types(program).each do |type|
         next emit_lib(type) if type.is_a?(Crystal::LibType)
 
@@ -64,11 +70,13 @@ module Semantic
           extended = extended_modules(type)
           macros = generated_macros(type)
           parents = ordered_parents(type)
-          if generated.empty? && parents.empty? && extended.empty? && macros.empty?
+          variables = Variable.created_in(type, declared)
+          if generated.empty? && parents.empty? && extended.empty? && macros.empty? &&
+             variables.empty?
             next unless declared_by_macro
           end
 
-          reopen(type, generated, parents, extended, macros, declared_by_macro)
+          reopen(type, generated, parents, extended, macros, variables, declared_by_macro)
         in Crystal::Type then nil
         end
       end
@@ -236,6 +244,7 @@ module Semantic
       parents : Array(String),
       extended : Array(String),
       macros : Array(Crystal::Macro),
+      variables : Array(Variable),
       declared_by_macro : Bool,
     ) : Nil
       @reopenings << Heucristic::Index::Reopening.new(type.to_s, @private_files[type]?)
@@ -249,6 +258,7 @@ module Semantic
           emit("  #{name} = #{member.value}") if member.is_a?(Crystal::Const)
         end
       end
+      variables.each { |variable| emit_variable(type, variable) }
       parents.reverse_each { |parent| emit("  include ::#{parent}") }
       extended.reverse_each { |parent| emit("  extend ::#{parent}") }
       macros.each do |entry|
@@ -265,6 +275,22 @@ module Semantic
       end
       emit("end")
       emit("")
+    end
+
+    private def emit_variable(owner : Crystal::ModuleType, variable : Variable) : Nil
+      type_vars = owner.is_a?(Crystal::GenericType) ? owner.type_vars : Array(String).new
+      type = type_name.of(variable.type, type_vars)
+      return if type.is_a?(TypeName::Private)
+
+      declaration = "#{variable.name} : #{type}"
+      return unless reparses?("class Owner\n#{declaration}\nend")
+
+      @sites << Sites.variable(@line + 1, owner, variable, @private_files[owner]?)
+      emit("  #{declaration}")
+    end
+
+    private def type_name : TypeName
+      @type_name ||= TypeName.new(@private_files.keys.map(&.to_s).to_set)
     end
 
     private def emit_lib(type : Crystal::LibType) : Nil

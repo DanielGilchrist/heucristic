@@ -1,0 +1,5 @@
+#!/bin/sh
+root="$2"
+cat <<JSON
+{"crystal":"test","elapsed_ms":1.0,"source":"class ::Shop::Counter\n  @seen_count : ::Int32\nend\n","files":["$root/src/sample.cr"],"sites":[{"line":2,"owner":"Shop::Counter","name":"@seen_count","metaclass":false,"macro_name":"counts","macro_path":"$root/src/dsl.cr","macro_line":3,"expanded_path":"$root/src/sample.cr","expanded_line":2,"expanded_column":3}]}
+JSON

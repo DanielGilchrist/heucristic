@@ -57,7 +57,10 @@ module Heucristic
             privates.retarget(item.owner).try { |owner| item.copy_with(owner: owner) }
           end,
           file.instance_vars.compact_map do |item|
-            privates.retarget(item.owner).try { |owner| item.copy_with(owner: owner) }
+            owner = privates.retarget(item.owner)
+            next if owner.nil? || settled?(item.name, owner, item.path, workspace, loaded)
+
+            item.copy_with(owner: owner)
           end,
           file.aliases.compact_map do |item|
             privates.retarget(item.identity).try { |identity| item.copy_with(identity: identity) }
@@ -72,6 +75,19 @@ module Heucristic
             privates.retarget(item.owner).try { |owner| item.copy_with(owner: owner) }
           end,
         )
+      end
+
+      private def settled?(
+        name : String,
+        owner : Identity,
+        path : String,
+        workspace : Workspace,
+        loaded : LoadedFiles,
+      ) : Bool
+        workspace.instance_vars_of(owner).any? do |existing|
+          existing.name == name && existing.path != path && loaded.includes?(existing.path) &&
+            (existing.origin.declared? || existing.initialized)
+        end
       end
 
       private def privatised(entry : Def, path : String) : Def

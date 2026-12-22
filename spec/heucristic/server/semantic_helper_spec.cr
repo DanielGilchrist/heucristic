@@ -41,6 +41,28 @@ describe "the semantic helper's site table" do
       declared.map(&.expanded_line).uniq!.should eq([12])
     end
 
+    {
+      {"@seen_count", "::Slice(::Int32)", 39},
+      {"@seen_rate", "::Float64", 39},
+      {"@@seen_top", "::Int32", 39},
+      {"@closed", "::Bool", 38},
+    }.each do |name, type, line|
+      it "declares #{name}, which a macro creates, where the macro is expanded" do
+        output = expanded
+        lines = output.source.try(&.lines) || Array(String).new
+        sites = output.sites.select { |site| site.name == name && site.owner == "Tally(T)" }
+
+        sites.map { |site| lines[site.line - 1].strip }.should eq(["#{name} : #{type}"])
+        sites.map(&.expanded_line).should eq([line])
+      end
+    end
+
+    it "leaves out variables the index reads from the source" do
+      expanded.sites.map(&.name).should_not contain("@plain")
+      expanded.sites.map(&.name).should_not contain("@value")
+      expanded.sites.map(&.name).should_not contain("@field")
+    end
+
     it "expands a macro called through an alias of its owner (crystal run: Slice(UInt8))" do
       found = expanded(EXPANSIONS).expansions.find { |expansion| expansion.name == "[]" }
 

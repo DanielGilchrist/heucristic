@@ -140,4 +140,22 @@ describe Heucristic::Index::Generated do
     returns = merged.defs.map(&.return_type.to_s)
     returns.should eq(["::Bool", "Heucristic::Index::Unrestricted()"])
   end
+
+  {
+    {"nothing", "", true},
+    {"an assignment in a method", "def fill\n    @count = nil\n  end", true},
+    {"a parameter", "def initialize(@count)\n  end", true},
+    {"a declaration of another variable", "@total : Int64?", true},
+    {"a declaration", "@count : Int64?", false},
+    {"a value at type level", "@count = 1", false},
+  }.each do |situation, body, kept|
+    it "#{kept ? "keeps" : "drops"} a generated variable when the source has #{situation}" do
+      workspace = Heucristic::Index::Workspace.new
+      workspace.update(file("src/user.cr", "class User\n  #{body}\nend\n"))
+      generated = file("<macros>", "class ::User\n  @count : ::Int32\nend\n")
+
+      names = merge_into(workspace, generated).instance_vars.map(&.name)
+      names.should eq(kept ? ["@count"] : Array(String).new)
+    end
+  end
 end
