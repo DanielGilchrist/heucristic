@@ -43,9 +43,25 @@ module Score
       end
 
       private def covers?(ours : Resolution, theirs : Resolution) : Bool
-        UnionRef.members_of(theirs).all? do |member|
-          UnionRef.members_of(ours).any? { |candidate| accepts?(candidate, member) }
+        return true if ours == theirs
+
+        candidates = UnionRef.members_of(unaliased(ours))
+        UnionRef.members_of(unaliased(theirs)).all? do |member|
+          candidates.any? { |candidate| accepts?(candidate, member) }
         end
+      end
+
+      private def unaliased(type : Resolution) : Resolution
+        return type unless type.is_a?(TypeRef) && type.arguments.empty?
+        identity = type.identity
+        return type unless identity.is_a?(Heucristic::Index::Public)
+
+        named = Heucristic::Syntax::Named.new(identity.name.split("::"), true)
+        scope = Heucristic::Resolve::Scope.new(
+          Heucristic::Index::TopLevel.new, Array(String).new
+        )
+        resolved = @types.resolve(named, scope)
+        resolved.is_a?(UnionRef) ? resolved : type
       end
 
       private def merged?(ours : Resolution, theirs : Resolution) : Bool
@@ -57,7 +73,8 @@ module Score
       end
 
       private def accepts?(wanted : Resolution, given : Resolution) : Bool
-        return true if wanted == given || wanted.is_a?(TypeVar) || (empty?(wanted) && empty?(given))
+        return true if wanted.to_s == given.to_s || wanted.is_a?(TypeVar)
+        return true if empty?(wanted) && empty?(given)
         return true if given.is_a?(TypeRef) && given.is?(:no_return)
         if wanted.is_a?(MetaRef) && given.is_a?(MetaRef)
           return accepts?(wanted.of, given.of)

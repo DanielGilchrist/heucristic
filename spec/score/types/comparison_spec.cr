@@ -9,6 +9,7 @@ private VERDICTS = {
   {"Leaf", "Leaf+", "Same"},
   {"Void", "Nil", "Same"},
   {"NamedTuple(a: Int32)", "NamedTuple(a: Int32)", "Same"},
+  {"Array(Nested)", "Array(Int32 | Array(Nested))", "Same"},
   {"Int32 | Nil", "Int32", "Wider"},
   {"Base", "Leaf", "Wider"},
   {"Base.class", "Leaf.class", "Wider"},
@@ -32,6 +33,8 @@ private SOURCE = <<-CR
 
   class Other < Base
   end
+
+  alias Nested = Int32 | Array(Nested)
   CR
 
 private def types_over(source : String) : Heucristic::Resolve::Types
