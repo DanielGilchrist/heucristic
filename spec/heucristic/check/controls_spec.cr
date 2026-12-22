@@ -1,6 +1,6 @@
 require "../../spec_helper"
 
-private def misplaced(source : String) : Array(String)
+private def misplaced(source : String, expanded : Bool = true) : Array(String)
   tree = Heucristic::Syntax.parse(source, "a.cr")
   raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
 
@@ -15,7 +15,7 @@ private def misplaced(source : String) : Array(String)
     workspace, Heucristic::Index::Shims.new, types, methods
   )
   settled = Heucristic::Check::Settled.new(
-    workspace, types, methods.descendants, true, Set(String).new, Set{"a.cr"}, "/project",
+    workspace, types, methods.descendants, expanded, Set(String).new, Set{"a.cr"}, "/project",
     Array(String).new
   )
   environment = Heucristic::Check::Environment.new(
@@ -26,6 +26,25 @@ private def misplaced(source : String) : Array(String)
 end
 
 describe Heucristic::Check::Controls do
+  it "allows a return in a call that may be a macro only until macros have expanded" do
+    source = <<-CR
+      class Page
+        get "/x" do
+          return
+        end
+        Routes.get "/y" do
+          return
+        end
+      end
+      [1].each { return }
+      return
+      CR
+    misplaced(source, expanded: false).should eq(
+      ["9: can't return from top level", "10: can't return from top level"]
+    )
+    misplaced(source).map(&.to_i(strict: false)).should eq([3, 6, 9, 10])
+  end
+
   it "allows a return inside an accessor's lazy block, which the macro inlines into its method" do
     source = <<-CR
       class Report

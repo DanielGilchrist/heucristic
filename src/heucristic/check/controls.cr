@@ -12,9 +12,11 @@ module Heucristic
       include Inspection
 
       @workspace : Index::Workspace
+      @settled : Settled
 
       def initialize(environment : Environment) : Nil
         @workspace = environment.workspace
+        @settled = environment.settled
       end
 
       def run(sites : Index::Sites, findings : Array(Finding)) : Nil
@@ -38,6 +40,7 @@ module Heucristic
         return unless message
         return if site.context.ancestors.any?(Crystal::ProcLiteral)
         return if MacroArguments.within?(site.context.ancestors, @workspace)
+        return if !@settled.expanded? && unexpanded_macro?(site.context.ancestors)
         location = node.location
         return unless location
 
@@ -45,6 +48,15 @@ module Heucristic
         return unless span
 
         findings << Finding.new(:misplaced_control, message, span)
+      end
+
+      private def unexpanded_macro?(ancestors : Array(Crystal::ASTNode)) : Bool
+        ancestors.any? do |node|
+          next false unless node.is_a?(Crystal::Call)
+
+          receiver = node.obj
+          receiver.nil? || receiver.is_a?(Crystal::Path)
+        end
       end
 
       private def looped?(ancestors : Array(Crystal::ASTNode)) : Bool

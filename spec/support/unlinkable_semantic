@@ -1,0 +1,4 @@
+#!/bin/sh
+cat <<'JSON'
+{"error":"while requiring \"./views\"","trace":"In src/main.cr:1:1\n\nError: while requiring \"./views\"\n\nError: library not found for -lgc"}
+JSON

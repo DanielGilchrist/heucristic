@@ -74,11 +74,17 @@ module Heucristic
           return Index::MacrosUnavailable.new(target, crystal_path.reason)
         end
 
+        library_path = CrystalEnv.library_path
+        if library_path.is_a?(CrystalEnv::Unavailable)
+          return Index::MacrosUnavailable.new(target, library_path.reason)
+        end
+
+        environment = {"CRYSTAL_PATH" => crystal_path, "CRYSTAL_LIBRARY_PATH" => library_path}
         loop do
           entry = entry_for(root, target)
           return Index::MacrosUnavailable.new(target, entry.reason) unless entry.is_a?(String)
 
-          event = run(helper, entry, root, crystal_path, target)
+          event = run(helper, entry, root, environment, target)
           return event unless event.is_a?(Index::MacrosFailed)
 
           culprit = culprit(entry, event.trace, candidates(root, target), root)
@@ -148,7 +154,7 @@ module Heucristic
         helper : String,
         entry : String,
         root : String,
-        crystal_path : String,
+        environment : Hash(String, String),
         target : Index::MacroTarget,
       ) : Index::Event
         output = IO::Memory.new
@@ -157,7 +163,7 @@ module Heucristic
         status = Process.run(
           helper,
           [entry, root] + @defines.map { |flag| "-D#{flag}" },
-          env: {"CRYSTAL_PATH" => crystal_path},
+          env: environment,
           chdir: root,
           output: output,
           error: errors,
@@ -169,7 +175,8 @@ module Heucristic
 
         parsed = Index::MacroOutput.from_json(output.to_s)
         if (error = parsed.error)
-          return Index::MacrosFailed.new(target, error, parsed.trace || error)
+          trace = parsed.trace || error
+          return Index::MacrosFailed.new(target, failure_line(trace, error), trace)
         end
 
         source = parsed.source

@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ -n "$CRYSTAL_LIBRARY_PATH" ]; then
+  echo "{\"crystal\":\"test\",\"elapsed_ms\":1.0,\"source\":\"\",\"files\":[\"$2/src/sample.cr\"],\"sites\":[]}"
+else
+  echo '{"error":"CRYSTAL_LIBRARY_PATH is not set"}'
+fi

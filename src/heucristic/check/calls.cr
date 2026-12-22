@@ -175,7 +175,7 @@ module Heucristic
         span : Document::Span,
         findings : Array(Finding),
       ) : Skip?
-        return Skip::MacroInvocation unless macros.size == 1
+        return Skip::MacroInvocation unless @settled.expanded? && macros.size == 1
         return Skip::MacroInvocation if call.args.any? { |arg| splat?(arg) } || call.block_arg
 
         complaint = macros[0].complaint(call)

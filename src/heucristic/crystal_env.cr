@@ -17,6 +17,10 @@ module Heucristic
       variable("CRYSTAL_PATH")
     end
 
+    def library_path : String | Unavailable
+      variable("CRYSTAL_LIBRARY_PATH")
+    end
+
     def version : CrystalVersion::Detected
       raw = variable("CRYSTAL_VERSION")
       case raw

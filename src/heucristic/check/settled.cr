@@ -73,6 +73,10 @@ module Heucristic
         @workspace.namespaces(identity).any? { |entry| compiled?(entry.path) }
       end
 
+      def expanded? : Bool
+        @complete
+      end
+
       def program? : Bool
         return false unless ready?
 

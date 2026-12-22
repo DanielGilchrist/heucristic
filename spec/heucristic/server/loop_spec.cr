@@ -836,6 +836,41 @@ describe Heucristic::Server::Loop, "macro expansion" do
     client.shutdown
   end
 
+  it "gives the helper the library path a macro run links with" do
+    linking = File.expand_path("../../support/linking_semantic", __DIR__)
+    client = LspClient.in_process
+    client.initialize!(root, semantic: linking)
+    client.await_notification(Notice::Indexed)
+    client.await_stage(Notice::Macros, Stage::Done)
+    client.shutdown
+  end
+
+  it "reports the innermost error of a failed expansion, and warns about nothing it hides" do
+    unlinkable = File.expand_path("../../support/unlinkable_semantic", __DIR__)
+    client = LspClient.in_process
+    client.initialize!(root, semantic: unlinkable)
+    client.await_notification(Notice::Indexed)
+    status = client.await_stage(Notice::Macros, Stage::Stale)
+    status.params.try(&.["reason"].as_s).should eq("library not found for -lgc")
+
+    client.open(URI_A, <<-CR)
+      macro label(name)
+      end
+
+      class Page
+        generated "/x" do
+          return
+        end
+
+        def show : Nil
+          label
+        end
+      end
+      CR
+    client.await_diagnostics.params.try(&.["diagnostics"].as_a).should eq(Array(JSON::Any).new)
+    client.shutdown
+  end
+
   it "reports a failed expansion and says so in the hover" do
     client = LspClient.in_process
     client.initialize!(root, semantic: failing)
