@@ -262,7 +262,8 @@ module Heucristic
           unsupported = Syntax::TypeReader::Unsupported.new("assignment", node.value.to_s)
           instance_var(target.name, unsupported, span, :assigned, node.value)
         else
-          instance_var(target.name, type, span, :assigned)
+          literal = node.value.as?(Crystal::HashLiteral)
+          instance_var(target.name, type, span, :assigned, literal)
         end
         true
       end

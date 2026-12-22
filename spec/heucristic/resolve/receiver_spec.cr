@@ -1658,13 +1658,25 @@ describe Heucristic::Resolve::Receiver, "hash literals" do
     class Client
       def initialize(@token : String) : Nil
         @headers = HTTP::Headers{"Authorization" => "Bearer"}
+        @named = Hash{1 => "a"}
+        @opaque = Hash{1 => untyped}
+      end
+
+      def untyped
       end
 
       def run(user_id : Int32) : Nil
         {"time" => "now", "user" => user_id}.size
         @headers.size
+        @named.size
+        @opaque.size
+        NAMED.size
+        OPAQUE.size
       end
     end
+
+    NAMED = Hash{1 => 'a'}
+    OPAQUE = Hash{1 => untyped}
     CR
 
   it "types a hash literal from the union of its keys and values" do
@@ -1675,6 +1687,16 @@ describe Heucristic::Resolve::Receiver, "hash literals" do
 
   it "types a hash-like literal with a receiver type as that type" do
     receiver_of_size(source, "@headers.size").should eq("HTTP::Headers")
+  end
+
+  it "applies a bare generic to the entries' types (crystal run: Hash(Int32, String))" do
+    receiver_of_size(source, "@named.size").should eq("Hash(Int32, String)")
+    receiver_of_size(source, "NAMED.size").should eq("Hash(Int32, Char)")
+  end
+
+  it "leaves a bare generic without arguments when an entry has no type" do
+    receiver_of_size(source, "@opaque.size").should eq("Hash")
+    receiver_of_size(source, "OPAQUE.size").should eq("Hash")
   end
 end
 

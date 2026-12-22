@@ -57,6 +57,11 @@ module Heucristic
         @ancestors.type_vars_of(identity)
       end
 
+      def unapplied_generic?(resolution : Resolution) : Bool
+        resolution.is_a?(TypeRef) && resolution.arguments.empty? &&
+          !type_vars_of(resolution.identity).empty?
+      end
+
       def splat_index_of(identity : Index::Identity) : Int32?
         @ancestors.splat_index_of(identity)
       end

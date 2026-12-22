@@ -1614,7 +1614,13 @@ module Heucristic
         end
 
         type = entry.type
-        return @types.resolve(type, owner_scope) if type.is_a?(Syntax::Type)
+        if type.is_a?(Syntax::Type)
+          evident = @types.resolve(type, owner_scope)
+          return evident unless expression && @types.unapplied_generic?(evident)
+
+          applied = type_of(expression, context, visiting, Array(Binding).new)
+          return applied.is_a?(Unknown) ? evident : applied
+        end
         unless expression
           return Unknown.new(:no_annotation, "#{entry.name} has no value to type")
         end

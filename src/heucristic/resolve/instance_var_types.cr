@@ -115,16 +115,30 @@ module Heucristic
         visiting : Array(Visit),
       ) : Resolution
         type = entry.type
-        return @types.resolve(type, scope.at(entry.path)) if type.is_a?(Syntax::Type)
-
         expression = entry.expression
+        if type.is_a?(Syntax::Type)
+          evident = @types.resolve(type, scope.at(entry.path))
+          return evident unless expression && @types.unapplied_generic?(evident)
+
+          applied = guess(expression, entry, level, visiting)
+          return applied.is_a?(Unknown) ? evident : applied
+        end
         return inference_needed(entry) unless expression && guessable?(expression)
 
+        guessed = guess(expression, entry, level, visiting)
+        guessed.is_a?(Unknown) ? inference_needed(entry) : guessed
+      end
+
+      private def guess(
+        expression : Crystal::ASTNode,
+        entry : Index::InstanceVar,
+        level : Index::Identity,
+        visiting : Array(Visit),
+      ) : Resolution
         context = Syntax::Context.new(
           [level], @types.type_vars_of(level), locals_from(entry), entry.path
         )
-        guessed = @typer.type_of(expression, Frame.new(context, Array(Binding).new, visiting))
-        guessed.is_a?(Unknown) ? inference_needed(entry) : guessed
+        @typer.type_of(expression, Frame.new(context, Array(Binding).new, visiting))
       end
 
       private def locals_from(entry : Index::InstanceVar) : Crystal::Def?
