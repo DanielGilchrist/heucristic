@@ -105,6 +105,20 @@ describe Heucristic::Syntax::Cursor do
     skipped.as(Heucristic::Syntax::OnCall).node.name.should eq("shout")
   end
 
+  it "finds a call on the last character of a macro branch" do
+    {
+      "{% if flag?(:custom) %}gree‸t{% else %}shout{% end %}\n" => "greet",
+      "{% if flag?(:custom) %}greet{% else %}shou‸t{% end %}\n" => "shout",
+      "{% if flag?(:custom) %}a{% else %}‸b{% end %}\n"         => "b",
+      "{% if flag?(:custom) %}{% else %}‸b{% end %}\n"          => "b",
+      "{% if flag?(:custom) %}‸a{% else %}b{% end %}\n"         => "a",
+    }.each do |marked, name|
+      target = target_at_mark(marked)
+      target.should be_a(Heucristic::Syntax::OnCall)
+      target.as(Heucristic::Syntax::OnCall).node.name.should eq(name)
+    end
+  end
+
   it "keeps parameters as variables inside an expanded macro region" do
     region = <<-CR
       class Usage

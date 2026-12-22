@@ -2,7 +2,7 @@ require "compiler/crystal/syntax"
 require "./version_comparison"
 require "semantic_version"
 require "../crystal_version"
-require "../document/point"
+require "../document/region"
 
 module Heucristic
   module Index
@@ -69,11 +69,11 @@ module Heucristic
       end
 
       private def holds?(branch : Crystal::ASTNode, point : Document::Point) : Bool
-        from = branch.location
-        to = branch.end_location
-        return false unless from && to
-
-        point >= Document::Point.from(from) && point < Document::Point.from(to)
+        region = Document::Region.of(branch)
+        case region
+        in Document::Region   then region.includes?(point)
+        in Document::NoRegion then false
+        end
       end
 
       private def start_of(node : Crystal::ASTNode) : Crystal::Location?
