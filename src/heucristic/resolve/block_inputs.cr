@@ -56,6 +56,10 @@ module Heucristic
         unpacked_position(block, name) || NotIntroduced.new
       end
 
+      def self.binds?(block : Crystal::Block, name : String) : Bool
+        !introduced(block, name).is_a?(NotIntroduced)
+      end
+
       def self.collected(block : Crystal::Block, index : Int32, name : String) : Unknown?
         splat = block.splat_index
         return unless splat && index >= splat

@@ -132,7 +132,9 @@ module Heucristic
       private def index_within(name : String) : Hash(UInt64, Array(Reassignment))
         by_ancestor = Hash(UInt64, Array(Reassignment)).new
         reassigned(name).each do |item|
-          item.path.each_with_index do |ancestor, position|
+          outermost = item.rebound_at(name) || 0
+          (outermost...item.path.size).each do |position|
+            ancestor = item.path[position]
             below = Reassignment.new(item.value, item.path[(position + 1)..])
             (by_ancestor[ancestor.object_id] ||= Array(Reassignment).new) << below
           end

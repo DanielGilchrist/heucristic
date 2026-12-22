@@ -14,7 +14,7 @@ module Heucristic
           scope = ancestors[index]
           case scope
           in Crystal::Block
-            return NotDeclared.new if shadowed_by?(scope, name)
+            return NotDeclared.new if BlockInputs.binds?(scope, name)
 
             found = run(scope.body, name)
             return found unless found.is_a?(NotDeclared)
@@ -92,10 +92,6 @@ module Heucristic
         return NotDeclared.new if parameters.any?(&.name.==(name))
 
         run(body, name)
-      end
-
-      private def self.shadowed_by?(block : Crystal::Block, name : String) : Bool
-        !BlockInputs.introduced(block, name).is_a?(BlockInputs::NotIntroduced)
       end
     end
   end

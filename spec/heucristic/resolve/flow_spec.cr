@@ -516,6 +516,88 @@ describe Heucristic::Resolve::Flow, "assignments carried round a loop" do
   end
 end
 
+describe Heucristic::Resolve::Flow, "assignments inside a block to a variable defined before it" do
+  source = <<-CR
+    class Box
+      def each(& : Int32 ->) : Nil
+      end
+    end
+
+    class Use
+      def run(box : Box, param : Int32?, flag : Bool) : Nil
+        declared : Array(Int32)? = nil
+        box.each { declared = Array(Int32).new }
+        declared.size
+        kept : Array(Int32)? = nil
+        box.each { kept ||= Array(Int32).new }
+        return unless kept
+        kept.size
+        return if param
+        box.each { param = 1 }
+        param.size
+        outer = nil
+        if flag
+          box.each { outer = 1 }
+          outer.size
+        end
+        box.each do |item|
+          box.each { item = "s" }
+          item.size
+        end
+        box.each { later = 1 }
+        later = "a"
+        later.size
+        box.each { apart = 1 }
+        box.each do |entry|
+          apart = "a" if flag
+          apart.size
+        end
+        shadowed = nil
+        box.each { |shadowed| shadowed = "s" }
+        shadowed.size
+        unpacked = nil
+        box.each { |(unpacked, _)| unpacked = "s" }
+        unpacked.size
+        box.each do |twice|
+          box.each { |twice| twice = "s" }
+          twice.size
+        end
+      end
+    end
+    CR
+
+  it "unions the assignment into a declared variable (compiler: Array(Int32) | Nil)" do
+    receiver_of_size(source, "declared.size").should eq("Nil | Array(Int32)")
+  end
+
+  it "keeps the assigned type once nil is ruled out (compiler: Array(Int32))" do
+    receiver_of_size(source, "kept.size").should eq("Array(Int32)")
+  end
+
+  it "unions the assignment into a narrowed parameter (compiler: Int32 | Nil)" do
+    receiver_of_size(source, "param.size").should eq("Nil | Int32")
+  end
+
+  it "unions the assignment for a variable defined outside a branch (compiler: Int32 | Nil)" do
+    receiver_of_size(source, "outer.size").should eq("Nil | Int32")
+  end
+
+  it "unions the assignment into a block parameter (compiler: Int32 | String)" do
+    receiver_of_size(source, "item.size").should eq("Int32 | String")
+  end
+
+  it "leaves out a block's own variable of the same name (compiler: String, String | Nil)" do
+    receiver_of_size(source, "later.size").should eq("String")
+    receiver_of_size(source, "apart.size").should_not contain("Int32")
+  end
+
+  it "leaves out assignments to a block parameter of the same name (compiler: Nil, Nil, Int32)" do
+    receiver_of_size(source, "shadowed.size").should eq("Nil")
+    receiver_of_size(source, "unpacked.size").should eq("Nil")
+    receiver_of_size(source, "twice.size").should eq("Int32")
+  end
+end
+
 describe Heucristic::Resolve::Flow, "self-referential assignments outside loops" do
   source = <<-CR
     record Wrapper, defs : Array(Int32)

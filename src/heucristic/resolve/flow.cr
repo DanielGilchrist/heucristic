@@ -3,6 +3,7 @@ require "./terminator"
 require "./local_assignments"
 require "./reassignment"
 require "./body_facts"
+require "./block_inputs"
 
 module Heucristic
   module Resolve
@@ -78,7 +79,7 @@ module Heucristic
             condition(parent.cond, false)
           end
         in Crystal::Block
-          carried(parent.body) if parent.body.same?(child) && parent.args.none?(&.name.==(@name))
+          carried(parent.body) if parent.body.same?(child) && !BlockInputs.binds?(parent, @name)
         in Crystal::And
           condition(parent.left, true) if parent.right.same?(child)
         in Crystal::Or
@@ -125,13 +126,14 @@ module Heucristic
         stop = statements.index(&.same?(child)) || statements.size
         facts = @facts
         candidates = facts ? facts.mentioning_in(@name, block) : (0...statements.size).to_a
-        declared = false
+        declared = parameter_in_prefix?
         candidates.each do |index|
           break if index >= stop
 
           statement = statements[index]
           reassignments = reassignments_within(statement)
           captured = reassignments.all?(&.path.any?(Crystal::Block))
+          declared ||= !@steps.empty?
           guard(statement) if declared || reassignments.empty? || !captured
           declared ||= reassignments.any?(&.path.none?(Crystal::Block))
         end
@@ -301,7 +303,7 @@ module Heucristic
         each_in_prefix do |node|
           case node
           in Crystal::Def     then parameter?(node)
-          in Crystal::Block   then node.args.any?(&.name.==(@name))
+          in Crystal::Block   then BlockInputs.binds?(node, @name)
           in Crystal::ASTNode then false
           end
         end
