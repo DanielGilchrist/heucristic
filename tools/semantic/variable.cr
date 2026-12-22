@@ -1,11 +1,11 @@
 require "compiler/requires"
 require "../../src/heucristic/index/accessor"
 require "../../src/heucristic/index/synthesized"
-require "./type_level_variables"
+require "./macro_declarations"
 
 module Semantic
   record Variable, name : String, type : Crystal::Type, file : Crystal::VirtualFile do
-    def self.created_in(type : Crystal::Type, declared : TypeLevelVariables) : Array(Variable)
+    def self.created_in(type : Crystal::Type, declared : MacroDeclarations) : Array(Variable)
       found = Array(Variable).new
       if type.is_a?(Crystal::InstanceVarContainer)
         type.instance_vars.each_value { |variable| add(found, type, variable, declared) }
@@ -20,7 +20,7 @@ module Semantic
       found : Array(Variable),
       owner : Crystal::Type,
       variable : Crystal::MetaTypeVar,
-      declared : TypeLevelVariables,
+      declared : MacroDeclarations,
     ) : Nil
       type = variable.type?
       file = declared.file(owner, variable.name) || variable.location.try(&.filename)

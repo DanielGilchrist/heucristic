@@ -1,16 +1,21 @@
 require "compiler/requires"
 
 module Semantic
-  class TypeLevelVariables < Crystal::Visitor
+  class MacroDeclarations < Crystal::Visitor
     record Key, owner : UInt64, name : String
 
     def initialize(program : Crystal::Program) : Nil
       @files = Hash(Key, Crystal::VirtualFile).new
+      @including = Set(UInt64).new
       @scopes = [program] of Crystal::Type
     end
 
     def file(owner : Crystal::Type, name : String) : Crystal::VirtualFile?
       @files[Key.new(owner.object_id, name)]?
+    end
+
+    def includes_into?(type : Crystal::Type) : Bool
+      @including.includes?(type.object_id)
     end
 
     def visit(node : Crystal::Require) : Bool
@@ -29,7 +34,14 @@ module Semantic
       false
     end
 
-    def visit(node : Crystal::Include | Crystal::Extend) : Bool
+    def visit(node : Crystal::Include) : Bool
+      created = node.location.try(&.filename).is_a?(Crystal::VirtualFile)
+      @including << @scopes.last.object_id if created
+      expand_hooks(node)
+      false
+    end
+
+    def visit(node : Crystal::Extend) : Bool
       expand_hooks(node)
       false
     end

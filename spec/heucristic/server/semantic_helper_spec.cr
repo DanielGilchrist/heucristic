@@ -63,6 +63,14 @@ describe "the semantic helper's site table" do
       expanded.sites.map(&.name).should_not contain("@field")
     end
 
+    it "includes the module a shard's macro includes into a stdlib type" do
+      lines = expanded.source.try(&.lines) || Array(String).new
+      opened = lines.index("struct ::Char")
+
+      opened.should_not be_nil
+      opened.try { |index| lines[index + 1..index + 4].should contain("  include ::Shown") }
+    end
+
     it "expands a macro called through an alias of its owner (crystal run: Slice(UInt8))" do
       found = expanded(EXPANSIONS).expansions.find { |expansion| expansion.name == "[]" }
 

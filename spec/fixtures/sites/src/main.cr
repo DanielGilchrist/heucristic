@@ -46,3 +46,7 @@ end
 record Row, field : Int32
 
 Tally.new('c').seen_first
+
+require "shown"
+
+'c'.shown

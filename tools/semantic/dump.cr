@@ -3,6 +3,7 @@ require "../../src/heucristic/index/macro_output"
 require "../entry_program"
 require "./sites"
 require "./header"
+require "./macro_declarations"
 require "./expansions"
 require "./type_name"
 require "./variable"
@@ -29,7 +30,7 @@ module Semantic
       program.color = false
       program.wants_doc = false
       node, _ = program.top_level_semantic(EntryProgram.parse(@entry))
-      declared = TypeLevelVariables.new(program)
+      declared = MacroDeclarations.new(program)
       node.accept(declared)
       collect(program, declared)
       expansions = Expansions.new(program, @root)
@@ -53,7 +54,7 @@ module Semantic
       Heucristic::Index::MacroOutput.new(error: error.message || error.class.name).to_json(io)
     end
 
-    private def collect(program : Crystal::Program, declared : TypeLevelVariables) : Nil
+    private def collect(program : Crystal::Program, declared : MacroDeclarations) : Nil
       all_types(program).each do |type|
         next emit_lib(type) if type.is_a?(Crystal::LibType)
 
@@ -69,7 +70,7 @@ module Semantic
                       generated_defs(type.metaclass, true, declaring)
           extended = extended_modules(type)
           macros = generated_macros(type)
-          parents = ordered_parents(type)
+          parents = ordered_parents(type, declared)
           variables = Variable.created_in(type, declared)
           if generated.empty? && parents.empty? && extended.empty? && macros.empty? &&
              variables.empty?
@@ -176,10 +177,13 @@ module Semantic
       found
     end
 
-    private def ordered_parents(type : Crystal::ModuleType) : Array(String)
-      return Array(String).new unless project?(type) || shard?(type)
+    private def ordered_parents(
+      type : Crystal::ModuleType,
+      declared : MacroDeclarations,
+    ) : Array(String)
+      return module_parents(type) if declared.includes_into?(type) || project?(type) || shard?(type)
 
-      module_parents(type)
+      Array(String).new
     end
 
     private def shard?(type : Crystal::Type) : Bool
