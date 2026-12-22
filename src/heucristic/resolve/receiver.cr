@@ -303,7 +303,9 @@ module Heucristic
         found = @methods.dispatch(receiver, shape).dup
         return found if found.empty? || !receiver.is_a?(TypeRef)
 
-        if found.any?(&.abstract_def) && @workspace.module?(receiver.identity)
+        if @workspace.module?(receiver.identity)
+          return found if @methods.generic?(receiver) && found.none?(&.abstract_def)
+
           @methods.concrete_includers(receiver, shape.caller_path).each do |includer|
             found.concat(@methods.lookup(includer, shape).reject(&.abstract_def))
           end

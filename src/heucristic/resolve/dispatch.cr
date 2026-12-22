@@ -211,20 +211,29 @@ module Heucristic
       ) : Resolution
         return direct unless receiver.is_a?(TypeRef)
 
-        subclasses = @methods.concrete_subclasses(receiver, call.caller_path)
-        return direct if subclasses.empty?
+        includes = @workspace.module?(receiver.identity)
+        concrete = if includes
+                     concrete_includers(receiver, call.caller_path)
+                   else
+                     @methods.concrete_subclasses(receiver, call.caller_path)
+                   end
+        return direct if concrete.empty?
 
         key = DispatchVisit.new(receiver, call.name, call.given)
         return key.cycle if site.visiting.includes?(key)
 
-        virtual_only = @methods.abstract_class?(receiver.identity)
-        selfish = defs.any? { |entry| self_typed?(entry) }
+        virtual_only = if includes
+                         !@methods.extends_itself?(receiver.identity)
+                       else
+                         @methods.abstract_class?(receiver.identity)
+                       end
+        selfish = includes || defs.any? { |entry| self_typed?(entry) }
         results = Array(Resolution).new
         results << direct unless virtual_only
         seen = Set(DefinitionKey).new
         seen << DefinitionKey.of(defs) unless virtual_only
         inner = site.copy_with(frame: site.frame.visited(key))
-        subclasses.each do |below|
+        concrete.each do |below|
           unless selfish || overridden?(below, receiver, call)
             results << direct if seen.add?(DefinitionKey.of(defs))
             next
@@ -244,7 +253,17 @@ module Heucristic
         end
         return direct if results.empty?
 
-        @unions.union(results)
+        reached = @unions.union(results)
+        reached.is_a?(Unknown) && direct.is_a?(Unknown) ? direct : reached
+      end
+
+      private def concrete_includers(
+        receiver : TypeRef,
+        caller_path : String?,
+      ) : Array(Resolved)
+        return Array(Resolved).new if @methods.generic?(receiver)
+
+        @methods.concrete_includers(receiver, caller_path)
       end
 
       private def self_typed?(entry : Index::Def) : Bool

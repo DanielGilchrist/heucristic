@@ -240,7 +240,7 @@ module Heucristic
         receivers
       end
 
-      def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(TypeRef)
+      def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(Resolved)
         seen = Set(Index::Identity).new
         pending = includers_of(module_type.identity).dup
         while (below = pending.pop?)
@@ -248,10 +248,17 @@ module Heucristic
 
           pending.concat(@workspace.module?(below) ? includers_of(below) : @descendants.of(below))
         end
-        concrete = seen.reject do |type|
-          @workspace.module?(type) || abstract_class?(type) || !loaded?(type, caller_path)
+        concrete = Array(Resolved).new
+        seen.to_a.sort_by!(&.name).each do |type|
+          next if @workspace.module?(type) || abstract_class?(type) || !loaded?(type, caller_path)
+
+          concrete << TypeRef.new(type, Array(Resolution).new)
         end
-        concrete.sort_by!(&.name).map { |type| TypeRef.new(type, Array(Resolution).new) }
+        concrete
+      end
+
+      def generic?(type : TypeRef) : Bool
+        !type.arguments.empty? || !@types.type_vars_of(type.identity).empty?
       end
 
       def concrete_descendants(type : Index::Identity) : Array(Index::Identity)

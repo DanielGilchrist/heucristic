@@ -89,6 +89,39 @@ private SOURCE = <<-CR
     end
   end
 
+  module Labelled
+    def label : String
+      "plain"
+    end
+  end
+
+  class Tagged
+    include Labelled
+
+    def label : String # tagged
+      "tagged"
+    end
+  end
+
+  module Counted(T)
+    def count : Int32
+      1
+    end
+  end
+
+  class Pile
+    include Counted(String)
+
+    def count : Int32 # pile
+      2
+    end
+  end
+
+  def show(shown : Labelled, held : Counted(Int32)) : Nil
+    shown.label # through a module
+    held.count # through a generic module
+  end
+
   def run(both : Both, needs : Needs, unmet : Unmet, leaf : Leaf, half : Halfway) : Nil
     both.user # both
     needs.user # needs
@@ -137,6 +170,10 @@ describe Heucristic::Server::Loop, "abstract defs" do
     targets(client, "in the class", "name").should eq(
       ["abstract def name : String | Nil", "def name : String"]
     )
+    targets(client, "through a module", "label").should eq(
+      ["def label : String", "def label : String # tagged"]
+    )
+    targets(client, "through a generic module", "count").should eq(["def count : Int32"])
     type_at(client, "both", "user").should contain("def user : String\n")
     client.shutdown
   end

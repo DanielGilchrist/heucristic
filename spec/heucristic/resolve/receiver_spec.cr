@@ -2637,8 +2637,8 @@ describe Heucristic::Resolve::Receiver, "Object methods on module-typed values" 
     end
     CR
 
-  it "keeps the module as self for a method its includers inherit from Object" do
-    receiver_of_size(source, "replicator.itself.size").should eq("Replicator")
+  it "types self as the module's includers for a method they inherit from Object" do
+    receiver_of_size(source, "replicator.itself.size").should eq("Follower")
   end
 
   it "types a block parameter yielded as self by an Object method" do
