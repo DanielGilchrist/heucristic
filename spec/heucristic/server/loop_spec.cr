@@ -254,6 +254,7 @@ describe Heucristic::Server::Loop do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec-empty")
     client.await_notification(Notice::Indexed)
+    client.await_stage(Notice::Macros, Stage::Unavailable)
 
     client.open(URI_A, "x = 1\nx.abs\n")
     client.await_diagnostics
