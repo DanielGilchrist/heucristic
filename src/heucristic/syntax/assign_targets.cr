@@ -13,12 +13,9 @@ module Heucristic
         node : Crystal::MultiAssign,
         & : Crystal::ASTNode, Crystal::ASTNode? ->
       ) : Nil
-        splat = node.targets.index(&.is_a?(Crystal::Splat))
+        paired = node.targets.size == node.values.size
         node.targets.each_with_index do |target, index|
-          next if index == splat
-
-          position = splat && index > splat ? index - node.targets.size : index
-          yield target, listed?(node) ? node.values[position]? : nil
+          yield target, paired ? node.values[index] : nil unless target.is_a?(Crystal::Splat)
         end
       end
 

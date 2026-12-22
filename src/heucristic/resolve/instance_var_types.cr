@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "../index/def"
+require "../index/evident"
 require "../index/instance_var"
 require "../index/workspace"
 require "../syntax/argument_dependence"
@@ -159,15 +160,19 @@ module Heucristic
         expression : Crystal::ASTNode,
       ) : Bool
         definition = locals_from(entry)
-        return false unless definition && expression.is_a?(Crystal::Var)
+        return false unless definition
         free_vars = definition.free_vars
         return false unless free_vars
 
-        restriction = definition.args.find(&.name.==(expression.name)).try(&.restriction)
-        return false unless restriction
+        leaves(expression).any? do |leaf|
+          next false unless leaf.is_a?(Crystal::Var)
 
-        type = Syntax::TypeReader.read(restriction)
-        type.is_a?(Syntax::Type) && Syntax::ArgumentDependence.within?(type, free_vars)
+          restriction = definition.args.find(&.name.==(leaf.name)).try(&.restriction)
+          next false unless restriction
+
+          type = Syntax::TypeReader.read(restriction)
+          type.is_a?(Syntax::Type) && Syntax::ArgumentDependence.within?(type, free_vars)
+        end
       end
 
       private def locals_from(entry : Index::InstanceVar) : Crystal::Def?
@@ -209,10 +214,27 @@ module Heucristic
       end
 
       private def guessable?(expression : Crystal::ASTNode) : Bool
-        case expression
-        in Crystal::Var, Crystal::Path then true
-        in Crystal::Call               then expression.obj.is_a?(Crystal::Path)
-        in Crystal::ASTNode            then false
+        leaves(expression).all? do |leaf|
+          case leaf
+          in Crystal::Var, Crystal::Path then true
+          in Crystal::Call               then leaf.obj.is_a?(Crystal::Path)
+          in Crystal::ASTNode            then Index::Evident.type(leaf).is_a?(Syntax::Type)
+          end
+        end
+      end
+
+      private def leaves(node : Crystal::ASTNode) : Array(Crystal::ASTNode)
+        case node
+        in Crystal::ArrayLiteral, Crystal::TupleLiteral
+          node.elements.flat_map { |element| leaves(element) }
+        in Crystal::HashLiteral
+          node.entries.flat_map { |entry| leaves(entry.key) + leaves(entry.value) }
+        in Crystal::NamedTupleLiteral
+          node.entries.flat_map { |entry| leaves(entry.value) }
+        in Crystal::RangeLiteral
+          leaves(node.from) + leaves(node.to)
+        in Crystal::ASTNode
+          [node] of Crystal::ASTNode
         end
       end
 
