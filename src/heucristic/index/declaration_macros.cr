@@ -108,10 +108,15 @@ module Heucristic
           evident = Evident.type(arg.value)
           type = evident.is_a?(Syntax::Type) ? evident : Unrestricted.new
           accessor_defs(target, target.name, type, accessor)
-          return unless receiver.instance? && evident.is_a?(Syntax::Type)
-
           span = span_of(target, target.name.size)
-          instance_var("@#{target.name}", evident, span, :assigned) if span
+          return unless receiver.instance? && span
+
+          if evident.is_a?(Syntax::Type)
+            instance_var("@#{target.name}", evident, span, :assigned)
+          else
+            unsupported = Syntax::TypeReader::Unsupported.new("assignment", arg.value.to_s)
+            instance_var("@#{target.name}", unsupported, span, :assigned, arg.value)
+          end
         in Crystal::Var
           accessor_defs(arg, arg.name, Unrestricted.new, accessor)
         in Crystal::Call

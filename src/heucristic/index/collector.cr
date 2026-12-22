@@ -1,4 +1,5 @@
 require "compiler/crystal/syntax"
+require "../syntax/assign_targets"
 require "../document/text"
 require "./file"
 require "./file_privacy"
@@ -49,6 +50,7 @@ module Heucristic
         @opaque_blocks = 0
         @flag_enums = Set(UInt64).new
         @definitions = Array(Crystal::Def).new
+        @parameter_targets = Set(UInt64).new
         @visibilities = Array(Visibility).new
         @owners = Array(Identity).new
       end
@@ -246,31 +248,28 @@ module Heucristic
       def visit(node : Crystal::Assign) : Bool
         target = node.target
         return constant(target, node) if target.is_a?(Crystal::Path)
-        return true unless target.is_a?(Crystal::InstanceVar) || target.is_a?(Crystal::ClassVar)
+        assignment(target, node.value)
+        true
+      end
 
-        location = target.location
-        return true unless location
+      def visit(node : Crystal::OpAssign) : Bool
+        assignment(node.target, node.value) if node.op.in?("||", "&&")
+        true
+      end
 
-        start = Document::Point.from(location)
-        span = @text.span(start, start.advance(target.name.size))
-        return true unless span.is_a?(Document::Span)
+      def visit(node : Crystal::MultiAssign) : Bool
+        Syntax::AssignTargets.each_single(node) { |target, value| assignment(target, value) }
+        true
+      end
 
-        type = Evident.type(node.value)
-        if type.is_a?(Evident::NotEvident)
-          return true if parameter_assignment?(target, node.value)
-
-          unsupported = Syntax::TypeReader::Unsupported.new("assignment", node.value.to_s)
-          instance_var(target.name, unsupported, span, :assigned, node.value)
-        else
-          literal = node.value.as?(Crystal::HashLiteral)
-          instance_var(target.name, type, span, :assigned, literal)
-        end
+      def visit(node : Crystal::Out) : Bool
+        assignment(node.exp, nil)
         true
       end
 
       def visit(node : Crystal::Def) : Bool
-        record_def(node)
         @definitions << node
+        record_def(node)
         true
       end
 
@@ -478,11 +477,23 @@ module Heucristic
         )
       end
 
-      private def parameter_assignment?(
-        target : Crystal::InstanceVar | Crystal::ClassVar,
-        value : Crystal::ASTNode,
-      ) : Bool
-        value.is_a?(Crystal::Var) && "@#{value.name}" == target.name
+      private def assignment(target : Crystal::ASTNode, value : Crystal::ASTNode?) : Nil
+        return unless target.is_a?(Crystal::InstanceVar) || target.is_a?(Crystal::ClassVar)
+        location = target.location
+        return if location.nil? || @parameter_targets.includes?(target.object_id)
+
+        start = Document::Point.from(location)
+        span = @text.span(start, start.advance(target.name.size))
+        return unless span.is_a?(Document::Span)
+
+        type = value ? Evident.type(value) : Evident::NotEvident.new
+        if type.is_a?(Evident::NotEvident)
+          unsupported = Syntax::TypeReader::Unsupported.new("assignment", value.to_s)
+          instance_var(target.name, unsupported, span, :assigned, value)
+        else
+          literal = value.as?(Crystal::HashLiteral)
+          instance_var(target.name, type, span, :assigned, literal)
+        end
       end
 
       private def private_path(node : Crystal::ASTNode) : String?
@@ -565,10 +576,9 @@ module Heucristic
           span = @text.span(start, start.advance(target.name.size))
           next unless span.is_a?(Document::Span)
 
+          @parameter_targets << target.object_id
           if (restriction = parameter.restriction)
-            initializer = Syntax::WellKnown::Initialize.named?(node.name)
-            origin = initializer ? Origin::Declared : Origin::Assigned
-            instance_var(target.name, Syntax::TypeReader.read(restriction), span, origin)
+            instance_var(target.name, Syntax::TypeReader.read(restriction), span, :parameter)
             next
           end
 

@@ -9,6 +9,19 @@ module Heucristic
         node.targets.each { |target| yield target.is_a?(Crystal::Splat) ? target.exp : target }
       end
 
+      def each_single(
+        node : Crystal::MultiAssign,
+        & : Crystal::ASTNode, Crystal::ASTNode? ->
+      ) : Nil
+        splat = node.targets.index(&.is_a?(Crystal::Splat))
+        node.targets.each_with_index do |target, index|
+          next if index == splat
+
+          position = splat && index > splat ? index - node.targets.size : index
+          yield target, listed?(node) ? node.values[position]? : nil
+        end
+      end
+
       def value_of(node : Crystal::MultiAssign, name : String) : Crystal::ASTNode?
         index = index_of(node, name)
         return unless index

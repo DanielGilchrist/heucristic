@@ -742,13 +742,20 @@ describe Heucristic::Index::Collector, "where an instance variable is assigned" 
           @fixed = 0
           @sized = size
         end
+
+        def grow
+          @grown ||= 1
+          @left, @right = 1, 'c'
+        end
       end
       CR
     places = file.instance_vars.to_h do |entry|
       {entry.name, entry.assigned_in.class.name.split("::").last}
     end
-    places.should eq({"@top" => "AtTypeLevel", "@fixed" => "InMethod", "@sized" => "ReadsMethod"})
-    file.instance_vars.map { |entry| {entry.name, entry.in_def?} }.to_h
-      .should eq({"@top" => false, "@fixed" => true, "@sized" => true})
+    places.should eq({
+      "@top" => "AtTypeLevel", "@fixed" => "InInitialize", "@sized" => "ReadsMethod",
+      "@grown" => "InMethod", "@left" => "InMethod", "@right" => "InMethod",
+    })
+    file.instance_vars.select(&.never_nil?).map(&.name).should eq(["@top", "@fixed", "@sized"])
   end
 end

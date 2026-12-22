@@ -101,4 +101,64 @@ describe Heucristic::Check::InstanceVars do
       "rendering it nilable",
     ])
   end
+
+  it "lets a later assignment widen a variable a parameter types, as the compiler does" do
+    source = <<-CR
+      struct Nil
+      end
+
+      class Holder
+        def initialize(@value : Int32)
+        end
+
+        def clear : Nil
+          @value = nil
+        end
+      end
+      CR
+    instance_var_findings(source).should be_empty
+  end
+
+  it "holds a subclass to the type its superclass declares" do
+    source = <<-CR
+      struct Char
+      end
+
+      class Parent
+        @value : Int32 = 1
+      end
+
+      class Child < Parent
+        def change : Nil
+          @value = 'c'
+        end
+      end
+      CR
+    instance_var_findings(source).should eq([
+      "instance variable '@value' of Parent must be Int32, not Char",
+    ])
+  end
+
+  it "wants every initialize to set a variable a parameter types, unless it is nilable" do
+    source = <<-CR
+      struct Nil
+      end
+
+      class Holder
+        def initialize(@value : Int32, @cleared : Int32)
+        end
+
+        def initialize
+        end
+
+        def clear : Nil
+          @cleared = nil
+        end
+      end
+      CR
+    instance_var_findings(source).should eq([
+      "this 'initialize' doesn't explicitly initialize instance variable '@value' of Holder, " \
+      "rendering it nilable",
+    ])
+  end
 end

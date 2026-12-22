@@ -108,10 +108,11 @@ module Heucristic
 
         declared = @workspace.instance_vars_of(owner)
         declared.each do |entry|
-          next unless entry.origin.declared?
-          next if entry.initialized || entry.in_def?
+          next if entry.origin.assigned?
+          next if entry.origin.declared? && (entry.initialized || entry.in_def?)
           next if assigned.includes?(entry.name)
           next if nilable?(entry, owner)
+          next if entry.origin.parameter? && widened?(entry, site)
           next if declared.any? { |other| other.name == entry.name && other.initialized }
 
           span = text.span_at(location, node.name.size)
@@ -147,6 +148,10 @@ module Heucristic
 
         scope = scope_of(owner, entry.path)
         @fit.nilable?(@types.resolve_lexically(type, scope))
+      end
+
+      private def widened?(entry : Index::InstanceVar, site : Syntax::Uses::DefSite) : Bool
+        @fit.nilable?(@receiver.instance_var(entry.name, site.context))
       end
 
       private def scope_of(owner : Index::Identity, path : String) : Resolve::Scope
