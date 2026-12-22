@@ -244,11 +244,11 @@ module Heucristic
       def defined_between?(below : Index::Identity, base : Index::Identity, name : String) : Bool
         chain = @types.ancestors(below)
         return true if chain.is_a?(Unknown)
-        return true if @workspace.defs_of(below).any?(&.name.==(name))
+        return true if @workspace.defines?(below, name)
 
         chain.each do |ancestor|
           return false if ancestor == base
-          return true if @workspace.defs_of(ancestor).any?(&.name.==(name))
+          return true if @workspace.defines?(ancestor, name)
         end
         true
       end
@@ -489,12 +489,14 @@ module Heucristic
         leaves : Array(CallShape),
       ) : Covering?
         uncovered = leaves.dup
-        candidates = @workspace.named(call.name)
         found = Array(Index::Def).new
         levels(reach.type).each do |level|
-          at_level = candidates.select do |entry|
-            entry.owner == level && reach.reaches?(entry) && own?(entry, call.caller_path) &&
-              call.accepts?(entry) && leaves.any? { |leaf| compatible?(entry, leaf, receiver) }
+          at_level = Array(Index::Def).new
+          @workspace.each_named(call.name, level) do |entry|
+            next unless reach.reaches?(entry) && own?(entry, call.caller_path)
+            next unless call.accepts?(entry)
+
+            at_level << entry if leaves.any? { |leaf| compatible?(entry, leaf, receiver) }
           end
           next if at_level.empty?
 
@@ -509,10 +511,9 @@ module Heucristic
         indexes = splittable(call)
         return false if indexes.empty?
 
-        candidates = @workspace.named(call.name)
         levels(reach.type).each do |level|
-          candidates.each do |entry|
-            next unless entry.owner == level && reach.reaches?(entry) && call.accepts?(entry)
+          @workspace.each_named(call.name, level) do |entry|
+            next unless reach.reaches?(entry) && call.accepts?(entry)
 
             return true if indexes.any? { |index| partially_admits?(entry, receiver, call, index) }
           end
@@ -991,7 +992,6 @@ module Heucristic
         after : Index::Identity? = nil,
         & : Index::Def -> Bool
       ) : Array(Index::Def)
-        candidates = @workspace.named(call.name)
         searched = levels(type)
         if after && (start = searched.index(after))
           searched = searched[(start + 1)..]
@@ -999,10 +999,9 @@ module Heucristic
         gathered = Array(Index::Def).new
         undecided = call.types.any?(Unknown)
         searched.each do |level|
-          next if candidates.none? { |entry| entry.owner == level }
-
-          found = candidates.select do |entry|
-            entry.owner == level && own?(entry, call.caller_path) && yield entry
+          found = Array(Index::Def).new
+          @workspace.each_named(call.name, level) do |entry|
+            found << entry if own?(entry, call.caller_path) && yield entry
           end
           next if found.empty?
 

@@ -1,6 +1,7 @@
 require "../crystal_version"
 require "./file"
 require "./table"
+require "./named_defs"
 require "./sites"
 require "./call_use"
 require "./path_use"
@@ -27,7 +28,7 @@ module Heucristic
       def initialize : Nil
         @crystal_version = CrystalVersion::Unknown.new("Crystal version not detected")
         @files = Hash(String, File).new
-        @defs = Table(String, Def).new
+        @defs = Hash(String, NamedDefs).new
         @defs_by_owner = Table(Owner, Def).new
         @namespaces = Table(Identity, Namespace).new
         @enclosing = Table(Identity, Namespace).new
@@ -139,7 +140,15 @@ module Heucristic
       end
 
       def named(name : String) : Array(Def)
-        @defs.entries(name)
+        @defs[name]?.try(&.all) || Array(Def).new
+      end
+
+      def each_named(name : String, owner : Owner, & : Def ->) : Nil
+        @defs[name]?.try(&.each_of(owner) { |entry| yield entry })
+      end
+
+      def defines?(owner : Owner, name : String) : Bool
+        @defs[name]?.try(&.any_of?(owner)) || false
       end
 
       def defs_at(path : String, node : Crystal::Def) : Array(Def)
@@ -235,6 +244,18 @@ module Heucristic
         @macros_by_owner.entries(owner)
       end
 
+      private def name_def(entry : Def, change : Change) : Nil
+        case change
+        in .add? then (@defs[entry.name] ||= NamedDefs.new).add(entry)
+        in .drop?
+          named = @defs[entry.name]?
+          return unless named
+
+          named.drop(entry.path)
+          @defs.delete(entry.name) if named.empty?
+        end
+      end
+
       private def track(identity : Identity, change : Change) : Nil
         return unless identity.is_a?(FilePrivate)
 
@@ -257,7 +278,7 @@ module Heucristic
       private def apply(file : File, change : Change) : Nil
         path = file.path
         file.defs.each do |entry|
-          change.apply(@defs, entry.name, entry, path)
+          name_def(entry, change)
           change.apply(@defs_by_owner, entry.owner, entry, path)
         end
         file.namespaces.each do |entry|

@@ -35,4 +35,36 @@ describe Heucristic::Index::Workspace do
     workspace.namespaces(public_type("Foo")).should be_empty
     workspace.namespaces(public_type("Bar")).size.should eq(1)
   end
+
+  {% for owners in [3, 20] %}
+    it "finds the defs of one owner among {{ owners }} that share a name, as files come and go" do
+      workspace = Heucristic::Index::Workspace.new
+      {{ owners }}.times do |index|
+        source = "class C#{index}\n  def go(a); end\n  def go; end\nend\n"
+        workspace.update(file("#{index}.cr", source))
+      end
+      workspace.update(file("more.cr", "class C1\n  def go(a, b); end\nend\n"))
+      sizes = -> do
+        found = Array(Int32).new
+        workspace.each_named("go", public_type("C1")) { |entry| found << entry.parameters.size }
+        found
+      end
+
+      sizes.call.should eq([1, 0, 2])
+      workspace.update(file("late.cr", "class C1\n  def go(a, b, c, d); end\nend\n"))
+      sizes.call.should eq([1, 0, 2, 4])
+      workspace.remove("late.cr")
+      workspace.defines?(public_type("C1"), "go").should be_true
+      workspace.defines?(public_type("C1"), "stop").should be_false
+      workspace.defines?(public_type("Missing"), "go").should be_false
+
+      workspace.update(file("more.cr", "class C1\n  def go(a, b, c); end\nend\n"))
+      sizes.call.should eq([1, 0, 3])
+      workspace.remove("1.cr")
+      sizes.call.should eq([3])
+      workspace.remove("more.cr")
+      sizes.call.should be_empty
+      workspace.defines?(public_type("C1"), "go").should be_false
+    end
+  {% end %}
 end
