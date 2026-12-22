@@ -467,10 +467,11 @@ module Heucristic
           return Unknown.new(:no_annotation, "super outside a method")
         end
 
-        return TypeRef.of(:nil) if Syntax::WellKnown::Initialize.named?(definition.name)
-
         defs = @methods.lookup_super(receiver, owner, parent_call(call, shape, definition))
         if defs.empty?
+          if Syntax::WellKnown::Initialize.named?(definition.name) && shape.given.zero?
+            return TypeRef.of(:nil)
+          end
           return Unknown.new(:unresolved_name, "no `#{definition.name}` above #{owner}")
         end
 

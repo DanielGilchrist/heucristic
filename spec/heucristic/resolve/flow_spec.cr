@@ -273,6 +273,13 @@ describe Heucristic::Resolve::Receiver, "unpacking, yields, super, named argumen
     end
 
     class Base
+      def initialize
+        @name = "a"
+      end
+
+      def initialize(count : Int32) : Nil
+      end
+
       def describe(count : Int32) : String
       end
     end
@@ -280,6 +287,11 @@ describe Heucristic::Resolve::Receiver, "unpacking, yields, super, named argumen
     class Child < Base
       def initialize(count : Int32) : Nil
         super.size
+      end
+
+      def initialize : Nil
+        super().size
+        super(1, 2).size
       end
 
       def describe(count : Int32) : String
@@ -320,7 +332,13 @@ describe Heucristic::Resolve::Receiver, "unpacking, yields, super, named argumen
     receiver_of_size(source, "bag.each_item { |item, number| number.size }").should eq("Int32")
   end
 
-  it "types super through the ancestor's def and as Nil inside initialize" do
+  it "types super through the ancestor's def" do
+    receiver_of_size(source, "super().size").should eq(
+      "unknown (no annotation: Base#initialize has no return type restriction)"
+    )
+    receiver_of_size(source, "super(1, 2).size").should eq(
+      "unknown (unresolved name: no `initialize` above Child)"
+    )
     receiver_of_size(source, "super(count).size").should eq("String")
     lines = source.lines
     first = lines.index!(&.includes?("super.size")) + 1
