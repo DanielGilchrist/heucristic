@@ -40,6 +40,7 @@ module Score
     MACRO_CLOSE      = /\{%-?\s*end\b/
     DECLARATION_CALL = /\A\s*(?:private\s+)?(?:record|getter|property|class_getter|delegate)\b/
     TYPE_HEADER      = /\A\s*(?:\w+\s+)*(?:class|struct)\s+([\w:]+)/
+    NEVER_RETURNED   = ["NoReturn", "::NoReturn"]
     IMPLICIT         = {"Reference", "Object", "Struct", "Value"}
 
     def initialize(
@@ -145,7 +146,7 @@ module Score
       text = restriction.to_s
       return Fit::Unknown if text.matches?(/\bself\b|\b[A-Z]\b/)
 
-      members = members(text)
+      members = members(text) - NEVER_RETURNED
       return Fit::Same if members.all? { |member| members(result).includes?(member) }
 
       known = references.reject { |other| other.return_type.is_a?(Heucristic::Index::Unrestricted) }
