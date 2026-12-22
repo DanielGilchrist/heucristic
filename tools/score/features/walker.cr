@@ -1,6 +1,7 @@
 require "compiler/crystal/syntax"
 require "../../../src/heucristic/syntax/interpolation"
 require "../../../src/heucristic/syntax/literal_extent"
+require "../../../src/heucristic/syntax/parameter_name"
 require "../../../src/heucristic/syntax/rescue_name"
 require "../statements"
 require "./site"
@@ -55,7 +56,7 @@ module Score
       end
 
       def visit(node : Crystal::Arg) : Bool
-        location = node.location
+        location = Heucristic::Syntax::ParameterName.location(node, @text)
         if location && !node.name.empty?
           if @ivar_arguments.includes?(node.object_id)
             add(Kind::InstanceVarParameter, location, "@#{node.name}")

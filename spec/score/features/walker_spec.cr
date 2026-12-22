@@ -90,6 +90,11 @@ describe Score::Features::Walker do
     kinds_at(sites, 19, "items").should eq [Score::Features::Kind::Parameter]
   end
 
+  it "puts a parameter with an external name at its internal name" do
+    parameter = sites_of("def f(as given : Int32)\nend").find(&.kind.parameter?)
+    parameter.try { |site| {site.name, site.column} }.should eq({"given", 10})
+  end
+
   it "separates local definitions from uses" do
     kinds_at(sites, 20, "value").should eq [Score::Features::Kind::LocalDefinition]
     kinds_at(sites, 20, "items").should eq [Score::Features::Kind::LocalUse]
