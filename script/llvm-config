@@ -1,0 +1,14 @@
+if [ -z "$LLVM_CONFIG" ]; then
+  for candidate in /opt/homebrew/opt/llvm/bin/llvm-config /usr/local/opt/llvm/bin/llvm-config "$(command -v llvm-config || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      LLVM_CONFIG="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "$LLVM_CONFIG" ]; then
+  echo "llvm-config not found; set LLVM_CONFIG to build against the compiler" >&2
+  exit 1
+fi
+export LLVM_CONFIG
+echo "llvm-config: $LLVM_CONFIG"

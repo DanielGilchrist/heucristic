@@ -31,6 +31,7 @@ After a resolver or check change, compare a build of `main` with your build on t
 - `bin/score <p> --check` prints `0 findings`, apart from known real defects, and meets the 25ms budget.
 - `bin/score <p>` resolved does not fall, unless every call that stopped resolving was a wrong answer.
 - `bin/score <p> --verify 100 --main <main>` reports `disagree: 0`.
+- `bin/score <p> --types --main <main>` lists no new `X`.
 - `bin/score <p> --features` reports 0 `EMPTY hovers`, 0 `CRASHES` and 0 `NO TARGET`, and `--features --verify N` reports no `FAIL`.
 - This repo's own `--check` stays at 0. Declare ivars (see Invariants) or it regresses.
 
@@ -54,6 +55,7 @@ Don't automatically clone and run against these repos, ask the human first. `AGE
 ```sh
 shards build heucristic probe score shims-check --release
 script/build-semantic                                # bin/heucristic-semantic, needs llvm-config
+script/build-compiler-types                          # bin/compiler-types, for score --types, needs llvm-config
 bin/probe <file.cr> <line>:<col> [action]           # real binary over stdio, 1-based; actions in tools/probe/action.cr
 bin/shims-check                                      # orphans, redundant and now-declared generated shims must all be zero
 bin/score <project> [flags]
@@ -69,6 +71,7 @@ Rebuild before `bin/probe`, it does not rebuild the server. Anything the probe s
 - `--only <suffix>`: restrict the sweep and timing to one file, for profiling with `sample`.
 - `--at src/file.cr:LINE`: for every call on the line, print the receiver, argument types with `Precision`, candidate defs with verdicts, and the findings within 40 lines. Use it to debug a false positive.
 - `--verify N --main src/x.cr`: re-check N random resolved calls against `crystal tool implementations` from the project root. The wrong bucket, where we disagree with the compiler, must stay empty. The sample is the same every run, so pass `--seed N` to check different calls.
+- `--types --main src/x.cr`: compare the type of every call under `src/` and every instance variable with what the compiler infers, in one compiler run. `X` lines are wrong answers and exit 2, `+` lines are instance variables typed too widely. `bin/compiler-types` does the compiling, so rebuild it after changing `tools/compiler_types/`.
 - `--define <flag>`: a compile-time flag, repeatable.
 - `--features`: hover and definition at every identifier position (calls, locals, ivars, constants, block parameters, def names, requires), bucketed by kind. Lists empty hovers, crashes, positions the cursor can't find and positions with no definition. Exits 2 on any of the first three.
 - `--features --verify N [--main src/x.cr]`: also checks N answered definitions per kind against the source, and calls against the compiler when `--main` is given. Exits 2 on a failure.
@@ -87,7 +90,7 @@ The pipeline is: parse one file, extract its declarations into a per-file index,
 - `untyped/`: `Survey` resolves every call in a project's `src/` and groups the unknown ones by their `Unknown#fix` (`MissingReturn | UndeclaredInstanceVar | NoFix`) into a `Report`. A rewrapped `Unknown` keeps its fix through `copy_with`. Unknowns are equal by reason and detail alone, so overloads that all lack a return type stay one unknown instead of disagreeing. `Inline` reports the same calls for one file as `Check::Rule::Untyped` findings, which the server publishes when the `untyped` init option is on.
 - `cli/`: the kebab commands. `Main` runs the server with no arguments or `--stdio`, otherwise dispatches to `Serve` or `Untyped`.
 - `server/`: `Loop` is the message loop, `Session` holds all state, `Published` merges syntax, check and compiler diagnostics per URI, `Compiler` runs `crystal build --no-codegen` on save, `Macros` runs the semantic helper, `ResolverCaches` invalidates the type caches, `WatchedFiles` registers a `**/*.cr` watcher with the client and re-indexes files changed on disk that the editor does not have open. `WatchQueue` holds those changes until the initial index is installed, so the loader's older snapshot never overwrites them.
-- `tools/`: `probe`, `score`, `shims_check`, and `semantic` (the helper binary).
+- `tools/`: `probe`, `score`, `shims_check`, `semantic` (the helper binary) and `compiler_types` (the compiler side of `score --types`).
 - `fibers.cr`: every fiber goes through `Fibers`.
 
 ### Invariants

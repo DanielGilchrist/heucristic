@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+cd "$(dirname "$0")/.."
+. script/llvm-config
+mkdir -p bin
+started=$(date +%s)
+crystal build tools/compiler_types.cr -o bin/compiler-types
+echo "built bin/compiler-types in $(($(date +%s) - started))s"

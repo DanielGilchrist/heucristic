@@ -4,6 +4,7 @@ module Score
       STDERR.puts "score: #{reason}"
       STDERR.puts "usage: score [<project>] [--check [--why] [--only <suffix>]] " \
                   "[--at <file>:<line>[:<column>]] [--verify <count> --main <file> [--seed <n>]] " \
+                  "[--types --main <file>] " \
                   "[--define <flag>]... [--no-macros] " \
                   "[--features [--specs] [--verify <count> [--main <file>] [--seed <n>]]]"
       1

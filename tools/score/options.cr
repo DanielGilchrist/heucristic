@@ -9,6 +9,7 @@ module Score
     only : String?,
     at : At?,
     verification : Verification?,
+    types : Types?,
     defines : Array(String),
     macros : Bool,
     specs : Bool,
@@ -23,6 +24,8 @@ module Score
 
     record Verification, count : Int32, main : String, seed : Int32
 
+    record Types, main : String
+
     DEFAULT_SEED = 7
 
     def self.parse(args : Array(String)) : Options | Invalid
@@ -36,6 +39,7 @@ module Score
       only = nil
       at = nil
       count = nil
+      typed = false
       main = nil
       seed = DEFAULT_SEED
       defines = Array(String).new
@@ -52,6 +56,8 @@ module Score
           macros = false
         when "--features"
           mode = Mode::Features
+        when "--types"
+          typed = true
         when "--specs"
           specs = true
         when "--only", "--main", "--define", "--at", "--verify", "--seed"
@@ -84,7 +90,10 @@ module Score
       end
 
       verification = count && main && count > 0 ? Verification.new(count, main, seed) : nil
-      new(root, mode, why, only, at, verification, defines, macros, specs, count, main, seed)
+      return Invalid.new("--types needs --main") if typed && main.nil?
+
+      types = typed && main ? Types.new(main) : nil
+      new(root, mode, why, only, at, verification, types, defines, macros, specs, count, main, seed)
     end
   end
 end

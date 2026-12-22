@@ -71,7 +71,7 @@ module Score
         call = target.node
         result = @corpus.receiver.result_of(call, Heucristic::Resolve::Frame.of(target.context))
         Outcome.new(
-          observation.path, observation.site.line, observation.site.column, call.name, result,
+          observation.path, observation.site.line, observation.site.column, call, result,
           CallTargets.new(@corpus.receiver).of(call, target.context),
           target.context.ancestors.any?(Crystal::StringInterpolation)
         )

@@ -6,6 +6,7 @@ require "./corpus"
 require "./options"
 require "./outcome"
 require "./statements"
+require "./types/audit"
 
 module Score
   class Scan
@@ -23,7 +24,10 @@ module Score
       report(outcomes, elapsed)
       verification = @options.verification
       Audit.new(@corpus, @options.only).run(outcomes, verification) if verification
-      0
+      types = @options.types
+      return 0 unless types
+
+      Types::Audit.new(@corpus, types.main, @options.defines).run(outcomes)
     end
 
     private def paths(at : At?) : Array(String)
@@ -52,7 +56,7 @@ module Score
           explain(at, call, site, result)
         end
         outcomes << Outcome.new(
-          path, location.line_number, location.column_number, call.name, result,
+          path, location.line_number, location.column_number, call, result,
           CallTargets.new(@corpus.receiver).of(call, site.context),
           interpolated?(site.context.ancestors)
         )
