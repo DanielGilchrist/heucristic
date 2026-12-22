@@ -673,19 +673,57 @@ module Heucristic
         index < 0 ? size + index : index
       end
 
-      private def indexed_element(receiver : Resolved, depth : Int32) : Resolution?
-        return if depth.zero?
+      private def dug(
+        name : String,
+        receiver : Resolved,
+        arguments : Array(Resolution),
+        site : Site,
+      ) : Resolution?
+        return if arguments.empty? || arguments.any?(Unknown)
 
-        current : Resolution = receiver
-        depth.times do
-          return unless current.is_a?(TypeRef) && current.is?(:array)
+        value = dug_value(receiver)
+        return value if value.nil? || arguments.size == 1
 
-          element = current.arguments.first?
-          return unless element
+        call = Methods::CallShape.of_types(name, arguments[1..], false)
+        diggable = value.is_a?(UnionRef) ? value.members.reject(&.==(TypeRef.of(:nil))) : [value]
+        results = Array(Resolution).new(diggable.size)
+        diggable.each do |member|
+          return member if member.is_a?(Unknown)
 
-          current = element
+          results << dispatch.result(member, call, site)
         end
-        current
+        @unions.union(results)
+      end
+
+      private def dug_value(receiver : Resolved) : Resolution?
+        return unless receiver.is_a?(TypeRef)
+        return receiver.arguments[0]? if receiver.is?(:array)
+
+        receiver.arguments[1]? if receiver.is?(:hash)
+      end
+
+      private def quotient_and_modulus(
+        receiver : Resolved,
+        arguments : Array(Resolution),
+      ) : Resolution
+        quotient = arithmetic(receiver, "//", arguments)
+        return quotient if quotient.is_a?(Unknown)
+
+        floored = arithmetic(quotient, "floor", Array(Resolution).new)
+        return floored if floored.is_a?(Unknown)
+
+        modulus = arithmetic(receiver, "%", arguments)
+        return modulus if modulus.is_a?(Unknown)
+
+        TypeRef.of(:tuple, [floored, modulus] of Resolution)
+      end
+
+      private def arithmetic(
+        receiver : Resolved,
+        name : String,
+        arguments : Array(Resolution),
+      ) : Resolution
+        dispatch.result(receiver, Methods::CallShape.of_types(name, arguments, false))
       end
 
       private def tuple_reversed(receiver : Resolved) : Resolution?
@@ -729,15 +767,17 @@ module Heucristic
         in .tuple_last_or_nil?     then nilable_member(tuple_members(receiver).try(&.last?))
         in .tuple_map?             then tuple_mapped(entry, receiver, arguments, site)
         in .tuple_reverse?         then tuple_reversed(receiver)
-        in .indexable_dig?         then indexed_element(receiver, arguments.size)
-        in .indexable_dig_or_nil?  then nilable_member(indexed_element(receiver, arguments.size))
+        in .dig?                   then dug("dig", receiver, arguments, site)
+        in .dig_or_nil?            then nilable_member(dug("dig?", receiver, arguments, site))
+        in .number_divmod?         then quotient_and_modulus(receiver, arguments)
         in .named_tuple_values?    then labelled_values(receiver)
         in .named_tuple_keys?      then labelled_keys(receiver)
         in .should_not?            then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)
         in .enumerable_zip?        then zipped(receiver, arguments, false) unless site.block
         in .enumerable_zip_or_nil? then zipped(receiver, arguments, true) unless site.block
         in .enumerable_to_h?
-          pairs_to_hash(receiver) if receiver.is_a?(TypeRef) && !site.block
+          pairs = receiver.is_a?(MetaRef) ? extended_enumerable(receiver) : receiver
+          pairs_to_hash(pairs) if pairs.is_a?(TypeRef) && !site.block
         in .enum_each?, .loop? then nil
         end
       end
@@ -872,6 +912,22 @@ module Heucristic
         end
 
         TypeRef.of(:hash, element.arguments)
+      end
+
+      private def extended_enumerable(receiver : MetaRef) : TypeRef?
+        type = receiver.of
+        return unless type.is_a?(TypeRef)
+
+        scope = Scope.new(type.identity, @types.type_vars_of(type.identity))
+        @workspace.mixins_of(type.identity).each do |mixin|
+          target = mixin.target
+          next unless mixin.kind.extend? && target.is_a?(Syntax::Type)
+
+          resolved = @types.resolve_lexically(target, scope.at(mixin.path))
+          next unless resolved.is_a?(TypeRef)
+          return resolved unless element_of(resolved).is_a?(Unknown)
+        end
+        nil
       end
 
       private def element_of(collection : TypeRef) : Resolution
