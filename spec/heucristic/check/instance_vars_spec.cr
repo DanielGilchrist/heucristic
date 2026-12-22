@@ -61,4 +61,44 @@ describe Heucristic::Check::InstanceVars do
       "instance variable '@wrapper' of Holder must be Wrapper, not Int32",
     ])
   end
+
+  it "takes an out argument as assigning a declared or an undeclared variable" do
+    source = <<-CR
+      lib LibFoo
+        fun time(out : Int32*) : Int32
+      end
+
+      class Holder
+        @declared : Int32
+
+        def initialize
+          LibFoo.time(out @declared)
+          LibFoo.time(out @inferred)
+        end
+
+        def read : Int32
+          @inferred
+        end
+      end
+      CR
+    instance_var_findings(source).should be_empty
+  end
+
+  it "takes a splat target as assigning nothing, as the compiler does" do
+    source = <<-CR
+      class Holder
+        @declared : Int32
+
+        def initialize(list : Int32)
+          *@declared, last = list
+          *@inferred, other = list
+        end
+      end
+      CR
+    instance_var_findings(source).should eq([
+      "can't infer the type of instance variable '@inferred' of Holder",
+      "this 'initialize' doesn't explicitly initialize instance variable '@declared' of Holder, " \
+      "rendering it nilable",
+    ])
+  end
 end

@@ -34,6 +34,12 @@ module Heucristic
         true
       end
 
+      def visit(node : Crystal::Out) : Bool
+        target = node.exp
+        @names << target.name if target.is_a?(Crystal::InstanceVar)
+        true
+      end
+
       def visit(node : Crystal::Call) : Bool
         return true unless node.obj.nil?
 

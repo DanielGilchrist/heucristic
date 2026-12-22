@@ -61,7 +61,7 @@ module Heucristic
         end
         if entries.empty?
           return if site.assign
-          return if sites.multi_assigned.includes?(site.node.name)
+          return if sites.otherwise_assigned.includes?(site.node.name)
 
           message = "can't infer the type of instance variable '#{site.node.name}' of #{owner}"
           findings << Finding.new(:unknown_instance_var, message, span)

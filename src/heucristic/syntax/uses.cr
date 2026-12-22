@@ -23,7 +23,7 @@ module Heucristic
       getter controls : Array(ControlSite)
       getter def_sites : Array(DefSite)
       getter instance_vars : Array(InstanceVarSite)
-      getter multi_assigned : Set(String)
+      getter otherwise_assigned : Set(String)
 
       def self.in(
         tree : Crystal::ASTNode,
@@ -45,7 +45,7 @@ module Heucristic
         @def_sites = Array(DefSite).new
         @instance_vars = Array(InstanceVarSite).new
         @written = Set(UInt64).new
-        @multi_assigned = Set(String).new
+        @otherwise_assigned = Set(String).new
       end
 
       def visit(node : Crystal::MultiAssign) : Bool
@@ -53,7 +53,7 @@ module Heucristic
           next unless target.is_a?(Crystal::InstanceVar)
 
           @written << target.object_id
-          @multi_assigned << target.name
+          @otherwise_assigned << target.name
         end
         super
       end
@@ -62,7 +62,16 @@ module Heucristic
         target = node.target
         if target.is_a?(Crystal::InstanceVar)
           @written << target.object_id
-          @multi_assigned << target.name
+          @otherwise_assigned << target.name
+        end
+        super
+      end
+
+      def visit(node : Crystal::Out) : Bool
+        target = node.exp
+        if target.is_a?(Crystal::InstanceVar)
+          @written << target.object_id
+          @otherwise_assigned << target.name
         end
         super
       end
