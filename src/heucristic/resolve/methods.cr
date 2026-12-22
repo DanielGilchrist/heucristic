@@ -128,12 +128,14 @@ module Heucristic
         @compiled = Compiled::NONE
         @descendants = Descendants.new(@workspace, @types)
         @concrete = Hash(Index::Identity, Array(Index::Identity)).new
+        @levels = Hash(Index::Identity, Array(Index::Identity)).new
         @extended = Hash(Index::Identity, Index::MixinOrder::Declared).new
       end
 
       def compiled(map : Compiled) : Nil
         @compiled = map
         @types.compiled(map)
+        @levels.clear
       end
 
       def descendants : Descendants
@@ -144,6 +146,7 @@ module Heucristic
         @includers.clear
         @descendants.invalidate
         @concrete.clear
+        @levels.clear
         @extended.clear
       end
 
@@ -370,11 +373,7 @@ module Heucristic
       end
 
       def levels(type : Index::Identity) : Array(Index::Identity)
-        chain = @types.ancestors(type)
-        found = chain.is_a?(Unknown) ? [type] of Index::Identity : [type] + chain
-        object = CoreType::Object.identity
-        found << object if @workspace.module?(type) && !found.includes?(object)
-        found
+        @levels[type] ||= compute_levels(type)
       end
 
       def admits?(
@@ -706,6 +705,14 @@ module Heucristic
         return cached if cached
 
         @includers[type] = compute_includers(type)
+      end
+
+      private def compute_levels(type : Index::Identity) : Array(Index::Identity)
+        chain = @types.ancestors(type)
+        found = chain.is_a?(Unknown) ? [type] of Index::Identity : [type] + chain
+        object = CoreType::Object.identity
+        found << object if @workspace.module?(type) && !found.includes?(object)
+        found
       end
 
       private def compute_includers(type : Index::Identity) : Array(Index::Identity)

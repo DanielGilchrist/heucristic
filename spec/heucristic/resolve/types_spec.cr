@@ -140,6 +140,37 @@ describe Heucristic::Resolve::Types do
     resolve(cyclic, "Session").should contain("Exchange")
   end
 
+  it "answers for an alias in a cycle the same whichever alias was asked about first" do
+    cyclic = workspace(<<-CR)
+      class Exchange
+      end
+
+      alias Queue = String | Session
+      alias Session = Queue | Exchange
+      CR
+    warm = Heucristic::Resolve::Types.new(cyclic)
+    top = Heucristic::Resolve::Scope::TOP
+    warm.resolve(restriction("Queue"), top)
+    warm.resolve(restriction("Session"), top).to_s.should eq(resolve(cyclic, "Session"))
+  end
+
+  it "keeps a lexical answer for an alias apart from one that searches ancestors" do
+    nested = workspace(<<-CR)
+      class Par
+        class Inner
+        end
+      end
+
+      class Chi < Par
+        alias Short = Inner
+      end
+      CR
+    types = Heucristic::Resolve::Types.new(nested)
+    top = Heucristic::Resolve::Scope::TOP
+    types.resolve(restriction("Chi::Short"), top).to_s.should eq("Par::Inner")
+    types.resolve_lexically(restriction("Chi::Short"), top).to_s.should contain("unknown")
+  end
+
   it "labels the restriction kinds it does not handle yet" do
     resolve(ws, "typeof(1)").should eq("unknown (unsupported: typeof(1))")
     resolve(ws, "Array(a: Int32)").should eq(

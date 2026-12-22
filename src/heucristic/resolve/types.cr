@@ -18,12 +18,15 @@ module Heucristic
         path : String?,
         lookup : Lookup
 
+      record FollowKey, identity : Index::Identity, lookup : Lookup
+
       def initialize(@workspace : Index::Workspace) : Nil
         @following = Array(Index::Identity).new
         @descending = Array(Index::Identity).new
         @ancestors = Ancestors.new(@workspace)
         @inheriting = Array(Index::Identity).new
         @located = Hash(LocateKey, Index::Identity | Unknown).new
+        @followed = Hash(FollowKey, Resolution).new
         @compiled = Compiled::NONE
       end
 
@@ -34,6 +37,7 @@ module Heucristic
       def invalidate : Nil
         @ancestors.invalidate
         @located.clear
+        @followed.clear
       end
 
       def compiled(map : Compiled) : Nil
@@ -331,7 +335,23 @@ module Heucristic
         aliases = @workspace.aliases(full)
         return named(full) if aliases.empty?
         return named(full) if visiting.includes?(full) || @following.includes?(full)
+        unless visiting.empty? && settled?
+          return follow_alias(full, aliases, visiting, lookup)
+        end
 
+        @followed[FollowKey.new(full, lookup)] ||= follow_alias(full, aliases, visiting, lookup)
+      end
+
+      private def settled? : Bool
+        @following.empty? && @inheriting.empty? && @descending.empty?
+      end
+
+      private def follow_alias(
+        full : Index::Identity,
+        aliases : Array(Index::Alias),
+        visiting : Array(Index::Identity),
+        lookup : Lookup,
+      ) : Resolution
         candidates = loaded(aliases)
         targets = candidates.map(&.target).uniq!
         if targets.size > 1
