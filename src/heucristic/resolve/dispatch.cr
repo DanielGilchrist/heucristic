@@ -81,8 +81,9 @@ module Heucristic
         leaves = @methods.construction_leaves(receiver, call)
         return across_constructions(receiver, leaves, call, site) if leaves
 
-        defs = @methods.reached(receiver, call, defs)
-        direct = overloads(defs, receiver, call, site)
+        cover = @methods.covering(receiver, call)
+        defs = cover.defs if cover
+        direct = overloads(defs, receiver, call, site, cover)
         through_subclasses(defs, direct, receiver, call, site)
       end
 
@@ -175,10 +176,10 @@ module Heucristic
         receiver : Resolved,
         call : Methods::CallShape,
         site : Receiver::Site,
+        cover : Methods::Covering?,
       ) : Resolution
         results = Array(Resolution).new(defs.size)
         defs.each { |entry| results << @typer.return_type(entry, receiver, call.types, site) }
-        cover = @methods.covering(receiver, call)
         if cover
           return @unions.union(results) if cover.complete
 
@@ -232,10 +233,11 @@ module Heucristic
           below_defs = @methods.lookup(below, call)
           next if below_defs.empty?
 
-          below_defs = @methods.reached(below, call, below_defs)
+          below_cover = @methods.covering(below, call)
+          below_defs = below_cover.defs if below_cover
           next unless selfish || seen.add?(DefinitionKey.of(below_defs))
 
-          outcome = overloads(below_defs, below, call, inner)
+          outcome = overloads(below_defs, below, call, inner, below_cover)
           next if outcome == key.cycle
 
           results << outcome

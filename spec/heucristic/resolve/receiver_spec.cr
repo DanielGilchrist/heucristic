@@ -3928,6 +3928,41 @@ describe Heucristic::Resolve::Receiver, "union arguments across ancestors" do
   end
 end
 
+describe Heucristic::Resolve::Receiver, "union arguments below a virtual receiver" do
+  source = <<-CR
+    abstract class Root
+      def m(x : Int32 | String) : Float64
+      end
+    end
+
+    abstract class Mid < Root
+      def m(x : Int32) : Bool
+      end
+
+      def m(x : String) : Char
+      end
+    end
+
+    class Leaf < Mid
+      def m(x : Int32) : Int64
+      end
+    end
+
+    class Other < Root
+    end
+
+    class Use
+      def run(root : Root, u : Int32 | String) : Nil
+        root.m(u).size
+      end
+    end
+    CR
+
+  it "reaches the overload a subclass inherits from its own parent (compiler: all four)" do
+    receiver_of_size(source, "root.m(u).size").should eq("Int64 | Bool | Char | Float64")
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "union arguments to class methods" do
   source = <<-CR
     class Par
