@@ -130,7 +130,17 @@ module Heucristic
         end
         return if remaining.empty?
 
-        value = UnionRef.join(remaining)
+        parts = remaining.map do |member|
+          part = Array(Binding).new
+          bind_union(restriction, member, free_vars, part, types, scope)
+          part
+        end
+        bare_name = bare.names[0]
+        values = parts.compact_map(&.find(&.name.==(bare_name)).try(&.value))
+        return if values.empty?
+
+        unknown = values.find(&.is_a?(Unknown))
+        value = unknown || UnionRef.join(values.flat_map { |found| UnionRef.members_of(found) })
         bind(bare, value, free_vars, bindings, types, scope)
       end
 

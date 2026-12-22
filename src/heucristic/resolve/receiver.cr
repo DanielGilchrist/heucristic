@@ -45,6 +45,7 @@ module Heucristic
       include Dispatch::Typer
 
       DEPTH_LIMIT = 48
+      MEMO_PASSES =  4
 
       PROC_REASON = "a proc's type comes from its body, which is not inferred"
 
@@ -1705,6 +1706,47 @@ module Heucristic
           return
         end
 
+        result = block_result(restriction, block, site, scope)
+        Unify.bind(output, result, free_vars, bindings, @types, scope)
+        return unless block_inputs.shimmed?(entry)
+
+        widen_memo(output, restriction, block, site, bindings, scope)
+      end
+
+      private def widen_memo(
+        output : Syntax::Type,
+        restriction : Syntax::Proc,
+        block : Crystal::Block,
+        site : Site,
+        bindings : Array(Binding),
+        scope : Scope,
+      ) : Nil
+        return unless output.is_a?(Syntax::Named) && output.names.size == 1
+
+        name = output.names[0]
+        index = bindings.index(&.name.==(name))
+        return unless index
+
+        MEMO_PASSES.times do
+          known = bindings[index].value
+          return if known.is_a?(Unknown)
+
+          grown = @unions.union([known, block_result(restriction, block, site, scope)])
+          return if grown == known
+
+          bindings[index] = Binding.new(name, grown)
+        end
+        bindings[index] = Binding.new(
+          name, Unknown.new(:too_deep, "#{name} grows with every pass of the block")
+        )
+      end
+
+      private def block_result(
+        restriction : Syntax::Proc,
+        block : Crystal::Block,
+        site : Site,
+        scope : Scope,
+      ) : Resolution
         resolved = restriction.inputs.map { |input| @types.resolve(input, scope) }
         inputs = block_inputs.splatted(resolved, block)
         locals = site.locals.dup
@@ -1722,7 +1764,7 @@ module Heucristic
         inner = site.frame.with_locals(locals)
         results = escape_values(nexts, block, inner)
         results << type_of(body, inner.inside(block, body))
-        Unify.bind(output, @unions.union(results), free_vars, bindings, @types, scope)
+        @unions.union(results)
       end
 
       private def passed_block_result(

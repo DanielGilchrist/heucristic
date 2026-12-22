@@ -13,6 +13,7 @@ def receiver_at(
   line : Int32,
   column : Int32,
   expansions : Array(Heucristic::Index::MacroExpansion),
+  shims : Heucristic::Index::Shims = Heucristic::Index::Shims.new,
 ) : String
   tree = Heucristic::Syntax.parse(source, "a.cr")
   raise "syntax error: #{tree.message}" if tree.is_a?(Heucristic::Syntax::Broken)
@@ -26,7 +27,6 @@ def receiver_at(
   workspace.expand(Heucristic::Index::MacroTarget::Main, expansions)
   types = Heucristic::Resolve::Types.new(workspace)
   methods = Heucristic::Resolve::Methods.new(workspace, types)
-  shims = Heucristic::Index::Shims.new
   receiver = Heucristic::Resolve::Receiver.new(workspace, shims, types, methods)
   target = Heucristic::Syntax::Cursor.find(
     tree,
@@ -47,6 +47,21 @@ def receiver_at(
      Heucristic::Syntax::NoTarget
     raise "cursor did not land on a call or variable at #{line}:#{column}"
   end
+end
+
+def shims_from(source : String) : Heucristic::Index::Shims
+  tree = Heucristic::Syntax.parse(source, "shim.cr")
+  raise "syntax error in the shims" if tree.is_a?(Heucristic::Syntax::Broken)
+
+  shims = Heucristic::Index::Shims.new
+  shims.replace_all(
+    [
+      Heucristic::Index::Collector.collect(
+        "shim.cr", Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
+      ),
+    ]
+  )
+  shims
 end
 
 def receiver_of_size(source : String, line_text : String) : String

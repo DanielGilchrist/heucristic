@@ -134,14 +134,21 @@ module Heucristic
       end
 
       def restriction_of(entry : Index::Def) : Syntax::Proc?
-        restriction = entry.parameters.find(&.kind.block?).try(&.restriction)
+        restriction = block_restriction(entry)
         return restriction if restriction.is_a?(Syntax::Proc)
 
         shim = @shims.find(entry)
         return unless shim
 
-        shimmed = shim.parameters.find(&.kind.block?).try(&.restriction)
+        shimmed = block_restriction(shim)
         shimmed.is_a?(Syntax::Proc) ? shimmed : nil
+      end
+
+      def shimmed?(entry : Index::Def) : Bool
+        shim = @shims.find(entry)
+        return false unless shim
+
+        shim.same?(entry) || !block_restriction(entry).is_a?(Syntax::Proc)
       end
 
       def unpacked_element(input : Resolution, path : Array(Int32), name : String) : Resolution
@@ -333,10 +340,13 @@ module Heucristic
         proc = receiver.of
         return unless proc.is_a?(TypeRef) && proc.is?(:proc) && proc.arguments.size > index + 1
 
-        restriction = entry.parameters.find(&.kind.block?).try(&.restriction)
-        return unless restriction.is_a?(Syntax::SelfType)
+        return unless block_restriction(entry).is_a?(Syntax::SelfType)
 
         proc.arguments[index]
+      end
+
+      private def block_restriction(entry : Index::Def) : Index::Restriction?
+        entry.parameters.find(&.kind.block?).try(&.restriction)
       end
     end
   end
