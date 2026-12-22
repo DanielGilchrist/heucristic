@@ -1,5 +1,6 @@
 require "compiler/requires"
 require "../../src/heucristic/index/macro_output"
+require "../entry_program"
 require "./sites"
 require "./header"
 require "./expansions"
@@ -23,9 +24,7 @@ module Semantic
       program.filename = @entry
       program.color = false
       program.wants_doc = false
-      parser = Crystal::Parser.new(%(require "prelude"\n) + File.read(@entry))
-      parser.filename = @entry
-      node, _ = program.top_level_semantic(parser.parse)
+      node, _ = program.top_level_semantic(EntryProgram.parse(@entry))
       collect(program)
       expansions = Expansions.new(program, @root)
       node.accept(expansions)

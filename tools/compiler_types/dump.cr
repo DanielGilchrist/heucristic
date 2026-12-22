@@ -1,4 +1,5 @@
 require "compiler/requires"
+require "../entry_program"
 require "./calls"
 require "./output"
 
@@ -16,9 +17,8 @@ module CompilerTypes
       program.define_crystal_constants
       program.filename = @entry
       program.color = false
-      parser = Crystal::Parser.new(%(require "prelude"\n) + File.read(@entry))
-      parser.filename = @entry
-      @calls.walk(program.semantic(program.normalize(parser.parse), cleanup: false))
+      node = program.normalize(EntryProgram.parse(@entry))
+      @calls.walk(program.semantic(node, cleanup: false))
       types_in(program) { |type| collect(type) }
       Output.new(@instance_vars, @calls.found)
     end

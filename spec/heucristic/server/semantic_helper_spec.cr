@@ -38,7 +38,7 @@ describe "the semantic helper's site table" do
 
       declaring.should contain("class ::Mail::Inner")
       declaring.any?(&.starts_with?("::Mail::HABITAT")).should be_true
-      declared.map(&.expanded_line).uniq!.should eq([13])
+      declared.map(&.expanded_line).uniq!.should eq([12])
     end
 
     it "expands a macro called through an alias of its owner (crystal run: Slice(UInt8))" do
