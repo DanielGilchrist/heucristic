@@ -30,7 +30,8 @@ module Heucristic
       end
 
       private def run(executable : String, root : String) : Check::UnreachableOutcome
-        case (mains = EntryFile.mains(root))
+        mains = EntryFile.mains(root)
+        case mains
         in EntryFile::Missing
           Check::UnreachableFailed.new(mains.reason)
         in Array(String)

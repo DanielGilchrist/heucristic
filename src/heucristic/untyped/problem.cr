@@ -7,7 +7,8 @@ module Heucristic
       extend self
 
       def of(section : Section, gap : Gap) : String
-        case (fix = gap.fix)
+        fix = gap.fix
+        case fix
         in Resolve::Unknown::MissingReturn
           suffix = section.shim? ? ": add a shim in shims/" : ""
           "#{fix.definition.qualified} has no return type#{suffix}"

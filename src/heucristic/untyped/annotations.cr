@@ -45,7 +45,8 @@ module Heucristic
         place = github_place(section, gap)
         return "" unless place
 
-        case (path = @roots.in_project(place.path))
+        path = @roots.in_project(place.path)
+        case path
         in String  then " file=#{Escape.field(path)},line=#{place.line},col=#{place.column}"
         in Outside then ""
         end

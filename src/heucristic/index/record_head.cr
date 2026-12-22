@@ -7,7 +7,8 @@ module Heucristic
       def self.of(call : Crystal::Call) : RecordHead?
         return unless call.obj.nil? && Synthesized.from_name(call.name).try(&.record?)
 
-        case (head = call.args[0]?)
+        head = call.args[0]?
+        case head
         in Crystal::Path then new(head, Array(String).new)
         in Crystal::Generic
           name = head.name

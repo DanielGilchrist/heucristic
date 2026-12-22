@@ -15,7 +15,8 @@ module Heucristic
         result = receiver.result_of(call, Resolve::Frame.of(context))
         return unless result.is_a?(Resolve::Unknown)
 
-        case (fix = result.fix)
+        fix = result.fix
+        case fix
         in Resolve::Unknown::NoFix then nil
         in Gap::Fixable            then fix
         end

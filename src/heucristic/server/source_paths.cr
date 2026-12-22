@@ -11,13 +11,17 @@ module Heucristic
       end
 
       def paths(root : String) : Array(String)
-        @paths ||= case (found = CrystalEnv.source_paths(root))
-                   in CrystalEnv::Unavailable
-                     Log.info("crystal source paths unavailable: #{found.reason}")
-                     Array(String).new
-                   in Array(String)
-                     found
-                   end
+        @paths ||= found(root)
+      end
+
+      private def found(root : String) : Array(String)
+        found = CrystalEnv.source_paths(root)
+        case found
+        in Array(String) then found
+        in CrystalEnv::Unavailable
+          Log.info("crystal source paths unavailable: #{found.reason}")
+          Array(String).new
+        end
       end
     end
   end

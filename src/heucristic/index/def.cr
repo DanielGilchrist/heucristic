@@ -86,7 +86,8 @@ module Heucristic
       end
 
       def qualified : String
-        case (namespace = owner)
+        namespace = owner
+        case namespace
         in TopLevel then name
         in Identity then "#{namespace}#{receiver.metaclass? ? "." : "#"}#{name}"
         end

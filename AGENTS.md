@@ -363,6 +363,8 @@ port = options.port
 
 Match enums and unions with `in`, never `when`, so a new variant is a compile error everywhere. Consume a union with `case ... in`, never a chain of `is_a?` checks. A chain of `is_a?` compiles fine when a new variant is added, and the new variant silently falls through to whatever the last branch does.
 
+Assign the value first, then `case value`. The compiler does not check `case (value = call)` for missing variants, and a missing one crashes at runtime.
+
 ```crystal
 # Bad: add `Macro` to `Declaration` and this still compiles, labelling every macro "constant"
 def label(declaration : Declaration) : String

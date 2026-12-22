@@ -21,7 +21,8 @@ module Heucristic
       end
 
       private def label : String
-        case (current = owner)
+        current = owner
+        case current
         in Index::TopLevel then name
         in Index::Identity then "#{current}#{receiver.metaclass? ? "." : "#"}#{name}"
         end

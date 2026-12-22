@@ -266,7 +266,8 @@ module Heucristic
           return answer if answer
         end
 
-        case (restriction = entry.return_type)
+        restriction = entry.return_type
+        case restriction
         in Index::Unrestricted
           unrestricted_type(entry, special, receiver, arguments, site)
         in Syntax::TypeReader::Unsupported

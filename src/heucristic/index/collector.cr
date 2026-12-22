@@ -502,7 +502,8 @@ module Heucristic
 
       private def qualify(name : Crystal::Path) : String
         own = name.names.join("::")
-        case (namespace = owner)
+        namespace = owner
+        case namespace
         in TopLevel then own
         in Identity
           return own if name.global?

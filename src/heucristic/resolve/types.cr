@@ -545,7 +545,8 @@ module Heucristic
           return bound
         end
 
-        case (namespace = scope.namespace)
+        namespace = scope.namespace
+        case namespace
         in Index::TopLevel then Unknown.new(:unsupported, "self outside a type")
         in Index::Identity
           arguments = type_vars_of(namespace).compact_map { |type_var| scope.bound(type_var) }

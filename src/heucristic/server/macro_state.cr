@@ -146,7 +146,8 @@ module Heucristic
       end
 
       def hint : String
-        case (status = @status)
+        status = @status
+        case status
         in MacrosPending         then "; macros are still expanding"
         in MacrosStale           then "; macros could not be expanded (#{status.reason})"
         in MacrosOff, MacrosDone then ""

@@ -21,9 +21,11 @@ module Heucristic
       def self.run(args : Array(String), stdout : IO, stderr : IO) : Int32
         return Serve.start if serves?(args)
 
-        case (parsed = parse(args))
+        parsed = parse(args)
+        case parsed
         in Main
-          case (command = parsed.command)
+          command = parsed.command
+          case command
           in Serve   then command.run
           in Untyped then command.run(stdout, stderr)
           end

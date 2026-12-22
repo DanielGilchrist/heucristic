@@ -15,7 +15,8 @@ module Heucristic
       end
 
       def admit(changes : Array(LSProtocol::FileEvent)) : Array(LSProtocol::FileEvent)
-        case (state = @state)
+        state = @state
+        case state
         in Loading
           state.queued.concat(changes)
           Array(LSProtocol::FileEvent).new
@@ -24,7 +25,8 @@ module Heucristic
       end
 
       def release : Array(LSProtocol::FileEvent)
-        case (state = @state)
+        state = @state
+        case state
         in Loading
           @state = Ready.new
           state.queued

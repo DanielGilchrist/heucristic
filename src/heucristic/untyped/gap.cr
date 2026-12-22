@@ -20,7 +20,8 @@ module Heucristic
       end
 
       def key(roots : Roots) : Key
-        case (current = fix)
+        current = fix
+        case current
         in Resolve::Unknown::MissingReturn
           identity = current.definition.identity
           roots.owns?(place.path) ? MissingReturn.new(identity) : MissingShim.new(identity)
@@ -30,14 +31,16 @@ module Heucristic
       end
 
       def label : String
-        case (current = fix)
+        current = fix
+        case current
         in Resolve::Unknown::MissingReturn         then current.definition.identity
         in Resolve::Unknown::UndeclaredInstanceVar then current.variable.name
         end
       end
 
       def owner : Index::Owner
-        case (current = fix)
+        current = fix
+        case current
         in Resolve::Unknown::MissingReturn         then current.definition.owner
         in Resolve::Unknown::UndeclaredInstanceVar then current.variable.owner
         end
@@ -52,7 +55,8 @@ module Heucristic
       end
 
       def place : Place
-        case (current = fix)
+        current = fix
+        case current
         in Resolve::Unknown::MissingReturn
           at(current.definition.path, current.definition.name_span)
         in Resolve::Unknown::UndeclaredInstanceVar

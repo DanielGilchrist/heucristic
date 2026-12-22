@@ -276,7 +276,8 @@ module Heucristic
         supported = params.capabilities.window.try(&.work_done_progress) || false
         @progress = Progress.new(@transport, supported)
         @watching = WatchedFiles.supported?(params.capabilities)
-        case (workers = Options.workers(params.initialization_options))
+        workers = Options.workers(params.initialization_options)
+        case workers
         in Int32 then @index_workers = workers
         in InvalidWorkers
           Log.info("indexWorkers must be a positive integer, not #{workers.value}")

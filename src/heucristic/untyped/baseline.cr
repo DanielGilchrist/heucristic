@@ -15,7 +15,8 @@ module Heucristic
       def self.load(path : String) : Baseline | Malformed | Disk::Unreadable
         return empty unless File.exists?(path)
 
-        case (text = Disk.read(path))
+        text = Disk.read(path)
+        case text
         in Disk::Unreadable then text
         in String           then parse(text, path)
         end

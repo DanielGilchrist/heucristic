@@ -129,7 +129,8 @@ module Heucristic
 
       private def answer_require(target : Syntax::OnRequire, path : String, root : String) : Answer
         string = target.node.string
-        case (resolved = Requires.new(@sources.paths(root)).resolve(string, path))
+        resolved = Requires.new(@sources.paths(root)).resolve(string, path)
+        case resolved
         in Requires::Unresolved
           tried = resolved.tried.join('\n') { |candidate| "- `#{candidate}`" }
           Answer.note("no file matches `require \"#{string}\"`, tried:\n#{tried}")

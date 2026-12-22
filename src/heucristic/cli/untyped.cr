@@ -36,14 +36,16 @@ module Heucristic
       getter? update_baseline : Bool = false
 
       def run(stdout : IO, stderr : IO) : Int32
-        case (chosen = plan)
+        chosen = plan
+        case chosen
         in Heucristic::Untyped::Misuse
           stderr.puts "heucristic untyped: #{chosen.message}"
           2
         in Heucristic::Untyped::NoBaseline
           check(Heucristic::Untyped::Baseline.empty, stdout, stderr)
         in Heucristic::Untyped::AgainstBaseline
-          case (loaded = Heucristic::Untyped::Baseline.load(chosen.path))
+          loaded = Heucristic::Untyped::Baseline.load(chosen.path)
+          case loaded
           in Heucristic::Untyped::Baseline then check(loaded, stdout, stderr)
           in Heucristic::Untyped::Baseline::Malformed
             stderr.puts "heucristic untyped: #{loaded.path}:#{loaded.line}: " \
@@ -74,7 +76,8 @@ module Heucristic
       end
 
       private def check(baseline : Heucristic::Untyped::Baseline, stdout : IO, stderr : IO) : Int32
-        case (report = Heucristic::Untyped::Survey.of(File.expand_path(project)))
+        report = Heucristic::Untyped::Survey.of(File.expand_path(project))
+        case report
         in Heucristic::Untyped::Unavailable
           stderr.puts "heucristic untyped: #{report.reason}"
           2
@@ -85,7 +88,8 @@ module Heucristic
       end
 
       private def update(path : String, stdout : IO, stderr : IO) : Int32
-        case (report = Heucristic::Untyped::Survey.of(File.expand_path(project)))
+        report = Heucristic::Untyped::Survey.of(File.expand_path(project))
+        case report
         in Heucristic::Untyped::Unavailable
           stderr.puts "heucristic untyped: #{report.reason}"
           2

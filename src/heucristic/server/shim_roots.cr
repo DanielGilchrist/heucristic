@@ -11,7 +11,8 @@ module Heucristic
         return [local] if local == Index::EmbeddedShims::SOURCE_DIR && Dir.exists?(local)
 
         roots = Array(String).new
-        case (embedded = Index::EmbeddedShims.materialize)
+        embedded = Index::EmbeddedShims.materialize
+        case embedded
         in Disk::Unwritable
           Log.info("embedded shims unavailable: #{embedded.reason}")
         in String

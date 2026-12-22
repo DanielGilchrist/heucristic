@@ -65,7 +65,8 @@ module Heucristic
       end
 
       private def builtin(name : String) : String
-        case (superclass = Resolve::Builtins.superclass(name))
+        superclass = Resolve::Builtins.superclass(name)
+        case superclass
         in String                          then "#{name} < #{superclass}"
         in Resolve::Builtins::NoSuperclass then name
         end

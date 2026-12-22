@@ -238,7 +238,8 @@ module Heucristic
       end
 
       private def spans_point?(node : Crystal::ASTNode) : Bool
-        case (region = Document::Region.of(node))
+        region = Document::Region.of(node)
+        case region
         in Document::Region   then region.includes?(@point)
         in Document::NoRegion then true
         end

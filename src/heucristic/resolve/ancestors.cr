@@ -196,7 +196,8 @@ module Heucristic
         end
         parents.reverse!
 
-        case (superclass = superclass(entries, identity, types))
+        superclass = superclass(entries, identity, types)
+        case superclass
         in Unknown                then superclass
         in Builtins::NoSuperclass then parents
         in Parent                 then parents << superclass
@@ -303,7 +304,8 @@ module Heucristic
         builtin(identity, unresolved) do |name|
           next unresolved unless Builtins.includes?(name)
 
-          case (superclass = Builtins.superclass(name))
+          superclass = Builtins.superclass(name)
+          case superclass
           in Builtins::NoSuperclass then Array(Parent).new
           in String
             [Parent.new(Index::Public.new(superclass), Array(Syntax::Type).new, nil)] of Parent

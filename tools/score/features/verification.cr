@@ -32,7 +32,8 @@ module Score
         skipped = Hash(String, Int32).new(0)
         failures = Array(String).new
         sample.each do |observation|
-          case (judgement = judge.judge(observation))
+          judgement = judge.judge(observation)
+          case judgement
           in Passed
             passed += 1
           in Skipped
