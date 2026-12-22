@@ -597,6 +597,77 @@ describe Heucristic::Resolve::Methods, "loaded files" do
   end
 end
 
+describe Heucristic::Resolve::Methods, "abstract defs" do
+  source = <<-CR
+    class Object
+      def tag : Char
+      end
+    end
+
+    module Tagged
+      abstract def tag : String
+    end
+
+    module Named
+      abstract def size(unit : Int32) : Int32
+      def size(unit : String) : String
+      end
+    end
+
+    class Root
+      def name : Char
+      end
+
+      def size(unit : Char) : Nil
+      end
+    end
+
+    abstract class Base < Root
+      include Named
+      abstract def name : String
+    end
+    CR
+
+  it "passes an abstract def for one the superclass has (crystal run: Char)" do
+    lookup(source, "Base", "name", 0).should eq(["Root#name"])
+  end
+
+  it "keeps a module's abstract def over one on Object (crystal run: String)" do
+    lookup(source, "Tagged", "tag", 0).should eq(["Tagged#tag"])
+  end
+
+  it "stops at a level that also has a def with a body" do
+    lookup(source, "Base", "size", 1).should eq(["Named#size", "Named#size"])
+  end
+
+  it "lists the includers a caller's target loads" do
+    workspace = Heucristic::Index::Workspace.new
+    {
+      {"/p/needs.cr", "module Needs\nend\n"},
+      {"/p/used.cr", "class Used\n  include Needs\nend\n"},
+      {"/p/other.cr", "class Other\n  include Needs\nend\n"},
+      {"/p/base.cr", "abstract class Base\n  include Needs\nend\n"},
+    }.each do |path, text|
+      tree = Heucristic::Syntax.parse(text, path)
+      raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+      workspace.update(
+        Heucristic::Index::Collector.collect(
+          path, Heucristic::Document::Text.new(text), tree, SPEC_CRYSTAL
+        )
+      )
+    end
+    types = Heucristic::Resolve::Types.new(workspace)
+    methods = Heucristic::Resolve::Methods.new(workspace, types)
+    loaded = Set{"/p/needs.cr", "/p/used.cr", "/p/base.cr"}
+    targets = {Heucristic::Index::MacroTarget::Main => loaded}
+    methods.compiled(Heucristic::Resolve::Compiled.new(targets, Array(String).new))
+    needs = type_ref("Needs")
+    methods.concrete_includers(needs, "/p/needs.cr").map(&.to_s).should eq(["Used"])
+    methods.concrete_includers(needs, nil).map(&.to_s).should eq(["Other", "Used"])
+  end
+end
+
 describe Heucristic::Resolve::Methods, "new next to initialize" do
   source = <<-CR
     class Handler

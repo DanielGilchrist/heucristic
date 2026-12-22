@@ -240,6 +240,20 @@ module Heucristic
         receivers
       end
 
+      def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(TypeRef)
+        seen = Set(Index::Identity).new
+        pending = includers_of(module_type.identity).dup
+        while (below = pending.pop?)
+          next unless seen.add?(below)
+
+          pending.concat(@workspace.module?(below) ? includers_of(below) : @descendants.of(below))
+        end
+        concrete = seen.reject do |type|
+          @workspace.module?(type) || abstract_class?(type) || !loaded?(type, caller_path)
+        end
+        concrete.sort_by!(&.name).map { |type| TypeRef.new(type, Array(Resolution).new) }
+      end
+
       def concrete_descendants(type : Index::Identity) : Array(Index::Identity)
         @concrete[type] ||= @descendants.of(type).reject { |below| abstract_class?(below) }
       end
@@ -1004,6 +1018,8 @@ module Heucristic
           searched = searched[(start + 1)..]
         end
         gathered = Array(Index::Def).new
+        declared = Array(Index::Def).new
+        passes_abstract = !@workspace.module?(type)
         undecided = call.types.any?(Unknown)
         searched.each do |level|
           found = Array(Index::Def).new
@@ -1012,12 +1028,17 @@ module Heucristic
           end
           next if found.empty?
 
+          if passes_abstract && found.all?(&.abstract_def)
+            declared = found if declared.empty?
+            next
+          end
+
           found = unredefined(found)
           return most_specific(found, call) unless undecided
 
           gathered.concat(found)
         end
-        gathered
+        gathered.empty? ? most_specific(unredefined(declared), call) : gathered
       end
 
       private def unredefined(found : Array(Index::Def)) : Array(Index::Def)
