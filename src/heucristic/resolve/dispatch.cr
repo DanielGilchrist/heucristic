@@ -244,7 +244,8 @@ module Heucristic
 
           below_cover = @methods.covering(below, call)
           below_defs = below_cover.defs if below_cover
-          next unless selfish || seen.add?(DefinitionKey.of(below_defs))
+          returns_self = selfish || below_defs.any? { |entry| self_typed?(entry) }
+          next unless returns_self || seen.add?(DefinitionKey.of(below_defs))
 
           outcome = overloads(below_defs, below, call, inner, below_cover)
           next if outcome == key.cycle

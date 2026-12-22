@@ -10,6 +10,50 @@ private MODULE_CALLS = {
   {"a call on a module that only extends itself", "Lonely.sides", "Int32"},
 }
 
+private CLASS_CALLS = {
+  {"subclasses sharing an override that returns self", "stream.flush", "Nil | Buffered | Direct"},
+  {"an override shared by subclasses once", "stream.name", "Char | String"},
+}
+
+private CLASSES = <<-CR
+  class Stream
+    def flush : Nil
+    end
+
+    def name : Char
+      'c'
+    end
+  end
+
+  module Flushing
+    def flush : self
+      self
+    end
+  end
+
+  class Buffered < Stream
+    include Flushing
+
+    def name : String
+      "b"
+    end
+  end
+
+  class Wrapped < Buffered
+  end
+
+  class Direct < Stream
+    include Flushing
+  end
+
+  class Run
+    def go(stream : Stream) : Nil
+      stream.flush.size
+      stream.name.size
+    end
+  end
+  CR
+
 private SOURCE = <<-CR
   class Object
     def class
@@ -142,6 +186,12 @@ describe Heucristic::Resolve::Dispatch do
       receiver_of_size(SOURCE, "#{call}.size").should eq(
         "unknown (no annotation: #{culprit} has no return type restriction)"
       )
+    end
+  end
+
+  CLASS_CALLS.each do |(situation, call, type)|
+    it "types #{situation} on a class as the compiler does: #{type}" do
+      receiver_of_size(CLASSES, "#{call}.size").should eq(type)
     end
   end
 
