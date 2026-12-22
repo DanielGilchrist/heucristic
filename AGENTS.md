@@ -14,15 +14,17 @@ bin/ameba
 
 All three must pass, with zero ameba failures. Never disable a lint rule. If a rule conflicts with the principles below, raise it with the user. Build ameba with `shards build ameba` on a fresh clone.
 
-After a change that deletes or renames code, run each of these separately, because each tool ends in `exit` and a second entrypoint in the same run is marked dead:
+After a change that deletes or renames code, run each of these separately, because each program ends in `exit` and everything after the first one in a run is reported as dead:
 
 ```sh
-crystal tool unreachable src/heucristic.cr spec/**/*_spec.cr tools/shims_check.cr
-crystal tool unreachable src/heucristic.cr spec/**/*_spec.cr tools/probe.cr
-crystal tool unreachable src/heucristic.cr spec/**/*_spec.cr tools/score.cr
+crystal tool unreachable src/heucristic.cr
+crystal tool unreachable spec/**/*_spec.cr
+crystal tool unreachable tools/shims_check.cr
+crystal tool unreachable tools/probe.cr
+crystal tool unreachable tools/score.cr
 ```
 
-It always exits 0. A method you touched in the output is dead code you left behind, so delete it.
+A method is dead when every run that compiles it reports it. It always exits 0. A method you touched in the output is dead code you left behind, so delete it.
 
 A bug fix ships with a regression spec verified to fail against the bug.
 
