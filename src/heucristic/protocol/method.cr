@@ -1,4 +1,5 @@
 require "lsprotocol"
+require "./markup_kind"
 
 module Heucristic
   module Protocol
