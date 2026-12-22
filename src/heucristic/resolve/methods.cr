@@ -421,6 +421,8 @@ module Heucristic
         argument : Resolved,
         admission : Admission = :overload,
       ) : Bool
+        return true if argument.is_a?(TypeRef) && argument.is?(:no_return)
+
         if argument.is_a?(UnionRef)
           return argument.members.all? do |member|
             member.is_a?(Unknown) || admits?(restriction, member, admission)

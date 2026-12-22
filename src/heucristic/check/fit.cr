@@ -27,7 +27,6 @@ module Heucristic
         actual : Resolve::Resolved,
         precision : Resolve::Precision,
       ) : Bool
-        return true if actual.is_a?(Resolve::TypeRef) && actual.is?(:no_return)
         return true if actual.is_a?(Resolve::TypeVar) || actual.is_a?(Resolve::MetaRef)
         if actual.is_a?(Resolve::UnionRef)
           members = actual.members

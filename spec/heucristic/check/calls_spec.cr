@@ -102,6 +102,26 @@ describe Heucristic::Check::Calls, "file-private types" do
       CR
   }
 
+  it "accepts an argument in a branch the compiler never types (crystal run: compiles)" do
+    codes(<<-CR).should be_empty
+      module Named
+      end
+
+      class Alone
+      end
+
+      class Run
+        def takes(text : String) : Int32
+          1
+        end
+
+        def go(value : Alone) : Nil
+          takes(value) if value.is_a?(Named)
+        end
+      end
+      CR
+  end
+
   it "flags a method only another file's same-named type defines" do
     codes_across(files, "/project/a.cr").should eq(["undefined_method"])
   end
