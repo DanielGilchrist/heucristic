@@ -241,24 +241,43 @@ module Heucristic
       end
 
       def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(Resolved)
-        seen = Set(Index::Identity).new
-        pending = includers_of(module_type.identity).dup
-        while (below = pending.pop?)
-          next unless seen.add?(below)
-
-          pending.concat(@workspace.module?(below) ? includers_of(below) : @descendants.of(below))
-        end
         concrete = Array(Resolved).new
-        seen.to_a.sort_by!(&.name).each do |type|
-          next if @workspace.module?(type) || abstract_class?(type) || !loaded?(type, caller_path)
+        classes_below(module_type.identity).each do |type|
+          next if abstract_class?(type) || !loaded?(type, caller_path)
 
           concrete << TypeRef.new(type, Array(Resolution).new)
         end
         concrete
       end
 
+      def shared_descendants(
+        first : TypeRef,
+        second : TypeRef,
+        caller_path : String?,
+      ) : Array(TypeRef) | Unknown
+        unless @workspace.module?(first.identity) || @workspace.module?(second.identity)
+          return Array(TypeRef).new
+        end
+
+        shared = Array(Index::Identity).new
+        classes_below(first.identity).each do |type|
+          next unless loaded?(type, caller_path)
+          chain = @types.ancestors(type)
+          return chain if chain.is_a?(Unknown)
+
+          shared << type if chain.includes?(second.identity)
+        end
+        applied = !first.arguments.empty? || !second.arguments.empty?
+        if !shared.empty? && (applied || shared.any? { |type| generic_type?(type) })
+          return Unknown.new(:ambiguous, "a generic type is both #{first} and #{second}")
+        end
+
+        shared.reject! { |type| shared.any? { |other| other != type && ancestor?(type, other) } }
+        shared.map { |type| TypeRef.new(type, Array(Resolution).new) }
+      end
+
       def generic?(type : TypeRef) : Bool
-        !type.arguments.empty? || !@types.type_vars_of(type.identity).empty?
+        !type.arguments.empty? || generic_type?(type.identity)
       end
 
       def concrete_descendants(type : Index::Identity) : Array(Index::Identity)
@@ -629,6 +648,23 @@ module Heucristic
       private def descends?(type : Index::Identity, ancestor : Index::Identity) : Bool
         chain = @types.ancestors(type)
         chain.is_a?(Array(Index::Identity)) && chain.includes?(ancestor)
+      end
+
+      private def generic_type?(type : Index::Identity) : Bool
+        !@types.type_vars_of(type).empty?
+      end
+
+      private def classes_below(type : Index::Identity) : Array(Index::Identity)
+        seen = Set(Index::Identity).new
+        pending = directly_below(type).dup
+        while (below = pending.pop?)
+          pending.concat(directly_below(below)) if seen.add?(below)
+        end
+        seen.reject { |found| @workspace.module?(found) }.sort_by!(&.name)
+      end
+
+      private def directly_below(type : Index::Identity) : Array(Index::Identity)
+        @workspace.module?(type) ? includers_of(type) : @descendants.of(type)
       end
 
       private def loaded?(type : Index::Identity, caller_path : String?) : Bool

@@ -91,11 +91,10 @@ module Heucristic
             next
           end
           matched = targets.any? { |target| @unions.covers?(target, member) }
-          if positive
-            kept << member if matched
-            targets.each { |target| kept << target if !matched && @unions.covers?(member, target) }
-          else
-            kept << member unless matched
+          if positive == matched
+            kept << member
+          elsif positive
+            targets.each { |target| below(member, target, context).each { |type| kept << type } }
           end
         end
         UnionRef.join(kept)
@@ -124,6 +123,23 @@ module Heucristic
           end
         end
         UnionRef.join(kept)
+      end
+
+      private def below(
+        member : TypeRef,
+        target : TypeRef,
+        context : Syntax::Context,
+      ) : Array(Resolution)
+        return [target] of Resolution if @unions.covers?(member, target)
+
+        shared = @methods.shared_descendants(member, target, context.path)
+        case shared
+        in Unknown then [shared] of Resolution
+        in Array(TypeRef)
+          found = Array(Resolution).new(shared.size)
+          shared.each { |type| found << type }
+          found
+        end
       end
 
       private def falsey_member?(member : Resolution) : Bool
