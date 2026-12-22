@@ -3,6 +3,7 @@ require "../index/workspace"
 require "../index/shims"
 require "../index/evident"
 require "../index/macro_call"
+require "../syntax/argument_dependence"
 require "../syntax/target"
 require "../syntax/type_reader"
 require "./types"
@@ -824,7 +825,11 @@ module Heucristic
         arguments : Array(Resolution),
         site : Site,
       ) : Resolution
-        scope = return_scope(entry, receiver, arguments, site)
+        scope = if argument_dependent?(restriction, entry, receiver)
+                  return_scope(entry, receiver, arguments, site)
+                else
+                  owner_scope(entry, receiver)
+                end
         return scope if scope.is_a?(Unknown)
 
         if special.try(&.enum_each?) && (yielded = enum_each(receiver, scope))
@@ -832,6 +837,19 @@ module Heucristic
         end
 
         @types.resolve(restriction, scope)
+      end
+
+      private def argument_dependent?(
+        restriction : Syntax::Type,
+        entry : Index::Def,
+        receiver : Resolved,
+      ) : Bool
+        return true if Syntax::ArgumentDependence.within?(restriction, entry.free_vars)
+
+        owner = entry.owner
+        return false unless receiver.is_a?(MetaRef) && owner.is_a?(Index::Identity)
+
+        Syntax::ArgumentDependence.within?(restriction, @types.type_vars_of(owner))
       end
 
       private def class_of(receiver : Resolved) : Resolution?
@@ -1498,28 +1516,16 @@ module Heucristic
         arguments : Array(Resolution),
         site : Site,
       ) : Scope | Unknown
+        scope = owner_scope(entry, receiver)
+        return scope if scope.is_a?(Unknown)
+
         owner = entry.owner
-        bindings = Array(Binding).new
-        type_vars = entry.free_vars.dup
+        bindings = scope.bindings
         free_vars = entry.free_vars.dup
-        unless owner.is_a?(Index::TopLevel)
-          instance = receiver.is_a?(MetaRef) ? receiver.of : receiver
-          inherited = instance.is_a?(TypeRef) ? @types.bindings(instance, owner) : bindings
-          if inherited.is_a?(Unknown)
-            return inherited unless receiver.is_a?(MetaRef) && @types.type_vars_of(owner).empty?
-
-            inherited = Array(Binding).new
-          end
-          bindings = inherited.dup
-          bindings << Binding.new("self", instance)
+        if receiver.is_a?(MetaRef) && owner.is_a?(Index::Identity)
           owner_vars = @types.type_vars_of(owner)
-          type_vars = owner_vars + type_vars
-          if receiver.is_a?(MetaRef)
-            free_vars.concat(owner_vars.reject { |name| bindings.any?(&.name.==(name)) })
-          end
+          free_vars.concat(owner_vars.reject { |name| bindings.any?(&.name.==(name)) })
         end
-
-        scope = Scope.new(owner, type_vars, bindings, entry.path)
         bind_arguments(entry, arguments, free_vars, bindings, scope)
         bind_parameter_types(entry, arguments, bindings, scope)
         bind_named(entry, site.named, free_vars, bindings, scope)
@@ -1536,6 +1542,27 @@ module Heucristic
           )
         end
         scope
+      end
+
+      private def owner_scope(entry : Index::Def, receiver : Resolved) : Scope | Unknown
+        owner = entry.owner
+        if owner.is_a?(Index::TopLevel)
+          return Scope.new(owner, entry.free_vars, Array(Binding).new, entry.path)
+        end
+
+        instance = receiver.is_a?(MetaRef) ? receiver.of : receiver
+        owner_vars = @types.type_vars_of(owner)
+        bindings = Array(Binding).new
+        if instance.is_a?(TypeRef)
+          inherited = @types.bindings(instance, owner)
+          case inherited
+          in Array(Binding) then bindings.concat(inherited)
+          in Unknown
+            return inherited unless receiver.is_a?(MetaRef) && owner_vars.empty?
+          end
+        end
+        bindings << Binding.new("self", instance)
+        Scope.new(owner, owner_vars + entry.free_vars, bindings, entry.path)
       end
 
       private def constant(
