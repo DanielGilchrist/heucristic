@@ -38,6 +38,10 @@ module Heucristic
         target : Index::Identity,
         types : Types,
       ) : Array(Binding) | Unknown
+        if type_vars_of(target).empty? && strict_ancestor?(target, receiver.identity, types)
+          return Array(Binding).new
+        end
+
         bindings = bind(receiver.identity, receiver.arguments, receiver.variadic)
         found = walk(receiver.identity, bindings, target, types, Array(Index::Identity).new)
         return found unless found.is_a?(NotAnAncestor)
@@ -64,6 +68,17 @@ module Heucristic
           return entry.splat_index if entry.is_a?(Index::ClassNamespace) && entry.splat_index
         end
         builtin(identity, nil) { |name| Builtins.splat_index(name) }
+      end
+
+      private def strict_ancestor?(
+        target : Index::Identity,
+        identity : Index::Identity,
+        types : Types,
+      ) : Bool
+        return false if identity == target
+
+        chain = of(identity, types)
+        chain.is_a?(Array(Index::Identity)) && chain.includes?(target)
       end
 
       private def builtin(
