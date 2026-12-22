@@ -73,8 +73,8 @@ module Heucristic
       def self.join(members : Array(Resolution)) : Resolution
         return TypeRef.of(:no_return) if members.empty?
 
-        members.uniq!
-        members.size == 1 ? members[0] : new(members)
+        merged = TupleMerge.apply(members.uniq!)
+        merged.size == 1 ? merged[0] : new(merged)
       end
 
       def to_s(io : IO) : Nil
@@ -139,3 +139,5 @@ module Heucristic
     alias Resolution = Resolved | Unknown
   end
 end
+
+require "./tuple_merge"
