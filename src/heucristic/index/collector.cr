@@ -4,6 +4,7 @@ require "../document/text"
 require "./file"
 require "./file_privacy"
 require "./accessor"
+require "./assignable_parameters"
 require "./synthesized"
 require "./record_head"
 require "./declaration_macros"
@@ -49,7 +50,7 @@ module Heucristic
         @opaque = Array(OpaqueBody).new
         @opaque_blocks = 0
         @flag_enums = Set(UInt64).new
-        @definitions = Array(Crystal::Def).new
+        @definitions = Array(AssignableParameters).new
         @parameter_targets = Set(UInt64).new
         @visibilities = Array(Visibility).new
         @owners = Array(Identity).new
@@ -248,17 +249,34 @@ module Heucristic
       def visit(node : Crystal::Assign) : Bool
         target = node.target
         return constant(target, node) if target.is_a?(Crystal::Path)
+        @definitions.last?.try(&.reassign(target))
         assignment(target, node.value)
         true
       end
 
       def visit(node : Crystal::OpAssign) : Bool
+        @definitions.last?.try(&.reassign(node.target))
         assignment(node.target, node.value) if node.op.in?("||", "&&")
         true
       end
 
       def visit(node : Crystal::MultiAssign) : Bool
+        node.targets.each { |target| @definitions.last?.try(&.reassign(target)) }
         Syntax::AssignTargets.each_single(node) { |target, value| assignment(target, value) }
+        true
+      end
+
+      def visit(node : Crystal::UninitializedVar) : Bool
+        var = node.var
+        return true unless var.is_a?(Crystal::InstanceVar) || var.is_a?(Crystal::ClassVar)
+        location = var.location
+        return true unless location
+
+        start = Document::Point.from(location)
+        span = @text.span(start, start.advance(var.name.size))
+        return true unless span.is_a?(Document::Span)
+
+        instance_var(var.name, Syntax::TypeReader.read(node.declared_type), span, :assigned)
         true
       end
 
@@ -268,7 +286,7 @@ module Heucristic
       end
 
       def visit(node : Crystal::Def) : Bool
-        @definitions << node
+        @definitions << AssignableParameters.new(node)
         record_def(node)
         true
       end

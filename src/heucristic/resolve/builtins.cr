@@ -5,6 +5,8 @@ module Heucristic
   module Resolve
     module Builtins
       record NoSuperclass
+      record InstanceVar, owner : String, name : String, type : String
+      record NotBuiltin
       record Generic, name : String, type_vars : Array(String), splat_index : Int32?
 
       GENERICS = [
@@ -28,6 +30,13 @@ module Heucristic
         {"String", "Reference"}, {"Class", "Value"}, {"Struct", "Value"}, {"Array", "Reference"},
         {"Hash", "Reference"}, {"Regex", "Reference"}, {"Range", "Struct"}, {"Slice", "Struct"},
         {"Exception", "Reference"}, {"Enum", "Value"}, {"Proc", "Value"}, {"Union", "Value"},
+      }
+
+      INSTANCE_VARS = {
+        InstanceVar.new("String", "@bytesize", "Int32"),
+        InstanceVar.new("String", "@length", "Int32"),
+        InstanceVar.new("String", "@c", "UInt8"),
+        InstanceVar.new("StaticArray", "@buffer", "T"),
       }
 
       SUMMARIES = {
@@ -81,6 +90,15 @@ module Heucristic
         arguments = [string] of Syntax::Type
         named = Array(Syntax::Generic::NamedArgument).new
         Syntax::Generic.new(Syntax::Named.of(:array), arguments, named)
+      end
+
+      def self.instance_var(owner : Index::Identity, name : String) : Syntax::Type | NotBuiltin
+        case owner
+        in Index::Public
+          entry = INSTANCE_VARS.find { |known| known.owner == owner.name && known.name == name }
+          entry ? Syntax::Named.new([entry.type], false) : NotBuiltin.new
+        in Index::FilePrivate then NotBuiltin.new
+        end
       end
 
       def self.type_vars(name : String) : Array(String)

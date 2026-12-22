@@ -6,6 +6,7 @@ require "../index/workspace"
 require "../syntax/argument_dependence"
 require "../syntax/type_reader"
 require "./binding"
+require "./builtins"
 require "./resolution"
 require "./scope"
 require "./typer"
@@ -41,6 +42,9 @@ module Heucristic
         return NotDeclared.new if owner.is_a?(Index::TopLevel)
 
         levels_of(owner).each do |level|
+          builtin = Builtins.instance_var(level, name)
+          return @types.resolve(builtin, own_scope(level)) if builtin.is_a?(Syntax::Type)
+
           entries = entries_at(level, name).select(&.origin.declared?)
           next if entries.empty?
 
@@ -80,6 +84,11 @@ module Heucristic
       ) : Resolution
         guesses = Array(Guess).new
         levels_of(owner).each do |level|
+          builtin = Builtins.instance_var(level, name)
+          if builtin.is_a?(Syntax::Type)
+            return @types.resolve(builtin, level == owner ? within : own_scope(level))
+          end
+
           entries = entries_at(level, name)
           next if entries.empty?
 
@@ -136,6 +145,7 @@ module Heucristic
           applied = guess(expression, entry, level, visiting)
           return applied.is_a?(Unknown) ? evident : applied
         end
+        expression = source_of(entry, expression) if expression
         return inference_needed(entry) unless expression && guessable?(expression)
         return inference_needed(entry) if free_parameter?(entry, expression)
 
@@ -150,35 +160,60 @@ module Heucristic
         visiting : Array(Visit),
       ) : Resolution
         context = Syntax::Context.new(
-          [level], @types.type_vars_of(level), locals_from(entry), entry.path
+          [level], @types.type_vars_of(level), signature_of(entry), entry.path
         )
         @typer.type_of(expression, Frame.new(context, Array(Binding).new, visiting))
+      end
+
+      private def source_of(
+        entry : Index::InstanceVar,
+        expression : Crystal::ASTNode,
+      ) : Crystal::ASTNode
+        signature = signature_of(entry)
+        return expression unless signature
+        parameter = parameter_of(expression, signature)
+        return expression unless parameter
+        default = parameter.default_value
+        return expression unless default
+
+        restriction = parameter.restriction
+        restriction.nil? || free?(restriction, signature) ? default : expression
       end
 
       private def free_parameter?(
         entry : Index::InstanceVar,
         expression : Crystal::ASTNode,
       ) : Bool
-        definition = locals_from(entry)
-        return false unless definition
-        free_vars = definition.free_vars
-        return false unless free_vars
+        signature = signature_of(entry)
+        return false unless signature
 
         leaves(expression).any? do |leaf|
-          next false unless leaf.is_a?(Crystal::Var)
-
-          restriction = definition.args.find(&.name.==(leaf.name)).try(&.restriction)
-          next false unless restriction
-
-          type = Syntax::TypeReader.read(restriction)
-          type.is_a?(Syntax::Type) && Syntax::ArgumentDependence.within?(type, free_vars)
+          restriction = parameter_of(leaf, signature).try(&.restriction)
+          !restriction.nil? && free?(restriction, signature)
         end
       end
 
-      private def locals_from(entry : Index::InstanceVar) : Crystal::Def?
+      private def parameter_of(
+        expression : Crystal::ASTNode,
+        signature : Crystal::Def,
+      ) : Crystal::Arg?
+        return unless expression.is_a?(Crystal::Var)
+
+        signature.args.find(&.name.==(expression.name))
+      end
+
+      private def free?(restriction : Crystal::ASTNode, signature : Crystal::Def) : Bool
+        free_vars = signature.free_vars
+        return false unless free_vars
+
+        type = Syntax::TypeReader.read(restriction)
+        type.is_a?(Syntax::Type) && Syntax::ArgumentDependence.within?(type, free_vars)
+      end
+
+      private def signature_of(entry : Index::InstanceVar) : Crystal::Def?
         place = entry.assigned_in
         case place
-        in Index::InstanceVar::ReadsMethod then place.definition
+        in Index::InstanceVar::ReadsMethod then place.signature
         in Index::InstanceVar::AtTypeLevel, Index::InstanceVar::InInitialize,
            Index::InstanceVar::InMethod
           nil
@@ -215,10 +250,12 @@ module Heucristic
 
       private def guessable?(expression : Crystal::ASTNode) : Bool
         leaves(expression).all? do |leaf|
+          next true if Index::Evident.type(leaf).is_a?(Syntax::Type)
+
           case leaf
           in Crystal::Var, Crystal::Path then true
           in Crystal::Call               then leaf.obj.is_a?(Crystal::Path)
-          in Crystal::ASTNode            then Index::Evident.type(leaf).is_a?(Syntax::Type)
+          in Crystal::ASTNode            then false
           end
         end
       end

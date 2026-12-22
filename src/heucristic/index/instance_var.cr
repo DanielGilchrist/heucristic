@@ -2,6 +2,7 @@ require "compiler/crystal/syntax"
 require "../document/span"
 require "../syntax/type_reader"
 require "../syntax/well_known"
+require "./assignable_parameters"
 require "./origin"
 require "./identity"
 require "./shared_record"
@@ -22,7 +23,7 @@ module Heucristic
       record AtTypeLevel
       record InInitialize
       record InMethod
-      record ReadsMethod, definition : Crystal::Def
+      record ReadsMethod, signature : Crystal::Def
 
       alias AssignedIn = AtTypeLevel | InInitialize | InMethod | ReadsMethod
 
@@ -35,7 +36,7 @@ module Heucristic
         origin : Origin,
         expression : Crystal::ASTNode?,
         initialized : Bool,
-        definition : Crystal::Def?,
+        definition : AssignableParameters?,
       ) : InstanceVar
         initialized ||= origin.assigned? && definition.nil?
         new(
@@ -44,11 +45,14 @@ module Heucristic
         )
       end
 
-      def self.assigned_in(definition : Crystal::Def?, expression : Crystal::ASTNode?) : AssignedIn
-        return AtTypeLevel.new unless definition
-        return ReadsMethod.new(definition) if expression && VariableMention.in?(expression)
+      def self.assigned_in(
+        within : AssignableParameters?,
+        expression : Crystal::ASTNode?,
+      ) : AssignedIn
+        return AtTypeLevel.new unless within
+        return ReadsMethod.new(within.signature) if expression && VariableMention.in?(expression)
 
-        Syntax::WellKnown::Initialize.named?(definition.name) ? InInitialize.new : InMethod.new
+        Syntax::WellKnown::Initialize.named?(within.name) ? InInitialize.new : InMethod.new
       end
 
       def in_def? : Bool
@@ -66,7 +70,7 @@ module Heucristic
         in InInitialize then !class_var?
         in InMethod     then false
         in ReadsMethod
-          !class_var? && Syntax::WellKnown::Initialize.named?(place.definition.name)
+          !class_var? && Syntax::WellKnown::Initialize.named?(place.signature.name)
         end
       end
     end

@@ -31,6 +31,14 @@ private VARIABLES = {
   {"nested literal", "Holder", "@nested", "Array(Array(Int32))"},
   {"named collection literal", "Holder", "@set", "Set(Int32)"},
   {"collection of parameters", "Holder", "@copies", "Set(Int32)"},
+  {"declared by the compiler on String", "String", "@length", "Int32"},
+  {"declared by the compiler on StaticArray", "StaticArray", "@buffer", "T"},
+  {"uninitialized in initialize", "Holder", "@blank", "Int32"},
+  {"uninitialized at type level", "Holder", "@reserved", "Int32"},
+  {"assigned a parameter with a default", "Holder", "@defaulted", "Int32"},
+  {"assigned a typed parameter with a default", "Holder", "@stated", "Int32 | Nil"},
+  {"assigned a free parameter with a default", "Holder", "@freed", "Array(Char)"},
+  {"assigned a narrowed local", "Holder", "@kept", "Char"},
   {"collection literal outside initialize", "Holder", "@lazy", "Array(Int32) | Nil"},
 }
 
@@ -42,6 +50,22 @@ private SOURCE = <<-CR
   end
 
   class Array(T)
+  end
+
+  class String
+    def initialize
+      @length = 1
+    end
+
+    def grow(length : Int32?) : Nil
+      @length = length
+    end
+  end
+
+  struct StaticArray(T, N)
+    def fill(value : Char) : Nil
+      @buffer = value
+    end
   end
 
   class Set(T)
@@ -56,10 +80,17 @@ private SOURCE = <<-CR
     getter sizes = [1, 2]
     @declared : Int32 | String = 1
     @@top = 1
+    @reserved = uninitialized Int32
 
     def initialize(
-      @param : Int32, @param_call : Int32, copied : Int32, loose, free : Array(V)
+      @param : Int32, @param_call : Int32, copied : Int32, loose, free : Array(V),
+      defaulted = 1, stated : Int32? = 1, freed : Array(V) = Array(Char).new
     ) forall V
+      @blank = uninitialized Int32
+      @kept = 'c'
+      @defaulted = defaulted
+      @stated = stated
+      @freed = freed
       @last = nil
       @second = nil
       @names = {1 => "a"}
@@ -91,6 +122,19 @@ private SOURCE = <<-CR
     end
 
     def fill(copied : Int32) : Nil
+      kept = copied > 1 ? "x" : nil
+      return unless kept
+      @kept = kept
+      @blank = 2
+      @reserved = 3
+      @copied = copied
+      copied = 1
+      @reused = copied
+    end
+
+    def refill(copied : Int32) : Nil
+      copied ||= 1
+      @refilled = copied
       @or_nil ||= "x"
       @or_only ||= "x"
       @and &&= 'c'
@@ -106,7 +150,6 @@ private SOURCE = <<-CR
       LibC.time(out @written)
       @text *= 3
       @lazy = [1]
-      @copied = copied
       @mode = Mode::Fast
     end
   end
@@ -155,6 +198,8 @@ describe Heucristic::Resolve::InstanceVarTypes do
     {"@spread", "[*free]"},
     {"@element", "a value heucristic cannot read"},
     {"@written", "a value heucristic cannot read"},
+    {"@reused", "copied"},
+    {"@refilled", "copied"},
     {"@uneven", "a value heucristic cannot read"},
   }.each do |name, value|
     it "asks for a declaration of #{name}, assigned only #{value}" do

@@ -18,7 +18,7 @@ module Heucristic
         @path : String,
         @text : Document::Text,
         @visibility : Visibility,
-        @definition : Crystal::Def?,
+        @definition : AssignableParameters?,
         @defs : Array(Def),
         @instance_vars : Array(InstanceVar),
       ) : Nil
