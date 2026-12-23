@@ -23,6 +23,7 @@ module Heucristic
       EnumerableZip
       EnumerableZipOrNil
       EnumerableToH
+      EnumerableEachWithIndex
       EnumEach
       Loop
 

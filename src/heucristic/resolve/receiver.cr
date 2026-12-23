@@ -895,20 +895,23 @@ module Heucristic
           if receiver.is_a?(TypeRef)
             receiver.arguments.last? || Unknown.new(:unsupported, "a proc without a signature")
           end
-        in .tuple_first?           then tuple_members(receiver).try(&.first?)
-        in .tuple_last?            then tuple_members(receiver).try(&.last?)
-        in .tuple_first_or_nil?    then nilable_member(tuple_members(receiver).try(&.first?))
-        in .tuple_last_or_nil?     then nilable_member(tuple_members(receiver).try(&.last?))
-        in .tuple_map?             then tuple_mapped(entry, receiver, arguments, site)
-        in .tuple_reverse?         then tuple_reversed(receiver)
-        in .dig?                   then dug("dig", receiver, arguments, site)
-        in .dig_or_nil?            then nilable_member(dug("dig?", receiver, arguments, site))
-        in .number_divmod?         then quotient_and_modulus(receiver, arguments)
-        in .named_tuple_values?    then labelled_values(receiver)
-        in .named_tuple_keys?      then labelled_keys(receiver)
-        in .should_not?            then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)
-        in .enumerable_zip?        then zipped(receiver, arguments, false) unless site.block
-        in .enumerable_zip_or_nil? then zipped(receiver, arguments, true) unless site.block
+        in .tuple_first?        then tuple_members(receiver).try(&.first?)
+        in .tuple_last?         then tuple_members(receiver).try(&.last?)
+        in .tuple_first_or_nil? then nilable_member(tuple_members(receiver).try(&.first?))
+        in .tuple_last_or_nil?  then nilable_member(tuple_members(receiver).try(&.last?))
+        in .tuple_map?          then tuple_mapped(entry, receiver, arguments, site)
+        in .tuple_reverse?      then tuple_reversed(receiver)
+        in .dig?                then dug("dig", receiver, arguments, site)
+        in .dig_or_nil?         then nilable_member(dug("dig?", receiver, arguments, site))
+        in .number_divmod?      then quotient_and_modulus(receiver, arguments)
+        in .named_tuple_values? then labelled_values(receiver)
+        in .named_tuple_keys?   then labelled_keys(receiver)
+        in .should_not?         then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)
+        in .enumerable_zip?
+          site.block ? each_result(receiver) : zipped(receiver, arguments, false)
+        in .enumerable_zip_or_nil?
+          site.block ? each_result(receiver) : zipped(receiver, arguments, true)
+        in .enumerable_each_with_index? then each_result(receiver) if site.block
         in .enumerable_to_h?
           pairs = receiver.is_a?(MetaRef) ? extended_enumerable(receiver) : receiver
           pairs_to_hash(pairs) if pairs.is_a?(TypeRef) && !site.block
@@ -1738,6 +1741,10 @@ module Heucristic
         return TypeRef.of(:int32) unless namespace && base.is_a?(Syntax::Type)
 
         @types.resolve_lexically(base, Scope.of(receiver.identity.parent, namespace.path))
+      end
+
+      private def each_result(receiver : Resolved) : Resolution
+        dispatch.result(receiver, Methods::CallShape.of_types("each", Array(Resolution).new, true))
       end
 
       private def compacted(receiver : TypeRef) : Resolution
