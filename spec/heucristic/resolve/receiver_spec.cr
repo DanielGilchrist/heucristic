@@ -5113,3 +5113,55 @@ describe Heucristic::Resolve::Receiver, "overloads that only a subtype of an arg
     receiver_of_size(text, "untyped(base).size").should start_with("unknown (no annotation")
   end
 end
+
+describe Heucristic::Resolve::Receiver, "self in a method called on a class" do
+  source = <<-CR
+    class Object
+      def itself
+      end
+
+      def tap(&)
+      end
+    end
+
+    struct Int32
+    end
+
+    class Shape
+      def self.make : self
+      end
+
+      def go(shape : Shape) : Nil
+        CALL.size
+      end
+    end
+    CR
+
+  shims = shims_from(<<-CR)
+    class Object
+      def itself : self
+      end
+
+      def tap(& : self ->) : self
+      end
+    end
+    CR
+
+  {
+    "Int32.itself"            => "Int32.class",
+    "Array(Int32).itself"     => "Array(Int32).class",
+    "Int32.tap { |type| 1 }"  => "Int32.class",
+    "Int32.tap { |type| type" => "Int32.class",
+    "Shape.make"              => "Shape",
+    "Shape.make.itself"       => "Shape",
+    "shape.itself"            => "Shape",
+  }.each do |call, type|
+    it "is #{type} for #{call}, as crystal run prints" do
+      text = source.sub("CALL.size", call.ends_with?("| type") ? "#{call}.size }" : "#{call}.size")
+      none = Array(Heucristic::Index::MacroExpansion).new
+      line = text.lines.index!(&.includes?(".size"))
+      column = text.lines[line].index!(".size") + 2
+      receiver_at(text, line + 1, column, none, shims).should eq(type)
+    end
+  end
+end

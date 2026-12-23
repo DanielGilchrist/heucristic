@@ -1644,7 +1644,8 @@ module Heucristic
             return inherited unless receiver.is_a?(MetaRef) && owner_vars.empty?
           end
         end
-        bindings << Binding.new("self", instance)
+        shimmed = entry.receiver.instance? && !@shims.find(entry).nil?
+        bindings << Binding.new("self", shimmed ? receiver : instance)
         Scope.new(owner, owner_vars + entry.free_vars, bindings, entry.path)
       end
 
