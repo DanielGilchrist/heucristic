@@ -663,6 +663,7 @@ module Heucristic
           visibility: visibility,
           private_path: private_path(node),
           exit_call: traits.exit_call,
+          constructs: traits.constructs,
           reads: read_instance_var(node),
         )
       end

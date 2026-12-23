@@ -4546,3 +4546,150 @@ describe Heucristic::Resolve::Receiver, "a delegated method called with a block"
     receiver_of_size(source, "outer.each { |value| value }.size").should eq("Char")
   end
 end
+
+private CONSTRUCTORS = {
+  {"ends in new", "Reader.new(name)", "Reader"},
+  {"ends in self.new", "Client.new(mode)", "Client"},
+  {"ends in super", "Tcp.new(count)", "Tcp"},
+  {"is inherited", "Server.new(count)", "Server"},
+  {"ends in new, on an applied generic type", "Crate(Int32).new(count, flag)", "Crate(Int32)"},
+  {"shares the call with an initialize", "Reader.new(mystery)", "Reader"},
+  {"is annotated self next to one that is not", "Pattern.new(name)", "Pattern"},
+}
+
+private UNKNOWN_CONSTRUCTORS = {
+  {"may return early", "Early.new(name)"},
+  {"may reach an overload that returns something else", "Mixed.new(name)"},
+  {"may reach an overload annotated otherwise", "Stated.new(name)"},
+  {"builds a generic type whose argument is not written", "Crate.new(count, flag)"},
+  {"calls new on another type", "Other.new(name)"},
+  {"calls new on a local", "Local.new(name)"},
+}
+
+private CONSTRUCTOR_SOURCE = <<-CR
+  class Reader
+    def initialize(io : Int32, close = false)
+    end
+
+    def self.new(name : String)
+      size = 1
+      new(size, true)
+    end
+  end
+
+  class Client
+    def initialize(host : String, port : Int32)
+    end
+
+    def self.new(url : Symbol)
+      self.new("a", 1)
+    end
+  end
+
+  class Sock
+    def initialize(a : Int32, b : Int32)
+    end
+  end
+
+  class Tcp < Sock
+    def self.new(a : Int32)
+      super(a, 2)
+    end
+  end
+
+  class Server < Tcp
+  end
+
+  class Pattern
+    def initialize(x : Int32)
+    end
+
+    def self.new(name : String)
+      new('c')
+    end
+
+    def self.new(sign : Char) : self
+      new(1)
+    end
+  end
+
+  class Early
+    def initialize(x : Int32)
+    end
+
+    def self.new(name : String)
+      return nil if name
+      new(1)
+    end
+  end
+
+  class Mixed
+    def initialize(x : Int32)
+    end
+
+    def self.new(name : String)
+      new('c')
+    end
+
+    def self.new(sign : Char)
+      "s"
+    end
+  end
+
+  class Stated
+    def initialize(x : Int32)
+    end
+
+    def self.new(name : String)
+      new('c')
+    end
+
+    def self.new(sign : Char) : String
+      "s"
+    end
+  end
+
+  class Other
+    def self.new(name : String)
+      Reader.new(1)
+    end
+  end
+
+  class Local
+    def self.new(name : String)
+      kind = Reader
+      kind.new(1)
+    end
+  end
+
+  class Crate(T)
+    def initialize(x : T)
+    end
+
+    def self.new(x : T, flag : Bool)
+      new(x)
+    end
+  end
+
+  class Run
+    def go(name : String, mode : Symbol, count : Int32, flag : Bool, mystery) : Nil
+      CALL.size
+    end
+  end
+  CR
+
+describe Heucristic::Resolve::Receiver, "a self.new without a return type" do
+  CONSTRUCTORS.each do |(situation, call, type)|
+    it "is typed as the compiler does when it #{situation}: #{type}" do
+      source = CONSTRUCTOR_SOURCE.sub("CALL", call)
+      receiver_of_size(source, "#{call}.size").should eq(type)
+    end
+  end
+
+  UNKNOWN_CONSTRUCTORS.each do |(situation, call)|
+    it "is unknown when it #{situation}" do
+      source = CONSTRUCTOR_SOURCE.sub("CALL", call)
+      receiver_of_size(source, "#{call}.size").should start_with("unknown")
+    end
+  end
+end

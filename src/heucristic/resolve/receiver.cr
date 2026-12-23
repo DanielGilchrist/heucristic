@@ -761,6 +761,27 @@ module Heucristic
         receiver.of if entry.return_type.is_a?(Index::Unrestricted)
       end
 
+      private def always_built(receiver : MetaRef, entry : Index::Def) : Resolution?
+        instance = receiver.of
+        return if @types.unapplied_generic?(instance)
+
+        constructors = @methods.named_on(receiver, entry.name)
+        instance if constructors.all? { |candidate| builds?(candidate, receiver) }
+      end
+
+      private def builds?(entry : Index::Def, receiver : MetaRef) : Bool
+        return true if Syntax::WellKnown::Initialize.named?(entry.name)
+
+        restriction = (@shims.find(entry) || entry).return_type
+        case restriction
+        in Index::Unrestricted             then entry.constructs
+        in Syntax::TypeReader::Unsupported then false
+        in Syntax::Type
+          scope = owner_scope(entry, receiver)
+          !scope.is_a?(Unknown) && @types.resolve(restriction, scope) == receiver.of
+        end
+      end
+
       private def special_type(
         special : Special,
         entry : Index::Def,
@@ -822,6 +843,9 @@ module Heucristic
             return_scope(entry, receiver, arguments, site)
           end
           return read.asserted ? @narrowing.truthy(value) : value
+        end
+        if entry.constructs && receiver.is_a?(MetaRef) && (built = always_built(receiver, entry))
+          return built
         end
 
         Unknown.new(

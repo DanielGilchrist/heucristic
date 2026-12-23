@@ -29,6 +29,7 @@ module Heucristic
       visibility : Visibility = Visibility::Public,
       private_path : String? = nil,
       exit_call : String? = nil,
+      constructs : Bool = false,
       reads : InstanceVarRead? = nil do
       def self.synthetic(
         name : String,
