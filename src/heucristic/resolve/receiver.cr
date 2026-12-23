@@ -132,6 +132,7 @@ module Heucristic
         @narrowing = Narrowing.new(@types, @methods, @unions)
         @depth_exhausted = 0
         @loop_passes = LoopPasses.new
+        @literals = LiteralTarget.new(@methods)
       end
 
       def result_of(call : Crystal::Call, frame : Frame) : Resolution
@@ -1161,7 +1162,7 @@ module Heucristic
         in Crystal::Case             then case_value(node, frame)
         in Crystal::Select           then select_value(node, frame)
         in Crystal::ExceptionHandler then rescued_value(node, frame)
-        in Crystal::Assign           then type_of(node.value, frame)
+        in Crystal::Assign           then assigned_value(node, frame)
         in Crystal::OpAssign         then op_assigned(node, frame)
         in Crystal::Yield            then yielded_result(frame.context)
         in Crystal::SizeOf, Crystal::InstanceSizeOf, Crystal::AlignOf, Crystal::InstanceAlignOf
@@ -2296,6 +2297,20 @@ module Heucristic
 
       private def macro_expansions : MacroExpansions
         @macro_expansions ||= MacroExpansions.new(@workspace, @methods, @memos, self)
+      end
+
+      private def assigned_value(node : Crystal::Assign, frame : Frame) : Resolution
+        own = type_of(node.value, frame)
+        return own unless own.is_a?(TypeRef) && LiteralTarget.autocastable?(node.value)
+
+        target = node.target
+        declared = case target
+                   in Crystal::InstanceVar, Crystal::ClassVar
+                     declared_instance_var(target.name, frame.context)
+                   in Crystal::Var     then declared_local(target.name, frame.context)
+                   in Crystal::ASTNode then NotDeclared.new
+                   end
+        declared.is_a?(NotDeclared) ? own : @literals.choose(own, [declared])
       end
 
       private def branch_value(
