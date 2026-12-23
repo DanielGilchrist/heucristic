@@ -18,6 +18,7 @@ module Heucristic
         value : Crystal::ASTNode? = nil,
         within : Array(Crystal::ASTNode) = Array(Crystal::ASTNode).new
       record OrAssigned, value : Crystal::ASTNode, within : Array(Crystal::ASTNode)
+      record AndAssigned, value : Crystal::ASTNode, within : Array(Crystal::ASTNode)
       record Reassigned,
         values : Array(Reassignment),
         within : Array(Crystal::ASTNode),
@@ -41,8 +42,8 @@ module Heucristic
         end
       end
 
-      alias Step = Truthy | IsA | RespondsTo | Assigned | OrAssigned | Reassigned | Branched |
-                   Declared | Merged
+      alias Step = Truthy | IsA | RespondsTo | Assigned | OrAssigned | AndAssigned | Reassigned |
+                   Branched | Declared | Merged
 
       getter steps : Array(Step)
 
@@ -206,9 +207,8 @@ module Heucristic
         in Crystal::OpAssign
           target = statement.target
           return nested(statement) unless target.is_a?(Crystal::Var) && target.name == @name
-          return unless statement.op == "||"
 
-          @steps << OrAssigned.new(statement.value, here)
+          @steps << compound(statement)
         in Crystal::MultiAssign
           value = Syntax::AssignTargets.value_of(statement, @name)
           return nested(statement) unless value
@@ -247,6 +247,14 @@ module Heucristic
           statement.elements.each { |element| guard(element) }
         in Crystal::ASTNode
           nested(statement)
+        end
+      end
+
+      private def compound(statement : Crystal::OpAssign) : OrAssigned | AndAssigned | Assigned
+        case statement.op
+        when "||" then OrAssigned.new(statement.value, here)
+        when "&&" then AndAssigned.new(statement.value, here)
+        else           Assigned.new(statement, here)
         end
       end
 

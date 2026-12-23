@@ -1227,6 +1227,9 @@ module Heucristic
             narrow_reassigned(current, step, name, frame)
           in Flow::OrAssigned
             narrow_or_assigned(current, step, name, frame)
+          in Flow::AndAssigned
+            value = compounded(current, step, name, frame)
+            @unions.union([@narrowing.falsey(current), value] of Resolution)
           in Flow::Merged
             merged(current, step, name, frame)
           in Flow::Truthy, Flow::IsA, Flow::RespondsTo
@@ -2206,16 +2209,25 @@ module Heucristic
         name : String,
         frame : Frame,
       ) : Resolution
+        present = @narrowing.truthy(current)
+        typed = compounded(current, step, name, frame)
+        return typed if present.is_a?(TypeRef) && present.is?(:nil)
+
+        @unions.union([present, typed] of Resolution)
+      end
+
+      private def compounded(
+        current : Resolution,
+        step : Flow::OrAssigned | Flow::AndAssigned,
+        name : String,
+        frame : Frame,
+      ) : Resolution
         key = variable_key(name, frame.context)
         bound = seeded(frame.locals, name, current)
         seeded_frame = frame.at(step.within).visited(key).with_locals(bound)
         typed = value_type(step.value, frame.locals) ||
                 remember_value(step.value, type_of(step.value, seeded_frame), frame.locals)
-        present = @narrowing.truthy(current)
-        typed = converted(step.value, name, typed, frame)
-        return typed if present.is_a?(TypeRef) && present.is?(:nil)
-
-        @unions.union([present, typed] of Resolution)
+        converted(step.value, name, typed, frame)
       end
 
       private def merged(

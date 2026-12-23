@@ -43,6 +43,21 @@ private PRELUDE = <<-CR
   end
   CR
 
+describe Heucristic::Resolve::Receiver, "a compound assignment" do
+  [
+    SizedAs.new("d = 1; d += 1.5; d.size", ["Float64"]),
+    SizedAs.new("d = 1; d += 1.5 if n > 1; d.size", ["Float64 | Int32"]),
+    SizedAs.new("d = 1; d -= 0.5; d *= 2; d.size", ["Float64"]),
+    SizedAs.new("d = 5; d /= 2; d.size", ["Float64"]),
+    SizedAs.new("d = maybe(n); d ||= 5; d.size", ["Int32 | String"]),
+    SizedAs.new("d = flag(n); d &&= 5; d.size", ["Bool | Int32 | Nil"]),
+  ].each do |row|
+    it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "an assignment inside another expression" do
   [
     SizedAs.new("d = maybe(n); d || return; d.size", ["Int32 | String"]),
@@ -82,6 +97,8 @@ describe Heucristic::Resolve::Receiver, "a value that is never falsey where it h
   [
     SizedAs.new(%(d = "s"; if d; else; d.size; end), ["String"]),
     SizedAs.new(%(d = "s"; return if d; d.size), ["String"]),
+    SizedAs.new(%(d = 1; d &&= "s"; d.size), ["Int32 | String"]),
+    SizedAs.new("return unless n > 1 || (q && !q); q.size", ["Int32 | Nil"]),
     SizedAs.new("d = maybe(n); return if d; d.size", ["Nil"]),
     SizedAs.new("d = flag(n); return if d; d.size", ["Bool | Nil"]),
   ].each do |row|
