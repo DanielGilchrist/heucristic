@@ -440,19 +440,50 @@ module Heucristic
         !callees.empty? && callees.all? { |callee| no_return?(callee, deeper) }
       end
 
-      private def case_subject(
-        frame : Frame,
-      ) : Resolution
-        enclosing = frame.context.ancestors.reverse_each.find { |node| node.is_a?(Crystal::Case) }
+      private def case_subject(node : Crystal::ImplicitObj, frame : Frame) : Resolution
+        ancestors = frame.context.ancestors
+        index = ancestors.rindex(&.is_a?(Crystal::Case))
+        enclosing = index ? ancestors[index] : nil
         subject = enclosing.is_a?(Crystal::Case) ? enclosing.cond : nil
-        unless subject
+        unless index && enclosing.is_a?(Crystal::Case) && subject
           return Unknown.new(:unsupported, "an implicit object outside a case")
         end
         if subject.is_a?(Crystal::Expressions) && subject.expressions.size == 1
           subject = subject.expressions[0]
         end
 
-        type_of(subject, frame)
+        current = type_of(subject, frame)
+        return current if subject.is_a?(Crystal::InstanceVar)
+
+        tested_before(node, enclosing, ancestors[index + 1]?).each do |type|
+          current = @narrowing.typed_as(current, [type], false, frame.context)
+        end
+        current
+      end
+
+      private def tested_before(
+        node : Crystal::ImplicitObj,
+        enclosing : Crystal::Case,
+        branch : Crystal::ASTNode?,
+      ) : Array(Crystal::ASTNode)
+        types = Array(Crystal::ASTNode).new
+        enclosing.whens.each do |tested|
+          tested.conds.each do |cond|
+            return types if tested.same?(branch) && root_of(cond).same?(node)
+
+            Flow.tested_type(cond).try { |type| types << type }
+          end
+          return types if tested.same?(branch)
+        end
+        types
+      end
+
+      private def root_of(node : Crystal::ASTNode) : Crystal::ASTNode
+        current = node
+        while current.is_a?(Crystal::Call) && (obj = current.obj)
+          current = obj
+        end
+        current
       end
 
       private def super_result(
@@ -1039,7 +1070,7 @@ module Heucristic
           instance_var_types.of(node.name, frame.context, frame.visiting)
         in Crystal::Call                then result_of(node, frame)
         in Crystal::Path                then constant(node, frame.context, frame.visiting)
-        in Crystal::ImplicitObj         then case_subject(frame)
+        in Crystal::ImplicitObj         then case_subject(node, frame)
         in Crystal::If, Crystal::Unless then branch_value(node, frame)
         in Crystal::Return, Crystal::Break, Crystal::Next
           TypeRef.of(:no_return)

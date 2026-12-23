@@ -48,6 +48,14 @@ module Heucristic
         flow.steps
       end
 
+      def self.tested_type(cond : Crystal::ASTNode) : Crystal::ASTNode?
+        case cond
+        in Crystal::Path, Crystal::Generic then cond
+        in Crystal::NilLiteral             then Crystal::Path.global(CoreType::Nil.type_name)
+        in Crystal::ASTNode                then nil
+        end
+      end
+
       def initialize(@name : String, @exits : Terminator, @facts : BodyFacts? = nil) : Nil
         @steps = Array(Step).new
         @base = Array(Crystal::ASTNode).new
@@ -332,9 +340,9 @@ module Heucristic
           parent.whens.each do |branch|
             break if branch.same?(taken)
 
-            type_conditions(branch.conds).try { |types| earlier.concat(types) }
+            branch.conds.each { |cond| Flow.tested_type(cond).try { |type| earlier << type } }
           end
-          @steps << IsA.new(earlier, false) unless earlier.empty?
+          earlier.each { |type| @steps << IsA.new([type], false) }
           types = type_conditions(taken.conds)
           @steps << IsA.new(types, true) if types
         elsif parent.else.same?(child)
@@ -352,12 +360,10 @@ module Heucristic
       private def type_conditions(conds : Array(Crystal::ASTNode)) : Array(Crystal::ASTNode)?
         types = Array(Crystal::ASTNode).new(conds.size)
         conds.each do |cond|
-          case cond
-          in Crystal::Path, Crystal::Generic then types << cond
-          in Crystal::NilLiteral
-            types << Crystal::Path.global(CoreType::Nil.type_name)
-          in Crystal::ASTNode then return
-          end
+          type = Flow.tested_type(cond)
+          return unless type
+
+          types << type
         end
         types
       end

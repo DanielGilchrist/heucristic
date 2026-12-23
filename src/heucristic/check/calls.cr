@@ -101,9 +101,6 @@ module Heucristic
         end
 
         receiver = @receiver.of_call(call, site.context)
-        if call.obj.is_a?(Crystal::ImplicitObj)
-          receiver = narrowed_subject(receiver, site.context)
-        end
         return if abstract_instantiation(known, call, receiver, span, findings)
         return Skip::Unreachable if receiver.is_a?(Resolve::TypeRef) && receiver.is?(:no_return)
         if receiver.is_a?(Resolve::Unknown)
@@ -404,38 +401,6 @@ module Heucristic
       ) : Resolve::Resolved
         typed = Resolve::TypeRef.new(descendant, Array(Resolve::Resolution).new)
         receiver.is_a?(Resolve::MetaRef) ? Resolve::MetaRef.new(typed) : typed
-      end
-
-      private def narrowed_subject(
-        receiver : Resolve::Resolution,
-        context : Syntax::Context,
-      ) : Resolve::Resolution
-        return receiver unless receiver.is_a?(Resolve::UnionRef)
-        ancestors = context.ancestors
-        index = ancestors.rindex(&.is_a?(Crystal::Case))
-        return receiver unless index
-        enclosing = ancestors[index]
-        branch = ancestors[index + 1]?
-        return receiver unless enclosing.is_a?(Crystal::Case) && branch.is_a?(Crystal::When)
-        return receiver unless enclosing.exhaustive?
-
-        branch_types = BranchTypes.new(@types, Resolve::Scope.of(context))
-        remaining = receiver.members.dup
-        enclosing.whens.each do |earlier|
-          break if earlier.same?(branch)
-
-          earlier.conds.each do |cond|
-            covering = branch_types.named_by(cond)
-            next unless covering
-
-            remaining.reject! do |member|
-              member.is_a?(Resolve::TypeRef) && branch_types.covers?(covering, member.identity)
-            end
-          end
-        end
-        return receiver if remaining.empty?
-
-        Resolve::UnionRef.join(remaining)
       end
 
       private def top_level(name : String, context : Syntax::Context) : Array(Index::Def)

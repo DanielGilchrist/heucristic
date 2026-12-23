@@ -4876,3 +4876,52 @@ describe Heucristic::Resolve::Receiver, "self in a method written directly in a 
     end
   end
 end
+
+describe Heucristic::Resolve::Receiver, "the implicit object of a case" do
+  source = <<-CR
+    enum Side
+      Local
+      Remote
+    end
+
+    class Chooser
+      @kept : Side?
+      @@shared : Side?
+
+      def pick : Side?
+      end
+
+      def run(side : Side?, wide : Side | Int32 | Nil) : Nil
+        case SUBJECT
+        BRANCHES
+        end
+      end
+    end
+    CR
+
+  {
+    {"pick", "in Nil then 0\nin .size? then 1", "Side"},
+    {"pick", "when nil then 0\nwhen .size? then 1", "Side"},
+    {"pick", "when Nil, 3 then 0\nwhen .size? then 1", "Side"},
+    {"pick", "when Nil, .size? then 0", "Side"},
+    {"pick", "when .size?, Nil then 0", "Side | Nil"},
+    {"pick", "when .size? then 0\nwhen Nil then 1", "Side | Nil"},
+    {"pick", "when Side::Local then 0\nwhen .size? then 1", "Side | Nil"},
+    {"(x = pick)", "when Nil then 0\nwhen .size? then 1", "Side"},
+    {"side", "in Nil then 0\nin .size? then 1", "Side"},
+    {"wide", "when Nil then 0\nwhen Int32 then 1\nwhen .size? then 2", "Side"},
+    {"@@shared", "when Nil then 0\nwhen .size? then 1", "Side"},
+    {"@kept", "when Nil then 0\nwhen .size? then 1", "Side | Nil"},
+  }.each do |subject, branches, type|
+    it "is what earlier types leave of #{subject}, in #{branches.lines.join("; ")}: #{type}" do
+      text = source.sub("SUBJECT", subject).sub("BRANCHES", branches)
+      receiver_of_size(text, ".size?").should eq(type)
+    end
+  end
+
+  it "leaves a variable without the types an earlier mixed branch tests (crystal run: Side)" do
+    branches = "when Nil, 3 then 0\nwhen 4 then side.size"
+    text = source.sub("SUBJECT", "side").sub("BRANCHES", branches)
+    receiver_of_size(text, "side.size").should eq("Side")
+  end
+end
