@@ -1351,6 +1351,9 @@ module Heucristic
       end
 
       private def stricter?(candidate : Index::Def, other : Index::Def, call : CallShape) : Bool
+        return false if candidate.yields != other.yields
+        return true if fewer_keywords?(candidate, other) && covers?(candidate, call)
+
         left = candidate.parameters.select(&.kind.positional?)
         right = other.parameters.select(&.kind.positional?)
         return false unless left.size == right.size
@@ -1361,14 +1364,47 @@ module Heucristic
           strictness = Strictness.of(mine.restriction)
           return false if strictness < Strictness.of(theirs.restriction)
           if strictness == Strictness.of(theirs.restriction)
-            return false unless mine.restriction == theirs.restriction
-            next
+            next if mine.restriction == theirs.restriction
+            return false unless narrows?(candidate, mine, other, theirs) && covers?(candidate, call)
           end
           return false if strictness.written? && !settled?(call.types[index]?)
 
           strictly = true
         end
         strictly
+      end
+
+      private def fewer_keywords?(candidate : Index::Def, other : Index::Def) : Bool
+        candidate.parameters.empty? && other.parameters.any?(&.kind.keyword?)
+      end
+
+      private def covers?(candidate : Index::Def, call : CallShape) : Bool
+        call.types.all? { |type| settled?(type) } && compatible?(candidate, call)
+      end
+
+      private def narrows?(
+        candidate : Index::Def,
+        mine : Index::Parameter,
+        other : Index::Def,
+        theirs : Index::Parameter,
+      ) : Bool
+        narrow = plain_type(candidate, mine)
+        wide = plain_type(other, theirs)
+        return false unless narrow && wide && narrow != wide
+
+        chain = @types.ancestors(narrow)
+        !chain.is_a?(Unknown) && chain.includes?(wide)
+      end
+
+      private def plain_type(entry : Index::Def, parameter : Index::Parameter) : Index::Identity?
+        restriction = parameter.restriction
+        return unless restriction.is_a?(Syntax::Named)
+
+        owner = entry.owner
+        owner_vars = owner.is_a?(Index::Identity) ? @types.type_vars_of(owner) : Array(String).new
+        scope = Scope.new(owner, entry.free_vars + owner_vars, Array(Binding).new, entry.path)
+        resolved = @types.resolve_lexically(restriction, scope)
+        resolved.identity if resolved.is_a?(TypeRef)
       end
 
       private def settled?(argument : Resolution?) : Bool
