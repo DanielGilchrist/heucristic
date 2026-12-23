@@ -4925,3 +4925,61 @@ describe Heucristic::Resolve::Receiver, "the implicit object of a case" do
     receiver_of_size(text, "side.size").should eq("Side")
   end
 end
+
+private RANKED_OVERLOADS = {
+  {"a written type over _", "x : String", "x : _", "text", "Int32"},
+  {"a written type over _, declared second", "x : _", "x : String", "text", "Char"},
+  {"_ over nothing", "x", "x : _", "text", "Char"},
+  {"a union over _", "x : String | Int32", "x : _", "text", "Int32"},
+  {"a free variable over _", "x : T", "x : _", "text", "Int32"},
+  {"a single parameter over a splat", "*x : _", "x : _", "text", "Char"},
+  {"_, when the type does not fit", "x : String", "x : _", "number", "Char"},
+}
+
+private UNRANKED_OVERLOADS = {
+  {"nothing is known about the argument", "x : String", "x : _", "mystery"},
+  {"part of the argument is unknown", "x : String", "x : _", "flag ? text : mystery"},
+  {"the argument is a type variable", "x : String", "x : _", "free"},
+  {"part of the argument is a type variable", "x : String", "x : _", "flag ? text : free"},
+  {
+    "each is stricter on a different parameter",
+    "x : String, y : _", "x : String | Int32, y : Int32", "text, number",
+  },
+  {"the argument is a type variable and one is unrestricted", "x : String", "x", "free"},
+}
+
+private def ranked(first : String, second : String, argument : String) : String
+  receiver_of_size(<<-CR, "pick(#{argument}).size")
+    struct Int32
+    end
+
+    class String
+    end
+
+    class Chooser
+      def pick(#{first}) : Int32 forall T
+      end
+
+      def pick(#{second}) : Char forall T
+      end
+
+      def run(text : String, number : Int32, flag : Bool, free : F, mystery) : Nil forall F
+        pick(#{argument}).size
+      end
+    end
+    CR
+end
+
+describe Heucristic::Resolve::Receiver, "overloads that all accept the argument" do
+  RANKED_OVERLOADS.each do |(situation, first, second, argument, type)|
+    it "picks #{situation}, as the compiler does: #{type}" do
+      ranked(first, second, argument).should eq(type)
+    end
+  end
+
+  UNRANKED_OVERLOADS.each do |(situation, first, second, argument)|
+    it "is unknown when #{situation}" do
+      ranked(first, second, argument).should start_with("unknown (ambiguous")
+    end
+  end
+end

@@ -11,6 +11,7 @@ require "../index/restriction"
 require "../syntax/well_known"
 require "./types"
 require "./descendants"
+require "./strictness"
 
 module Heucristic
   module Resolve
@@ -1168,17 +1169,25 @@ module Heucristic
         strictly = false
         left.each_with_index do |mine, index|
           theirs = right[index]
-          known = call.types[index]?.try { |argument| !argument.is_a?(Unknown) } || false
-          mine_restricted = !mine.restriction.is_a?(Index::Unrestricted)
-          theirs_restricted = !theirs.restriction.is_a?(Index::Unrestricted)
-          return false if mine_restricted != theirs_restricted && !known
-          return false if theirs_restricted && !mine_restricted
-          if mine_restricted && theirs_restricted
+          strictness = Strictness.of(mine.restriction)
+          return false if strictness < Strictness.of(theirs.restriction)
+          if strictness == Strictness.of(theirs.restriction)
             return false unless mine.restriction == theirs.restriction
+            next
           end
-          strictly ||= mine_restricted && !theirs_restricted
+          return false if strictness.written? && !settled?(call.types[index]?)
+
+          strictly = true
         end
         strictly
+      end
+
+      private def settled?(argument : Resolution?) : Bool
+        case argument
+        in Nil, Unknown, TypeVar        then false
+        in UnionRef                     then argument.members.all? { |member| settled?(member) }
+        in TypeRef, MetaRef, ProgramRef then true
+        end
       end
 
       private def instance_named(type : Index::Identity, name : String) : Array(Index::Def)

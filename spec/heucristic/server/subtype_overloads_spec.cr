@@ -91,9 +91,10 @@ private SOURCE = <<-CR
   class Run
     def go(
       printer : Loud, either : Loud | Quiet, object : Object?, base : Base, marked : Marked,
-      number : Int32,
+      number : Int32, text : String,
     ) : Nil
       printer.show(object)
+      printer.show(text)
       printer.low(base)
       printer.shadowed(base)
       printer.split(base)
@@ -111,6 +112,7 @@ describe Heucristic::Server::Loop, "definition on a call whose argument may be a
 
   {
     "printer.show(object)"   => ["show string", "show any"],
+    "printer.show(text)"     => ["show string"],
     "printer.low(base)"      => ["low printer child", "low printer base", "low loud other"],
     "printer.shadowed(base)" => ["shadowed loud base"],
     "printer.split(base)"    => ["split printer base", "split loud child"],
