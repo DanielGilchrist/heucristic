@@ -4706,6 +4706,22 @@ private WRAPPING_MACROS = <<-CR
       {{ yield }}
     {% end %}
   end
+
+  macro passing(name)
+    wrapping({{ name }}) do
+      {{ yield }}
+    end
+  end
+
+  macro handing(name, &block)
+    passing({{ name }}) {{ block }}
+  end
+
+  macro circling(name)
+    circling({{ name }}) do
+      {{ yield }}
+    end
+  end
   CR
 
 private WRAPPED_USE = <<-CR
@@ -4745,6 +4761,19 @@ describe Heucristic::Resolve::Receiver, "a type declared inside a macro's block"
         "a.cr"      => WRAPPED_USE.sub("MACRO", "wrapping(Middle)"),
       }
       receiver_across(files, "a.cr", line).should start_with("unknown (macro: `")
+    end
+  end
+
+  {
+    {"passing(Middle)", "unknown (macro: `Inner` is declared in a block that `passing` " \
+                        "puts inside another type)"},
+    {"handing(Middle)", "unknown (macro: `Inner` is declared in a block that `handing` " \
+                        "puts inside another type)"},
+    {"circling(Middle)", "Outer::Inner"},
+  }.each do |call, type|
+    it "is #{type} when #{call} passes its block to another macro" do
+      files = {"macros.cr" => WRAPPING_MACROS, "a.cr" => WRAPPED_USE.sub("MACRO", call)}
+      receiver_across(files, "a.cr", "inner.size").should eq(type)
     end
   end
 

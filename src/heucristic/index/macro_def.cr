@@ -18,7 +18,8 @@ module Heucristic
       parameters : Array(Parameter),
       arity : Arity,
       effect : MacroEffect,
-      block_use : BlockUse do
+      block_use : BlockUse,
+      passes_to : Set(String) do
       def accepts?(call : Crystal::Call) : Bool
         complaint(call).nil?
       end

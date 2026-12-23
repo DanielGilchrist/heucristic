@@ -236,7 +236,16 @@ module Heucristic
       end
 
       def wraps_block?(macro_name : String) : Bool
-        macros(macro_name).any?(&.block_use.wrapped?)
+        wraps_block?(macro_name, Set(String).new)
+      end
+
+      protected def wraps_block?(macro_name : String, followed : Set(String)) : Bool
+        return false unless followed.add?(macro_name)
+
+        macros(macro_name).any? do |entry|
+          entry.block_use.wrapped? ||
+            entry.passes_to.any? { |name| wraps_block?(name, followed) }
+        end
       end
 
       def member_names(owner : Identity) : Array(String)

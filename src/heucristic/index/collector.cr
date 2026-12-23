@@ -315,6 +315,7 @@ module Heucristic
           Arity.of(node),
           traits.effect,
           traits.block_use,
+          traits.passes_to,
         )
         false
       end
@@ -404,6 +405,7 @@ module Heucristic
           Arity.anything,
           :declaring,
           :rewritten,
+          Set(String).new,
         )
       end
 
@@ -414,6 +416,7 @@ module Heucristic
         arity : Arity,
         effect : MacroEffect,
         block_use : BlockUse,
+        passes_to : Set(String),
       ) : Bool
         location = node.name_location || node.location
         return false unless location
@@ -422,7 +425,9 @@ module Heucristic
         span = @text.span(start, start.advance(name.size))
         return false unless span.is_a?(Document::Span)
 
-        @macros << MacroDef.new(name, owner, @path, span, parameters, arity, effect, block_use)
+        @macros << MacroDef.new(
+          name, owner, @path, span, parameters, arity, effect, block_use, passes_to
+        )
         false
       end
 

@@ -567,6 +567,20 @@ describe Heucristic::Index::Collector, "macros and mixins" do
       end
       {{ yield }}
       CR
+    {"after a class with an expression before a trailing if", <<-CR, "Rewritten"},
+      class Inner
+        def label : String?
+          {{ name }} if one?
+        end
+      end
+      {{ yield }}
+      CR
+    {"after a class with a stray brace", <<-CR, "Rewritten"},
+      class Inner
+        OPEN = '{'
+      end
+      {{ yield }}
+      CR
     {"a class, after a string and a comment that say end", <<-CR, "Wrapped"},
       class Inner
         LAST = "the end" # the end
@@ -590,10 +604,61 @@ describe Heucristic::Index::Collector, "macros and mixins" do
     end
   end
 
+  {
+    {"a do block", "other(name) do\n{{ yield }}\nend", %w[other]},
+    {"a do block after an expression", "other({{ name }}) do\n{{ yield }}\nend", %w[other]},
+    {"a do block on a type's macro", "Some::Type.other do\n{{ yield }}\nend", %w[other]},
+    {"a brace block", "other { {{ yield }} }", %w[other]},
+    {"nested blocks", "outer do\ninner(1) do\n{{ yield }}\nend\nend", %w[outer inner]},
+    {"the block itself", "other({{ name }}) {{ block }}", %w[other]},
+    {"the block after another call", "first {{ name }}\nother {{ block }}", %w[other]},
+    {"nothing, after a block that has ended", "other do\nend\n{{ yield }}", Array(String).new},
+    {"nothing, after a brace block that has ended", "other { 1 }\n{{ yield }}", Array(String).new},
+    {"nothing, at the top", "{{ yield }}", Array(String).new},
+  }.each do |situation, body, names|
+    it "records which calls a macro passes its block to: #{situation}" do
+      file = index("macro shape(name = nil, &block)\n#{body}\nend\n")
+      file.macros.map(&.passes_to.to_a).should eq([names])
+    end
+  end
+
   it "changes its fingerprint when a macro starts wrapping its block" do
     splicing = index("macro shape\n  {{ yield }}\nend\n")
     wrapping = index("macro shape\n  class Inner\n    {{ yield }}\n  end\nend\n")
     wrapping.fingerprint.should_not eq(splicing.fingerprint)
+  end
+
+  it "changes its fingerprint when a macro passes its block to another macro" do
+    first = index("macro shape\n  one do\n    {{ yield }}\n  end\nend\n")
+    second = index("macro shape\n  two do\n    {{ yield }}\n  end\nend\n")
+    second.fingerprint.should_not eq(first.fingerprint)
+  end
+
+  it "tells a block apart from one its macro hands to a macro that wraps it" do
+    file = index(<<-CR)
+      macro wrapping(&block)
+        class Inner
+          {{ block.body }}
+        end
+      end
+
+      macro passing
+        wrapping do
+          {{ yield }}
+        end
+      end
+
+      macro plain
+        {{ yield }}
+      end
+      CR
+    workspace = Heucristic::Index::Workspace.new
+    workspace.update(file)
+    spliced = %w[passing plain].map do |name|
+      call = Crystal::Call.new(nil, name, block: Crystal::Block.new)
+      Heucristic::Index::MacroCall.splices_block?(call, workspace)
+    end
+    spliced.should eq([false, true])
   end
 
   it "changes its fingerprint when a type moves into a macro's block" do

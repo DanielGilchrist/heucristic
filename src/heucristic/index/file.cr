@@ -49,7 +49,8 @@ module Heucristic
             io << entry.identity.private? << ' ' << entry.name << " = " << entry.value << '\n'
           end
           macros.each do |entry|
-            io << "macro " << entry.owner << ' ' << entry.name << ' ' << entry.block_use << '\n'
+            io << "macro " << entry.owner << ' ' << entry.name << ' ' << entry.block_use
+            io << entry.passes_to << '\n'
           end
           block_types.each do |entry|
             io << "block " << entry.macro_name << ' ' << entry.identity << '\n'

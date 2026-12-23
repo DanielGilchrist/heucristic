@@ -12,7 +12,7 @@ module Heucristic
         return false unless call.block
 
         macros = workspace.macros(call.name)
-        !macros.empty? && macros.all?(&.block_use.spliced?)
+        !macros.empty? && macros.all?(&.block_use.spliced?) && !workspace.wraps_block?(call.name)
       end
 
       def like?(call : Crystal::Call, workspace : Workspace) : Bool

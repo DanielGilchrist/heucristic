@@ -1,7 +1,7 @@
 require "compiler/crystal/syntax"
 require "./block_use"
 require "./macro_effect"
-require "./open_types"
+require "./nesting"
 
 module Heucristic
   module Index
@@ -13,7 +13,7 @@ module Heucristic
       ]
       DECLARING_WORDS = /(?<![\w@.])(?:#{KEYWORDS.join('|')})(?![\w?!])|@\w+\s*[:=]/
 
-      record Traits, effect : MacroEffect, block_use : BlockUse
+      record Traits, effect : MacroEffect, block_use : BlockUse, passes_to : Set(String)
 
       def self.of(node : Crystal::Macro) : Traits
         visitor = new(node.block_arg.try(&.name))
@@ -27,17 +27,18 @@ module Heucristic
         @effect = MacroEffect::Expression
         @splices = 0
         @other_block_uses = 0
-        @open = OpenTypes.new
+        @nesting = Nesting.new
+        @passes_to = Set(String).new
         @wrapped = false
       end
 
       def traits : Traits
-        Traits.new(@effect, block_use)
+        Traits.new(@effect, block_use, @passes_to)
       end
 
       def visit(node : Crystal::MacroLiteral) : Bool
         @effect = MacroEffect::Declaring if node.value.matches?(DECLARING_WORDS)
-        @open.read(node.value)
+        @nesting.read(node.value)
         false
       end
 
@@ -45,26 +46,28 @@ module Heucristic
         exp = node.exp
         if splice?(exp)
           @splices += 1
-          @wrapped ||= @open.inside_type?
+          placed
         else
           @effect = MacroEffect::Declaring unless exp.is_a?(Crystal::Var)
           exp.accept(BlockUses.new(@block_name, self))
+          hand_over if exp.is_a?(Crystal::Var) && exp.name == @block_name
         end
+        @nesting.expression
         false
       end
 
       def block_used : Nil
         @other_block_uses += 1
-        @wrapped ||= @open.inside_type?
+        placed
       end
 
       def visit(node : Crystal::Var) : Bool
-        @wrapped ||= @open.inside_type? if node.name == @block_name
+        placed if node.name == @block_name
         false
       end
 
       def visit(node : Crystal::Yield) : Bool
-        @wrapped ||= @open.inside_type?
+        placed
         true
       end
 
@@ -75,6 +78,15 @@ module Heucristic
 
       def visit(node : Crystal::ASTNode) : Bool
         true
+      end
+
+      private def placed : Nil
+        @wrapped ||= @nesting.inside_type?
+        @passes_to.concat(@nesting.callers)
+      end
+
+      private def hand_over : Nil
+        @nesting.called_on_line.try { |name| @passes_to << name }
       end
 
       private def block_use : BlockUse
