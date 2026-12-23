@@ -116,16 +116,29 @@ module Heucristic
         members.each do |member|
           next kept << member unless member.is_a?(TypeRef) || member.is_a?(MetaRef)
 
-          responds = !@methods.named_on(member, method, context.path).empty?
+          responds = @methods.responds?(member, method, context.path)
           if positive && !responds
-            @methods.virtual_receivers(member, context.path).each do |below|
-              kept << below unless @methods.named_on(below, method, context.path).empty?
-            end
+            responding_below(member, method, context).each { |type| kept << type }
           elsif positive == responds
             kept << member
           end
         end
         UnionRef.join(kept)
+      end
+
+      private def responding_below(
+        member : TypeRef | MetaRef,
+        method : String,
+        context : Syntax::Context,
+      ) : Array(Resolution)
+        found = @methods.responding_below(member, method, context.path)
+        case found
+        in Unknown then [found] of Resolution
+        in Array(Resolved)
+          types = Array(Resolution).new(found.size)
+          found.each { |type| types << type }
+          types
+        end
       end
 
       private def below(

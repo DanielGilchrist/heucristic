@@ -299,8 +299,35 @@ module Heucristic
         end
 
         shared.each { |type| @types.misplaced(type).try { |unknown| return unknown } }
-        shared.reject! { |type| shared.any? { |other| other != type && ancestor?(type, other) } }
-        shared.map { |type| TypeRef.new(type, Array(Resolution).new) }
+        topmost(shared).map { |type| TypeRef.new(type, Array(Resolution).new) }
+      end
+
+      def responds?(receiver : Resolved, name : String, caller_path : String?) : Bool
+        found = named_on(receiver, name, caller_path)
+        return !found.empty? unless receiver.is_a?(TypeRef) && @workspace.module?(receiver.identity)
+
+        searched = levels(receiver.identity)
+        found.any? { |entry| searched.includes?(entry.owner) }
+      end
+
+      def responding_below(
+        receiver : TypeRef | MetaRef,
+        name : String,
+        caller_path : String?,
+      ) : Array(Resolved) | Unknown
+        found = Array(Resolved).new
+        base = receiver.is_a?(MetaRef) ? receiver.of : receiver
+        return found unless base.is_a?(TypeRef)
+
+        responding = classes_below(base.identity).select do |type|
+          loaded?(type, caller_path) && responds?(like(receiver, type), name, caller_path)
+        end
+        if responding.any? { |type| generic_type?(type) }
+          return Unknown.new(:ambiguous, "a generic type below #{receiver} has `#{name}`")
+        end
+
+        topmost(responding).each { |type| found << like(receiver, type) }
+        found
       end
 
       def generic?(type : TypeRef) : Bool
@@ -635,8 +662,7 @@ module Heucristic
         found.each do |descendant|
           next unless loaded?(descendant, caller_path)
 
-          instance = TypeRef.new(descendant, Array(Resolution).new)
-          receivers << (receiver.is_a?(MetaRef) ? MetaRef.new(instance) : instance)
+          receivers << like(receiver, descendant)
         end
         receivers
       end
@@ -891,6 +917,15 @@ module Heucristic
         in TypeVar                       then true
         in TypeRef, ProgramRef, UnionRef then false
         end
+      end
+
+      private def like(receiver : Resolution, type : Index::Identity) : Resolved
+        instance = TypeRef.new(type, Array(Resolution).new)
+        receiver.is_a?(MetaRef) ? MetaRef.new(instance) : instance
+      end
+
+      private def topmost(types : Array(Index::Identity)) : Array(Index::Identity)
+        types.reject { |type| types.any? { |other| other != type && ancestor?(type, other) } }
       end
 
       private def ancestor?(type : Index::Identity, candidate : Index::Identity) : Bool
