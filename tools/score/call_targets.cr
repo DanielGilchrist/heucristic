@@ -1,4 +1,5 @@
 require "../../src/heucristic/index/def"
+require "../../src/heucristic/resolve/implemented"
 require "../../src/heucristic/resolve/receiver"
 require "../../src/heucristic/syntax/context"
 
@@ -14,7 +15,8 @@ module Score
       if call.obj.nil? && Heucristic::Syntax::WellKnown::Super.named?(call.name)
         @receiver.super_targets(call, context)
       else
-        @receiver.implementations(typed, @receiver.shape_of(call, context))
+        found = @receiver.implementations(typed, @receiver.shape_of(call, context))
+        found.reject { |entry| Heucristic::Resolve::Implemented.by_any?(entry, found) }
       end
     end
   end

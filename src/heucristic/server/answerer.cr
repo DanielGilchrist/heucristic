@@ -14,6 +14,7 @@ require "../resolve/methods"
 require "../resolve/receiver"
 require "../resolve/types"
 require "../syntax"
+require "../resolve/implemented"
 require "../syntax/parameter_name"
 require "../syntax/target"
 require "./answer"
@@ -75,7 +76,10 @@ module Heucristic
 
       def locations(answer : Answer, uri : String) : Array(LSProtocol::Location)
         locations = Array(LSProtocol::Location).new(answer.entries.size)
+        reached = answer.entries.select(Index::Def)
         answer.entries.each do |entry|
+          next if entry.is_a?(Index::Def) && Resolve::Implemented.by_any?(entry, reached)
+
           location = locate(entry)
           locations << location if location
         end

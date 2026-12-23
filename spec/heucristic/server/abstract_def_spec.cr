@@ -89,6 +89,17 @@ private SOURCE = <<-CR
     end
   end
 
+  module Tuned
+    abstract def tune(by : Int32) : Nil
+
+    def tune(by : String) : Nil
+    end
+
+    def go(by) : Nil
+      tune(by) # partly implemented
+    end
+  end
+
   module Labelled
     def label : String
       "plain"
@@ -154,22 +165,23 @@ describe Heucristic::Server::Loop, "abstract defs" do
     client.await_diagnostics
 
     inherited = [
-      "abstract def user : String | Int32", "def user : Int32", "def user : String",
-      "def user : String # below", "def user : String # relayed",
+      "def user : Int32", "def user : String", "def user : String # below",
+      "def user : String # relayed",
     ]
     targets(client, "both", "user").should eq(["def user : String"])
     targets(client, "in the module", "user").should eq(inherited)
     targets(client, "needs", "user").should eq(inherited)
     targets(client, "unmet", "user").should eq(["abstract def user : String | Int32"])
     targets(client, "overloaded", "scale").should eq([
-      "abstract def scale(by : Int32) : Nil", "def scale(by : Int32) : Nil # ruler",
-      "def scale(by : String) : Nil",
+      "def scale(by : Int32) : Nil # ruler", "def scale(by : String) : Nil",
     ])
     targets(client, "half", "user").should eq(["abstract def user : String"])
     targets(client, "leaf", "name").should eq(["def name : String"])
-    targets(client, "in the class", "name").should eq(
-      ["abstract def name : String | Nil", "def name : String"]
-    )
+    targets(client, "in the class", "name").should eq(["def name : String"])
+    targets(client, "partly implemented", "tune").should eq([
+      "abstract def tune(by : Int32) : Nil", "def tune(by : String) : Nil",
+    ])
+    type_at(client, "in the class", "name").should contain("# Base#name")
     targets(client, "through a module", "label").should eq(
       ["def label : String", "def label : String # tagged"]
     )
