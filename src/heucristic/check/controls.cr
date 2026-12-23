@@ -1,6 +1,5 @@
 require "compiler/crystal/syntax"
 require "../index/sites"
-require "../index/workspace"
 require "./environment"
 require "./inspection"
 require "./finding"
@@ -11,12 +10,10 @@ module Heucristic
     struct Controls
       include Inspection
 
-      @workspace : Index::Workspace
       @settled : Settled
 
-      def initialize(environment : Environment) : Nil
-        @workspace = environment.workspace
-        @settled = environment.settled
+      def initialize(@environment : Environment) : Nil
+        @settled = @environment.settled
       end
 
       def run(sites : Index::Sites, findings : Array(Finding)) : Nil
@@ -39,7 +36,7 @@ module Heucristic
                   end
         return unless message
         return if site.context.ancestors.any?(Crystal::ProcLiteral)
-        return if MacroArguments.within?(site.context.ancestors, @workspace)
+        return if MacroArguments.within?(site.context.ancestors, site.context, @environment)
         return if !@settled.expanded? && unexpanded_macro?(site.context.ancestors)
         location = node.location
         return unless location

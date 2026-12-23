@@ -32,13 +32,13 @@ module Heucristic
       @settled : Settled
       @fit : Fit
 
-      def initialize(environment : Environment) : Nil
-        @workspace = environment.workspace
-        @types = environment.types
-        @methods = environment.methods
-        @receiver = environment.receiver
-        @settled = environment.settled
-        @fit = environment.fit
+      def initialize(@environment : Environment) : Nil
+        @workspace = @environment.workspace
+        @types = @environment.types
+        @methods = @environment.methods
+        @receiver = @environment.receiver
+        @settled = @environment.settled
+        @fit = @environment.fit
         @mixed_in = Hash(String, Array(Index::Def)).new
       end
 
@@ -75,7 +75,7 @@ module Heucristic
         location = call.name_location
         return Skip::NoLocation unless location
         enclosing = site.context.ancestors[0...-1]
-        return Skip::MacroArguments if MacroArguments.within?(enclosing, @workspace)
+        return Skip::MacroArguments if MacroArguments.within?(enclosing, site.context, @environment)
         return Skip::PendingSpec if site.context.in_pending?
         if site.context.select_condition?(call)
           timeout = call.obj.nil? && Syntax::WellKnown::Timeout.named?(call.name)

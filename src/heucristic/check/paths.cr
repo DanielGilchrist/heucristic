@@ -18,10 +18,10 @@ module Heucristic
       @types : Resolve::Types
       @settled : Settled
 
-      def initialize(environment : Environment) : Nil
-        @workspace = environment.workspace
-        @types = environment.types
-        @settled = environment.settled
+      def initialize(@environment : Environment) : Nil
+        @workspace = @environment.workspace
+        @types = @environment.types
+        @settled = @environment.settled
       end
 
       def run(sites : Index::Sites, findings : Array(Finding)) : Nil
@@ -38,7 +38,7 @@ module Heucristic
         path = site.path
         location = path.location
         return unless location
-        return if MacroArguments.within?(site.context.ancestors, @workspace)
+        return if MacroArguments.within?(site.context.ancestors, site.context, @environment)
         return if site.context.in_pending?
         return if inside_lib?(site.context)
 

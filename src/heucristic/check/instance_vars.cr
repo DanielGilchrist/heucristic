@@ -26,13 +26,13 @@ module Heucristic
       @settled : Settled
       @fit : Fit
 
-      def initialize(environment : Environment) : Nil
-        @workspace = environment.workspace
-        @types = environment.types
-        @methods = environment.methods
-        @receiver = environment.receiver
-        @settled = environment.settled
-        @fit = environment.fit
+      def initialize(@environment : Environment) : Nil
+        @workspace = @environment.workspace
+        @types = @environment.types
+        @methods = @environment.methods
+        @receiver = @environment.receiver
+        @settled = @environment.settled
+        @fit = @environment.fit
       end
 
       def run(sites : Index::Sites, findings : Array(Finding)) : Nil
@@ -49,7 +49,7 @@ module Heucristic
         return unless owner.is_a?(Index::Identity)
         return unless closed?(owner)
         return if @workspace.module?(owner)
-        return if MacroArguments.within?(site.context.ancestors, @workspace)
+        return if MacroArguments.within?(site.context.ancestors, site.context, @environment)
         location = site.node.location
         return unless location
 
