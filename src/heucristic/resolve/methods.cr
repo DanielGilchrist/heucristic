@@ -252,17 +252,15 @@ module Heucristic
       end
 
       def concrete_subclasses(receiver : Resolution, caller_path : String?) : Array(Resolved)
-        receivers = Array(Resolved).new
-        base = receiver.is_a?(MetaRef) ? receiver.of : receiver
-        return receivers unless base.is_a?(TypeRef) && base.arguments.empty?
+        subclasses(receiver, caller_path) { |type| concrete_descendants(type) }
+      end
 
-        concrete_descendants(base.identity).each do |descendant|
-          next unless loaded?(descendant, caller_path)
-
-          instance = TypeRef.new(descendant, Array(Resolution).new)
-          receivers << (receiver.is_a?(MetaRef) ? MetaRef.new(instance) : instance)
+      def dispatched_subclasses(receiver : TypeRef, caller_path : String?) : Array(Resolved)
+        subclasses(receiver, caller_path) do |type|
+          @descendants.of(type).select do |below|
+            !abstract_class?(below) || @descendants.extended?(below)
+          end
         end
-        receivers
       end
 
       def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(Resolved)
@@ -619,6 +617,25 @@ module Heucristic
           end
         end
         modules
+      end
+
+      private def subclasses(
+        receiver : Resolution,
+        caller_path : String?,
+        & : Index::Identity -> Array(Index::Identity)
+      ) : Array(Resolved)
+        receivers = Array(Resolved).new
+        base = receiver.is_a?(MetaRef) ? receiver.of : receiver
+        return receivers unless base.is_a?(TypeRef) && base.arguments.empty?
+
+        found = yield base.identity
+        found.each do |descendant|
+          next unless loaded?(descendant, caller_path)
+
+          instance = TypeRef.new(descendant, Array(Resolution).new)
+          receivers << (receiver.is_a?(MetaRef) ? MetaRef.new(instance) : instance)
+        end
+        receivers
       end
 
       private def constructing?(reach : Reach, call : CallShape) : Bool

@@ -3459,7 +3459,7 @@ describe Heucristic::Resolve::Receiver, "dispatch and stdlib specials" do
   end
 
   it "keeps an inherited def beside an override when abstract (crystal run: Float64 | Int32)" do
-    receiver_of_size(source, "shape.area.size").should eq("Float64 | Int32")
+    receiver_of_size(source, "shape.area.size").should eq("Int32 | Float64")
   end
 
   it "drops a subclass that delegates back to the same virtual call (crystal run: Nil)" do
@@ -4004,7 +4004,7 @@ describe Heucristic::Resolve::Receiver, "union arguments below a virtual receive
     CR
 
   it "reaches the overload a subclass inherits from its own parent (compiler: all four)" do
-    receiver_of_size(source, "root.m(u).size").should eq("Int64 | Bool | Char | Float64")
+    receiver_of_size(source, "root.m(u).size").should eq("Float64 | Int64 | Bool | Char")
   end
 end
 
@@ -5162,6 +5162,99 @@ describe Heucristic::Resolve::Receiver, "self in a method called on a class" do
       line = text.lines.index!(&.includes?(".size"))
       column = text.lines[line].index!(".size") + 2
       receiver_at(text, line + 1, column, none, shims).should eq(type)
+    end
+  end
+end
+
+describe Heucristic::Resolve::Receiver, "a method that abstract classes define with a body" do
+  source = <<-CR
+    abstract class Shape
+      def kind : Int32
+      end
+
+      def typed : Int32 | String
+      end
+
+      abstract def abs : Int32 | Float64 | Char
+
+      def own : Int32
+      end
+    end
+
+    class Square < Shape
+      def kind : String
+      end
+
+      def typed : String
+      end
+
+      def abs : Int32
+      end
+
+      def own : Char
+      end
+    end
+
+    abstract class Middle < Shape
+      abstract def abs : Int32 | Float64 | Char
+
+      def own : Float64
+      end
+    end
+
+    class Low < Middle
+      def kind : Char
+      end
+
+      def typed : String
+      end
+
+      def abs : Float64
+      end
+
+      def own : Symbol
+      end
+    end
+
+    abstract class Childless < Shape
+      def own : Bool
+      end
+    end
+
+    module Marked
+      def mark : Int32
+      end
+    end
+
+    class First
+      include Marked
+
+      def mark : String
+      end
+    end
+
+    class Second
+      include Marked
+
+      def mark : Char
+      end
+    end
+
+    def go(shape : Shape, marked : Marked) : Nil
+      CALL.size
+    end
+    CR
+
+  {
+    "shape.kind"  => "Int32 | Char | String",
+    "shape.typed" => "Int32 | String",
+    "shape.abs"   => "Float64 | Int32",
+    "shape.own"   => "Int32 | Char | Symbol | Float64",
+    "marked.mark" => "Char | String",
+  }.each do |call, type|
+    it "adds each one but a childless class's to #{call} (crystal run: #{type})" do
+      found = receiver_of_size(source.sub("CALL", call), "#{call}.size")
+      found.split(" | ").sort!.should eq(type.split(" | ").sort!)
     end
   end
 end

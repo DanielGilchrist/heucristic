@@ -231,7 +231,7 @@ module Heucristic
         concrete = if includes
                      concrete_includers(receiver, call.caller_path)
                    else
-                     @methods.concrete_subclasses(receiver, call.caller_path)
+                     @methods.dispatched_subclasses(receiver, call.caller_path)
                    end
         return direct if concrete.empty?
 
@@ -241,7 +241,7 @@ module Heucristic
         virtual_only = if includes
                          !@methods.extends_itself?(receiver.identity)
                        else
-                         @methods.abstract_class?(receiver.identity)
+                         defs.all?(&.abstract_def)
                        end
         selfish = includes || defs.any? { |entry| self_typed?(entry) }
         results = Array(Resolution).new
@@ -257,7 +257,7 @@ module Heucristic
 
           below_overloads = @methods.overloads(below, call, @methods.lookup(below, call))
           below_defs = below_overloads.all
-          next if below_defs.empty?
+          next if below_defs.all?(&.abstract_def)
 
           returns_self = selfish || below_defs.any? { |entry| self_typed?(entry) }
           next unless returns_self || seen.add?(DefinitionKey.of(below_defs))

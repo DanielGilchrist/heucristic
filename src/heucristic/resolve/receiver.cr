@@ -313,10 +313,10 @@ module Heucristic
           return found.uniq!
         end
 
-        @methods.concrete_subclasses(receiver, shape.caller_path).each do |below|
+        @methods.dispatched_subclasses(receiver, shape.caller_path).each do |below|
           next unless dispatch.overridden?(below, receiver, shape)
 
-          found.concat(@methods.overloads(below, shape).all)
+          found.concat(@methods.overloads(below, shape).all.reject(&.abstract_def))
         end
         found.uniq!
       end
