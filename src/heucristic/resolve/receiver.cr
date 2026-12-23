@@ -913,6 +913,8 @@ module Heucristic
           site.block ? each_result(receiver) : zipped(receiver, arguments, true)
         in .enumerable_each_with_index? then each_result(receiver)
         in .enumerable_reject?          then rejected(receiver, arguments) unless site.block
+        in .range_step?
+          stepped(receiver, arguments) if site.block.nil? && site.named.empty?
         in .enumerable_to_h?
           pairs = receiver.is_a?(MetaRef) ? extended_enumerable(receiver) : receiver
           pairs_to_hash(pairs) if pairs.is_a?(TypeRef) && !site.block
@@ -1746,6 +1748,16 @@ module Heucristic
 
       private def each_result(receiver : Resolved) : Resolution
         dispatch.result(receiver, Methods::CallShape.of_types("each", Array(Resolution).new, true))
+      end
+
+      private def stepped(receiver : Resolved, arguments : Array(Resolution)) : Resolution?
+        start = receiver.arguments[0]? if receiver.is_a?(TypeRef)
+        return if !start.is_a?(TypeRef) || start.is?(:nil)
+
+        by = arguments[0]?
+        integer = TypeRef.new(Index::Public.new("Int"), Array(Resolution).new)
+        kept = by.nil? || by == start || (by.is_a?(TypeRef) && @unions.covers?(integer, by))
+        TypeRef.new(Index::Public.new("Iterator"), [start] of Resolution) if kept
       end
 
       private def rejected(receiver : Resolved, arguments : Array(Resolution)) : Resolution?

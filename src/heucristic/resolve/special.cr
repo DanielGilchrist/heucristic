@@ -25,6 +25,7 @@ module Heucristic
       EnumerableToH
       EnumerableEachWithIndex
       EnumerableReject
+      RangeStep
       EnumEach
       Loop
 

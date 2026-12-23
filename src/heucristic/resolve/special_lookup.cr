@@ -33,6 +33,7 @@ module Heucristic
           Special::EnumerableEachWithIndex,
         },
         {SpecialKey.new("Enumerable", :instance, "reject"), Special::EnumerableReject},
+        {SpecialKey.new("Range", :instance, "step"), Special::RangeStep},
         {SpecialKey.new("Enum", :metaclass, "each"), Special::EnumEach},
         {SpecialKey.new(Index::TopLevel.new, :instance, "loop"), Special::Loop},
       }
