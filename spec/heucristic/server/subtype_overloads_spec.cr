@@ -88,7 +88,13 @@ private SOURCE = <<-CR
   def top(x : Base) : Nil # top base
   end
 
+  def near(x : Child) : Nil # near top level
+  end
+
   class Run
+    def near(x : Base) : Nil # near own
+    end
+
     def go(
       printer : Loud, either : Loud | Quiet, object : Object?, base : Base, marked : Marked,
       number : Int32, text : String, mix : Child | Marked,
@@ -101,6 +107,7 @@ private SOURCE = <<-CR
       printer.wide(number)
       printer.marked(marked)
       based(mix)
+      near(base)
       either.show(object)
       top(base)
       based(marked)
@@ -119,6 +126,7 @@ describe Heucristic::Server::Loop, "definition on a call whose argument may be a
     "printer.split(base)"    => ["split printer base", "split loud child"],
     "printer.wide(number)"   => ["wide any"],
     "printer.marked(marked)" => ["marked child", "marked any"],
+    "near(base)"             => ["near own"],
     "based(mix)"             => ["based base", "based any"],
     "either.show(object)"    => ["show string", "show any", "quiet string", "quiet any"],
     "top(base)"              => ["top child", "top base"],

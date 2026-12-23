@@ -166,8 +166,16 @@ module Heucristic
       end
 
       def overloads(receiver : Resolution, call : CallShape) : Overloads
+        overloads(receiver, call, accepting_each(receiver, call))
+      end
+
+      def overloads(
+        receiver : Resolution,
+        call : CallShape,
+        found : Array(Index::Def),
+      ) : Overloads
         cover = covering(receiver, call)
-        accepting = cover ? cover.defs : lookup(receiver, call)
+        accepting = cover ? cover.defs : found
         if accepting.empty? || call.types.none? { |argument| subtyped?(argument) }
           return Overloads.new(accepting, Array(Index::Def).new, cover)
         end
@@ -527,6 +535,13 @@ module Heucristic
         end
       end
 
+      private def accepting_each(receiver : Resolution, call : CallShape) : Array(Index::Def)
+        leaves = construction_leaves(receiver, call)
+        return lookup(receiver, call) unless leaves
+
+        leaves.flat_map { |leaf| lookup(receiver, leaf) }.uniq!
+      end
+
       private def members_of(call : CallShape) : Array(CallShape)
         leaf_count(call) > LEAF_LIMIT ? [call] : leaf_calls(call)
       end
@@ -556,8 +571,15 @@ module Heucristic
         call : CallShape,
         found : Array(Index::Def),
       ) : Descent
+        initialize = Syntax::WellKnown::Initialize.method_name
+        constructing = constructing?(reach, call)
         levels(reach.type).each do |level|
           descent = narrower_at(level, reach, receiver, call, found)
+          if constructing && @workspace.defines?(level, initialize)
+            instance = Reach.new(reach.type, false)
+            narrower_at(level, instance, receiver, initializer_call(call), found)
+            return Descent::Settled
+          end
           return descent if descent.settled?
         end
         Descent::Open
@@ -1059,7 +1081,8 @@ module Heucristic
         return constructed if constructed_depth < explicit_depth
         return explicit if explicit_depth < constructed_depth
 
-        most_specific(explicit + constructed, call)
+        fitting = constructed.select { |entry| compatible?(entry, constructor) }
+        most_specific(explicit + fitting, call)
       end
 
       private def depth_of(defs : Array(Index::Def), searched : Array(Index::Identity)) : Int32

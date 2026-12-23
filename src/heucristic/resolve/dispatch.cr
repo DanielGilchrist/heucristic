@@ -81,7 +81,7 @@ module Heucristic
         leaves = @methods.construction_leaves(receiver, call)
         return across_constructions(receiver, leaves, call, site) if leaves
 
-        overloads = @methods.overloads(receiver, call)
+        overloads = @methods.overloads(receiver, call, defs)
         direct = across(overloads, receiver, call, site)
         through_subclasses(overloads.all, direct, receiver, call, site)
       end
@@ -255,7 +255,7 @@ module Heucristic
             next
           end
 
-          below_overloads = @methods.overloads(below, call)
+          below_overloads = @methods.overloads(below, call, @methods.lookup(below, call))
           below_defs = below_overloads.all
           next if below_defs.empty?
 
