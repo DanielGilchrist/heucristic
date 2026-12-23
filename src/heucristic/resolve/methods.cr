@@ -272,6 +272,7 @@ module Heucristic
           return Unknown.new(:ambiguous, "a generic type is both #{first} and #{second}")
         end
 
+        shared.each { |type| @types.misplaced(type).try { |unknown| return unknown } }
         shared.reject! { |type| shared.any? { |other| other != type && ancestor?(type, other) } }
         shared.map { |type| TypeRef.new(type, Array(Resolution).new) }
       end

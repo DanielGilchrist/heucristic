@@ -5,6 +5,7 @@ require "./parameter"
 require "./arity"
 require "./argument_check"
 require "./macro_effect"
+require "./block_use"
 require "./shared_record"
 
 module Heucristic
@@ -17,7 +18,7 @@ module Heucristic
       parameters : Array(Parameter),
       arity : Arity,
       effect : MacroEffect,
-      splices_block : Bool do
+      block_use : BlockUse do
       def accepts?(call : Crystal::Call) : Bool
         complaint(call).nil?
       end

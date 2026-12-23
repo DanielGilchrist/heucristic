@@ -4693,3 +4693,114 @@ describe Heucristic::Resolve::Receiver, "a self.new without a return type" do
     end
   end
 end
+
+private WRAPPING_MACROS = <<-CR
+  macro wrapping(name)
+    class {{ name.id }}
+      {{ yield }}
+    end
+  end
+
+  macro guarded
+    {% if true %}
+      {{ yield }}
+    {% end %}
+  end
+  CR
+
+private WRAPPED_USE = <<-CR
+  module Outer
+    MACRO do
+      class Inner
+        def itself_again : Inner
+          self.size
+        end
+
+        class Deeper
+        end
+      end
+
+      alias Held = Inner
+      alias Text = String
+
+      def self.probe(inner : Inner, held : Held, deeper : Inner::Deeper?, text : Text) : Nil
+        inner.size
+        held.size
+        deeper.size
+        text.size
+        Inner.new.size
+      end
+    end
+  end
+
+  class String
+  end
+  CR
+
+describe Heucristic::Resolve::Receiver, "a type declared inside a macro's block" do
+  {"inner.size", "held.size", "deeper.size", "Inner.new.size", "self.size"}.each do |line|
+    it "is unknown at #{line} when another file's macro wraps the block in a class" do
+      files = {
+        "macros.cr" => WRAPPING_MACROS,
+        "a.cr"      => WRAPPED_USE.sub("MACRO", "wrapping(Middle)"),
+      }
+      receiver_across(files, "a.cr", line).should start_with("unknown (macro: `")
+    end
+  end
+
+  it "keeps an alias of a type declared elsewhere (crystal run: String)" do
+    files = {
+      "macros.cr" => WRAPPING_MACROS,
+      "a.cr"      => WRAPPED_USE.sub("MACRO", "wrapping(Middle)"),
+    }
+    receiver_across(files, "a.cr", "text.size").should eq("String")
+  end
+
+  {
+    {"inner.size", "Outer::Inner"},
+    {"held.size", "Outer::Inner"},
+    {"deeper.size", "Outer::Inner::Deeper | Nil"},
+    {"Inner.new.size", "Outer::Inner"},
+    {"self.size", "Outer::Inner"},
+  }.each do |line, type|
+    it "is typed at #{line} when the macro only splices the block (crystal run: #{type})" do
+      files = {
+        "macros.cr" => WRAPPING_MACROS,
+        "a.cr"      => WRAPPED_USE.sub("MACRO", "guarded"),
+      }
+      receiver_across(files, "a.cr", line).should eq(type)
+    end
+  end
+
+  {
+    {"wrapping(Middle)", "unknown (macro: `Inner` is declared in a block that `wrapping` " \
+                         "puts inside another type)"},
+    {"guarded", "Outer::Inner"},
+  }.each do |call, type|
+    it "narrows is_a? of a module by a type in a #{call} block to #{type}" do
+      files = {
+        "macros.cr" => WRAPPING_MACROS,
+        "a.cr"      => <<-CR,
+          module Marked
+          end
+
+          class Base
+          end
+
+          module Outer
+            #{call} do
+              class Inner < Base
+                include Marked
+              end
+            end
+          end
+
+          def probe(base : Base) : Nil
+            base.size if base.is_a?(Marked)
+          end
+          CR
+      }
+      receiver_across(files, "a.cr", "base.size").should eq(type)
+    end
+  end
+end

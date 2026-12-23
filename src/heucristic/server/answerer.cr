@@ -288,6 +288,8 @@ module Heucristic
         @workspace.namespaces(located).each { |entry| entries << entry }
         @workspace.aliases(located).each { |entry| entries << entry }
         @workspace.constants(located).each { |entry| entries << entry }
+        misplaced = @types.misplaced(located)
+        return Answer.of(entries).copy_with(notes: [misplaced.to_s]) if misplaced
         return Answer.of(entries) unless entries.empty?
 
         @undeclared.answer(located, root)

@@ -90,6 +90,14 @@ module Heucristic
         locate(path, scope, :any)
       end
 
+      def misplaced(identity : Index::Identity) : Unknown?
+        name = @workspace.wrapping_macro(identity)
+        return unless name
+
+        detail = "`#{identity.last}` is declared in a block that `#{name}` puts inside another type"
+        Unknown.new(:macro, detail)
+      end
+
       private NIL = Syntax::Named.of(:nil)
 
       private def resolve(type : Syntax::Type, scope : Scope, lookup : Lookup) : Resolution
@@ -387,8 +395,9 @@ module Heucristic
         known.empty? ? aliases : known
       end
 
-      private def named(identity : Index::Identity) : TypeRef
-        TypeRef.new(identity, Array(Resolution).new, bare: identity == CoreType::Tuple.identity)
+      private def named(identity : Index::Identity) : Resolution
+        bare = identity == CoreType::Tuple.identity
+        misplaced(identity) || TypeRef.new(identity, Array(Resolution).new, bare: bare)
       end
 
       private def declared?(identity : Index::Identity, lookup : Lookup) : Bool
@@ -550,7 +559,7 @@ module Heucristic
         in Index::TopLevel then Unknown.new(:unsupported, "self outside a type")
         in Index::Identity
           arguments = type_vars_of(namespace).compact_map { |type_var| scope.bound(type_var) }
-          TypeRef.new(namespace, arguments)
+          misplaced(namespace) || TypeRef.new(namespace, arguments)
         end
       end
     end

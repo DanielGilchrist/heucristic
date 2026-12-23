@@ -6,6 +6,7 @@ require "./alias"
 require "./constant"
 require "./macro_def"
 require "./opaque_body"
+require "./block_type"
 
 module Heucristic
   module Index
@@ -18,7 +19,8 @@ module Heucristic
       aliases : Array(Alias),
       constants : Array(Constant),
       macros : Array(MacroDef) = Array(MacroDef).new,
-      opaque : Array(OpaqueBody) = Array(OpaqueBody).new do
+      opaque : Array(OpaqueBody) = Array(OpaqueBody).new,
+      block_types : Array(BlockType) = Array(BlockType).new do
       def fingerprint : String
         String.build do |io|
           defs.each do |entry|
@@ -46,7 +48,12 @@ module Heucristic
           constants.each do |entry|
             io << entry.identity.private? << ' ' << entry.name << " = " << entry.value << '\n'
           end
-          macros.each { |entry| io << "macro " << entry.owner << ' ' << entry.name << '\n' }
+          macros.each do |entry|
+            io << "macro " << entry.owner << ' ' << entry.name << ' ' << entry.block_use << '\n'
+          end
+          block_types.each do |entry|
+            io << "block " << entry.macro_name << ' ' << entry.identity << '\n'
+          end
           opaque.each { |entry| io << "opaque " << entry.owner << '\n' }
         end
       end

@@ -40,6 +40,7 @@ module Heucristic
         @macros = Table(String, MacroDef).new
         @macros_by_owner = Table(Owner, MacroDef).new
         @opaque = Table(Identity, OpaqueBody).new
+        @block_types = Table(Identity, BlockType).new
         @aliases_by_owner = Table(Owner, Alias).new
         @sites = Hash(String, Sites).new
         @private_counts = Hash(String, Int32).new
@@ -225,6 +226,16 @@ module Heucristic
         @opaque.has_key?(owner)
       end
 
+      def wrapping_macro(identity : Identity) : String?
+        return unless @block_types.has_key?(identity)
+
+        @block_types.entries(identity).each do |entry|
+          name = entry.macro_name
+          return name if macros(name).any?(&.block_use.wrapped?)
+        end
+        nil
+      end
+
       def member_names(owner : Identity) : Array(String)
         names = Array(String).new
         defs_of(owner).each { |entry| names << entry.name }
@@ -294,6 +305,9 @@ module Heucristic
           change.apply(@aliases_by_owner, entry.identity.parent, entry, path)
         end
         file.opaque.each { |entry| change.apply(@opaque, entry.owner, entry, path) }
+        file.block_types.each do |entry|
+          change.apply(@block_types, entry.identity, entry, path)
+        end
         file.constants.each do |entry|
           track(entry.identity, change)
           change.apply(@constants, entry.identity, entry, path)

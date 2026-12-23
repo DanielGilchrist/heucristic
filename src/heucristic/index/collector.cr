@@ -49,6 +49,8 @@ module Heucristic
         @macros = Array(MacroDef).new
         @opaque = Array(OpaqueBody).new
         @opaque_blocks = 0
+        @block_types = Array(BlockType).new
+        @block_macros = Array(String).new
         @flag_enums = Set(UInt64).new
         @definitions = Array(AssignableParameters).new
         @parameter_targets = Set(UInt64).new
@@ -58,7 +60,8 @@ module Heucristic
 
       def file : File
         File.new(
-          @path, @defs, @namespaces, @mixins, @instance_vars, @aliases, @constants, @macros, @opaque
+          @path, @defs, @namespaces, @mixins, @instance_vars, @aliases, @constants, @macros,
+          @opaque, @block_types
         )
       end
 
@@ -296,6 +299,7 @@ module Heucristic
         return if node.obj.nil? && Synthesized.from_name(node.name)
 
         @opaque_blocks -= 1 if opaque_block?(node)
+        @block_macros.pop if node.block
       end
 
       def end_visit(node : Crystal::Def) : Nil
@@ -310,7 +314,7 @@ module Heucristic
           Signature.parameters(node),
           Arity.of(node),
           traits.effect,
-          traits.splices_block,
+          traits.block_use,
         )
         false
       end
@@ -341,6 +345,7 @@ module Heucristic
         unless synthesized
           mark_opaque if node.obj.nil?
           @opaque_blocks += 1 if opaque_block?(node)
+          @block_macros << node.name if node.block
           return true
         end
 
@@ -398,7 +403,7 @@ module Heucristic
           anything,
           Arity.anything,
           :declaring,
-          false,
+          :rewritten,
         )
       end
 
@@ -408,7 +413,7 @@ module Heucristic
         parameters : Array(Parameter),
         arity : Arity,
         effect : MacroEffect,
-        splices_block : Bool,
+        block_use : BlockUse,
       ) : Bool
         location = node.name_location || node.location
         return false unless location
@@ -417,7 +422,7 @@ module Heucristic
         span = @text.span(start, start.advance(name.size))
         return false unless span.is_a?(Document::Span)
 
-        @macros << MacroDef.new(name, owner, @path, span, parameters, arity, effect, splices_block)
+        @macros << MacroDef.new(name, owner, @path, span, parameters, arity, effect, block_use)
         false
       end
 
@@ -542,6 +547,7 @@ module Heucristic
       private def enter(name : Crystal::Path, declaration : Crystal::ASTNode) : Identity
         identity = identity_for(name, declaration)
         @owners << identity
+        @block_macros.each { |caller| @block_types << BlockType.new(identity, caller, @path) }
         identity
       end
 

@@ -1504,6 +1504,9 @@ module Heucristic
         owner = context.owner
         return ProgramRef.new if owner.is_a?(Index::TopLevel)
 
+        misplaced = @types.misplaced(owner)
+        return misplaced if misplaced
+
         this = TypeRef.new(owner, Array(Resolution).new)
         index = context.proc_index
         return implicit_self(context.outside_proc(index)) if index

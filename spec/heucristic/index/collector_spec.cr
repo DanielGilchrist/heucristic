@@ -514,9 +514,98 @@ describe Heucristic::Index::Collector, "macros and mixins" do
         end
       end
       CR
-    file.macros.map { |entry| {entry.name, entry.splices_block} }.should eq([
-      {"wrap", true}, {"yielding", true}, {"pick", false}, {"wrap_in_class", false},
+    file.macros.map { |entry| {entry.name, entry.block_use.to_s} }.should eq([
+      {"wrap", "Spliced"}, {"yielding", "Spliced"}, {"pick", "Rewritten"},
+      {"wrap_in_class", "Wrapped"},
     ])
+  end
+
+  {
+    {"a class with a computed name", "class {{ name.id }}\n{{ yield }}\nend", "Wrapped"},
+    {"a class after other members", <<-CR, "Wrapped"},
+      class {{ name.id }}
+        {% for field in fields %}
+          getter {{ field }} : Int32
+        {% end %}
+
+        def label : String
+          return "class" if one? # end
+          value = if two? then 1 else 2 end
+          self.class.name
+        end
+
+        {{ yield }}
+      end
+      CR
+    {"a module, through a block argument", "module Inner\n{{ block.body }}\nend", "Wrapped"},
+    {"a class, yielding a value", "class Inner\n{{ yield 1 }}\nend", "Wrapped"},
+    {"a class, statement by statement", <<-CR, "Wrapped"},
+      class Inner
+        {% for statement in block.body.expressions %}
+          {{ statement }}
+        {% end %}
+      end
+      CR
+    {"an abstract class with an abstract def", <<-CR, "Wrapped"},
+      abstract class Inner
+        abstract def label : String
+
+        {{ yield }}
+      end
+      CR
+    {"after an abstract class with an abstract def", <<-CR, "Rewritten"},
+      abstract class Inner
+        abstract def label : String
+      end
+      {{ yield }}
+      CR
+    {"after a class with a trailing if", <<-CR, "Rewritten"},
+      class Inner
+        def label : String?
+          return "a" if one?
+        end
+      end
+      {{ yield }}
+      CR
+    {"a class, after a string and a comment that say end", <<-CR, "Wrapped"},
+      class Inner
+        LAST = "the end" # the end
+        {{ yield }}
+      end
+      CR
+    {"a class, after strings around a macro expression", <<-CR, "Wrapped"},
+      LABEL = "a {{ name }}"
+      class Inner
+        OTHER = "b {{ name }}"
+        {{ yield }}
+      end
+      CR
+    {"after a class that has ended", "class Inner\nend\n{{ yield }}", "Rewritten"},
+    {"inside a def", "def inner\n{{ yield }}\nend", "Rewritten"},
+    {"behind a flag", "{% if flag?(:linux) %}\n{{ yield }}\n{% end %}", "Spliced"},
+  }.each do |situation, body, use|
+    it "tells how a macro uses its block: #{situation}" do
+      file = index("macro shape(name = nil, fields = nil, &block)\n#{body}\nend\n")
+      file.macros.map(&.block_use.to_s).should eq([use])
+    end
+  end
+
+  it "changes its fingerprint when a macro starts wrapping its block" do
+    splicing = index("macro shape\n  {{ yield }}\nend\n")
+    wrapping = index("macro shape\n  class Inner\n    {{ yield }}\n  end\nend\n")
+    wrapping.fingerprint.should_not eq(splicing.fingerprint)
+  end
+
+  it "changes its fingerprint when a type moves into a macro's block" do
+    outside = index("class Inner\nend\nshape do\nend\n")
+    inside = index("shape do\n  class Inner\n  end\nend\n")
+    inside.fingerprint.should_not eq(outside.fingerprint)
+  end
+
+  it "changes its fingerprint when a block goes to another macro" do
+    first = index("shape do\n  class Inner\n  end\nend\n")
+    second = index("other do\n  class Inner\n  end\nend\n")
+    second.fingerprint.should_not eq(first.fingerprint)
   end
 
   it "records a top-level include with a top-level owner" do
