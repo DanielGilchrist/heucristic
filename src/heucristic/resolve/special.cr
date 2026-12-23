@@ -24,6 +24,7 @@ module Heucristic
       EnumerableZipOrNil
       EnumerableToH
       EnumerableEachWithIndex
+      EnumerableReject
       EnumEach
       Loop
 

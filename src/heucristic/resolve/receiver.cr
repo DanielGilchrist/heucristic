@@ -912,6 +912,7 @@ module Heucristic
         in .enumerable_zip_or_nil?
           site.block ? each_result(receiver) : zipped(receiver, arguments, true)
         in .enumerable_each_with_index? then each_result(receiver) if site.block
+        in .enumerable_reject?          then rejected(receiver, arguments) unless site.block
         in .enumerable_to_h?
           pairs = receiver.is_a?(MetaRef) ? extended_enumerable(receiver) : receiver
           pairs_to_hash(pairs) if pairs.is_a?(TypeRef) && !site.block
@@ -1745,6 +1746,24 @@ module Heucristic
 
       private def each_result(receiver : Resolved) : Resolution
         dispatch.result(receiver, Methods::CallShape.of_types("each", Array(Resolution).new, true))
+      end
+
+      private def rejected(receiver : Resolved, arguments : Array(Resolution)) : Resolution?
+        type = arguments[0]?
+        target = type.of if type.is_a?(MetaRef)
+        return unless receiver.is_a?(TypeRef) && target.is_a?(TypeRef)
+
+        element = element_of(receiver)
+        return element if element.is_a?(Unknown)
+
+        kept = UnionRef.members_of(element).reject { |member| always?(member, target) }
+        TypeRef.of(:array, [@unions.union(kept)] of Resolution)
+      end
+
+      private def always?(member : Resolution, target : TypeRef) : Bool
+        return false unless member.is_a?(TypeRef)
+
+        target.arguments.empty? ? @unions.covers?(target, member) : target == member
       end
 
       private def compacted(receiver : TypeRef) : Resolution
