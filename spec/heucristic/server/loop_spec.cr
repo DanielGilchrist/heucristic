@@ -1269,12 +1269,75 @@ describe Heucristic::Server::Loop, "completion" do
     shown.should eq([
       {"at", "(hour : Int32)", "String"},
       {"at", "(hour : Int32, minute : Int32)", "String"},
-      {"tick", nil, nil},
+      {"tick", nil, "(unknown)"},
     ])
     client.shutdown
   end
 
-  it "shows the type of a local or constant beside its label, and nothing when it is unknown" do
+  it "shows the type a method without a return type has when its body gives one" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Clock
+        @hour : Int32 = 1
+
+        def t_hour
+          @hour
+        end
+
+        def t_guess
+          t_hour + 1
+        end
+
+        def t_apply(& : self -> U) : U forall U
+          yield self
+        end
+
+        def go : Nil
+          t_
+        end
+      end
+
+      def t_top
+      end
+      CR
+    client.await_diagnostics
+
+    described(client, 16, 6).sort_by!(&.[0]).should eq([
+      {"t_apply", "U"},
+      {"t_guess", "(unknown)"},
+      {"t_hour", "Int32"},
+      {"t_top", "(unknown)"},
+    ])
+    client.shutdown
+  end
+
+  it "shows a shim's return type when it depends on what the call passes" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Object
+        def try(&)
+          yield self
+        end
+      end
+
+      class Clock
+      end
+
+      Clock.new.tr
+      CR
+    client.await_diagnostics
+
+    described(client, 9, 12).should eq([{"try", "U"}])
+    client.shutdown
+  end
+
+  it "shows the type of a local or constant beside its label, and says when it is unknown" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")
     client.await_notification(Notice::Indexed)
@@ -1294,7 +1357,7 @@ describe Heucristic::Server::Loop, "completion" do
     client.await_diagnostics
 
     described(client, 5, 8).should eq([{"counter", "String"}])
-    described(client, 6, 7).should eq([{"other", nil}])
+    described(client, 6, 7).should eq([{"other", "(unknown)"}])
     described(client, 7, 7).should eq([{"LIMIT", "Int32"}])
     client.shutdown
   end

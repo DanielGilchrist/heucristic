@@ -282,6 +282,10 @@ module Heucristic
         end
       end
 
+      def annotated(entry : Index::Def) : Index::Def
+        @shims.find(entry) || entry
+      end
+
       def signature(
         entry : Index::Def,
         receiver : Resolved,
@@ -807,7 +811,7 @@ module Heucristic
       private def builds?(entry : Index::Def, receiver : MetaRef) : Bool
         return true if Syntax::WellKnown::Initialize.named?(entry.name)
 
-        restriction = (@shims.find(entry) || entry).return_type
+        restriction = annotated(entry).return_type
         case restriction
         in Index::Unrestricted             then entry.constructs
         in Syntax::TypeReader::Unsupported then false

@@ -30,6 +30,8 @@ module Heucristic
 
       alias Child = TypeChild | ConstantChild
 
+      UNKNOWN = "(unknown)"
+
       REQUIRE_PREFIX = /\A\s*require\s+"([^"]*)\z/
 
       def initialize(
@@ -178,7 +180,7 @@ module Heucristic
           next unless entry.name.starts_with?(prefix)
           next unless @methods.own?(entry, target.context.path)
 
-          items << method_item(entry, Index::Restrictions.text(entry.return_type))
+          items << method_item(entry, returned_on(entry, Resolve::ProgramRef.new))
         end
         items
       end
@@ -336,12 +338,9 @@ module Heucristic
 
       private def typed_details(
         resolution : Resolve::Resolution,
-      ) : LSProtocol::CompletionItemLabelDetails?
-        case resolution
-        in Resolve::Resolved
-          LSProtocol::CompletionItemLabelDetails.new(description: resolution.to_s)
-        in Resolve::Unknown then nil
-        end
+      ) : LSProtocol::CompletionItemLabelDetails
+        description = resolution.is_a?(Resolve::Unknown) ? UNKNOWN : resolution.to_s
+        LSProtocol::CompletionItemLabelDetails.new(description: description)
       end
 
       private def child_item(child : Child) : LSProtocol::CompletionItem
@@ -357,9 +356,19 @@ module Heucristic
         end
       end
 
+      private def inferred_on(entry : Index::Def, receiver : Resolve::Resolved) : String?
+        returned = @receiver.return_type(entry, receiver)
+        return returned.to_s unless returned.is_a?(Resolve::Unknown)
+
+        written = Index::Restrictions.text(@receiver.annotated(entry).return_type)
+        return written if written
+
+        UNKNOWN unless Resolve::Special.for(entry)
+      end
+
       private def returned_on(entry : Index::Def, receiver : Resolve::Resolved) : String?
         written = Index::Restrictions.text(entry.return_type)
-        return unless written
+        return inferred_on(entry, receiver) unless written
 
         owner = entry.owner
         return written if owner.is_a?(Index::TopLevel)
