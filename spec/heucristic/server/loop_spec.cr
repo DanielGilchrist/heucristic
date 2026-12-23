@@ -1473,6 +1473,22 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  it "lists a record's own declaration as a reference only when asked to" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+    client.open(URI_A, "record Drink, name : String\nDrink.new(\"Tea\")\n")
+    client.await_diagnostics
+
+    lines = [false, true].map do |include_declaration|
+      client.references(URI_A, 0, 8, include_declaration).result.try do |result|
+        result.as_a.map(&.["range"]["start"]["line"].as_i).sort!
+      end
+    end
+    lines.should eq([[1], [0, 1]])
+    client.shutdown
+  end
+
   it "completes instance variables after @, inherited ones included, replacing the @ too" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")

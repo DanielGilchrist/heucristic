@@ -24,6 +24,7 @@ require "./decoded_params"
 require "./outcome"
 require "./answer"
 require "./located"
+require "./place"
 require "./progress"
 require "./options"
 require "./resolver_caches"
@@ -507,7 +508,7 @@ module Heucristic
         return reply(id, nil) if locations.empty?
 
         edit = @rename.edits(
-          locations.uniq,
+          locations,
           params.new_name,
           target.is_a?(Syntax::OnInstanceVar),
           answer.entries.any?(Index::Namespace) || target.is_a?(Syntax::OnPath),
@@ -573,11 +574,14 @@ module Heucristic
         answer = answer_of(located)
         locations = uses_of(located, answer)
         if params.context.include_declaration
-          answer.entries.each do |entry|
-            @answerer.locate(entry).try { |location| locations << location }
+          locations.concat(answer.entries.compact_map { |entry| @answerer.locate(entry) })
+        else
+          places = answer.entries.reject(Index::InstanceVar).compact_map do |entry|
+            @answerer.locate(entry).try { |location| Place.of(location) }
           end
+          locations.reject! { |location| places.includes?(Place.of(location)) }
         end
-        reply(id, locations.empty? ? nil : locations.uniq)
+        reply(id, locations.empty? ? nil : locations.uniq { |location| Place.of(location) })
       end
 
       private def uses_of(located : Located, answer : Answer) : Array(LSProtocol::Location)
