@@ -38,8 +38,8 @@ module Heucristic
       private def constructed(call : Crystal::Call) : Syntax::Type | NotEvident
         target = call.obj
         return NotEvident.new unless target && Syntax::WellKnown::New.named?(call.name)
-        return NotEvident.new unless call.block.nil?
         return NotEvident.new unless target.is_a?(Crystal::Path) || target.is_a?(Crystal::Generic)
+        return NotEvident.new if target.is_a?(Crystal::Path) && call.block
 
         read(target)
       end

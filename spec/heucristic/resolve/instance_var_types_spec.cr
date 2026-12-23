@@ -24,6 +24,7 @@ private VARIABLES = {
   {"accessor default", "Holder", "@mode", "Mode"},
   {"accessor default literal", "Holder", "@sizes", "Array(Int32)"},
   {"hash literal", "Holder", "@names", "Hash(Int32, String)"},
+  {"generic type constructed with a block", "Holder", "@filled", "Hash(Int32, String)"},
   {"array literal of two types", "Holder", "@mixed", "Array(Int32 | Char)"},
   {"tuple literal", "Holder", "@pair", "Tuple(Int32, String)"},
   {"named tuple literal", "Holder", "@labels", "NamedTuple(a: Int32, b: String)"},
@@ -94,6 +95,7 @@ private SOURCE = <<-CR
       @last = nil
       @second = nil
       @names = {1 => "a"}
+      @filled = Hash(Int32, String).new { |hash, key| hash[key] = "a" }
       @mixed = [1, 'c']
       @pair = {1, "a"}
       @labels = {a: 1, b: "x"}
