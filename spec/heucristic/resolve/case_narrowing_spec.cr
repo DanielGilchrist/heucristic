@@ -15,6 +15,14 @@ private PRELUDE = <<-CR
   def maybe(n : Int32) : Int32 | String | Nil
   end
 
+  enum Color
+    Red
+    Green
+  end
+
+  def color : Color?
+  end
+
   def puts(*values : String) : Nil
   end
   CR
@@ -57,6 +65,14 @@ describe Heucristic::Resolve::Receiver, "a variable a case tests" do
     SizedAs.new(
       "d = maybe(n); case d; when nil, 5; return; when 6; 1; end; d.size",
       ["Int32 | String"]
+    ),
+    SizedAs.new(
+      "d = color; case d; when Color::Red; d.size; else; d.size; end",
+      ["Color | Nil", "Color | Nil"]
+    ),
+    SizedAs.new(
+      "d = color; case d; in Nil; d.size; in Color::Red; d.size; in Color::Green; d.size; end",
+      ["Nil", "Color", "Color"]
     ),
     SizedAs.new("d = maybe(n); case d; when .is_a?(Int32); return; end; d.size", ["Nil | String"]),
     SizedAs.new(

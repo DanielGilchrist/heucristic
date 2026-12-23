@@ -182,7 +182,6 @@ module Heucristic
       ) : Index::Identity?
         direct = parent.child(segment)
         return direct if declared?(direct, lookup)
-        return direct if enum_member?(parent, direct)
         return if @descending.includes?(parent)
 
         @descending << parent
@@ -198,10 +197,6 @@ module Heucristic
         ensure
           @descending.pop
         end
-      end
-
-      private def enum_member?(parent : Index::Identity, full : Index::Identity) : Bool
-        @workspace.enum?(parent) && !@workspace.constants(full).empty?
       end
 
       private def top_level_includes(scope : Scope) : Array(Index::Owner)
