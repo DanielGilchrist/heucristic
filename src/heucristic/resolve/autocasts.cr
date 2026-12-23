@@ -131,7 +131,20 @@ module Heucristic
         types = shape.types.map_with_index do |type, index|
           LiteralTarget.autocastable?(call.args[index]) ? UNDECIDED : type
         end
-        shape.with_types(types)
+        shape.with_types(types).with_named(undecided_names(call, shape))
+      end
+
+      private def undecided_names(
+        call : Crystal::Call,
+        shape : Methods::CallShape,
+      ) : Array(Binding)
+        literals = Set(String).new
+        call.named_args.try &.each do |argument|
+          literals << argument.name if LiteralTarget.autocastable?(argument.value)
+        end
+        shape.named.map do |given|
+          literals.includes?(given.name) ? Binding.new(given.name, UNDECIDED) : given
+        end
       end
 
       private def literals_fit?(

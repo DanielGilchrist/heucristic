@@ -90,6 +90,10 @@ module Heucristic
           CallShape.new(name, given, block?, replaced, named, implicit?, caller_path)
         end
 
+        def with_named(replacements : Array(Binding)) : CallShape
+          CallShape.new(name, given, block?, arguments, replacements, implicit?, caller_path)
+        end
+
         def named?(external_name : String) : Bool
           named.any? { |binding| binding.name == external_name }
         end
@@ -359,7 +363,8 @@ module Heucristic
       end
 
       def compatible?(entry : Index::Def, call : CallShape, receiver : Resolution? = nil) : Bool
-        rejected_argument(entry, call, receiver: receiver).nil?
+        rejected_argument(entry, call, receiver: receiver).nil? &&
+          names_fit?(entry, call, receiver)
       end
 
       def rejected_argument(
@@ -371,10 +376,7 @@ module Heucristic
         return if call.types.all?(Unknown)
 
         positional = entry.parameters.select(&.kind.positional?)
-        owner = entry.owner
-        owner_vars = owner.is_a?(Index::Identity) ? @types.type_vars_of(owner) : Array(String).new
-        type_vars = entry.free_vars + owner_vars
-        scope = Scope.new(owner, type_vars, receiver_bindings(receiver, owner), entry.path)
+        scope = parameter_scope(entry, receiver)
         splat = entry.parameters.find(&.kind.splat?)
         call.types.each_with_index do |argument, index|
           parameter = positional[index]? || splat
@@ -1374,6 +1376,43 @@ module Heucristic
         strictly
       end
 
+      private def names_fit?(
+        entry : Index::Def,
+        call : CallShape,
+        receiver : Resolution?,
+      ) : Bool
+        return true if call.named.empty?
+
+        scope = parameter_scope(entry, receiver)
+        call.named.all? do |given|
+          parameter = entry.parameters.find(&.external_name.==(given.name))
+          restriction = parameter.try(&.restriction)
+          next true unless restriction.is_a?(Syntax::Type)
+
+          expected = @types.resolve_lexically(restriction, scope)
+          UnionRef.members_of(given.value).any? do |member|
+            next true if member.is_a?(Unknown)
+
+            admits?(expected, member, :subtype) || converts?(expected, member)
+          end
+        end
+      end
+
+      private def converts?(expected : Resolution, given : Resolution) : Bool
+        return false unless given.is_a?(TypeRef)
+
+        UnionRef.members_of(expected).any? do |member|
+          member.is_a?(TypeRef) && casts_literal?(given, member)
+        end
+      end
+
+      private def parameter_scope(entry : Index::Def, receiver : Resolution?) : Scope
+        owner = entry.owner
+        owner_vars = owner.is_a?(Index::Identity) ? @types.type_vars_of(owner) : Array(String).new
+        bindings = receiver_bindings(receiver, owner)
+        Scope.new(owner, entry.free_vars + owner_vars, bindings, entry.path)
+      end
+
       private def fewer_keywords?(candidate : Index::Def, other : Index::Def) : Bool
         candidate.parameters.empty? && other.parameters.any?(&.kind.keyword?)
       end
@@ -1400,10 +1439,7 @@ module Heucristic
         restriction = parameter.restriction
         return unless restriction.is_a?(Syntax::Named)
 
-        owner = entry.owner
-        owner_vars = owner.is_a?(Index::Identity) ? @types.type_vars_of(owner) : Array(String).new
-        scope = Scope.new(owner, entry.free_vars + owner_vars, Array(Binding).new, entry.path)
-        resolved = @types.resolve_lexically(restriction, scope)
+        resolved = @types.resolve_lexically(restriction, parameter_scope(entry, nil))
         resolved.identity if resolved.is_a?(TypeRef)
       end
 
