@@ -51,6 +51,10 @@ describe Heucristic::Resolve::Receiver, "a variable a case tests" do
       ["Int32", "Nil", "Int32 | Nil | String"]
     ),
     SizedAs.new(
+      "d = maybe(n); case {d, n}; when Nil; 1; else; d.size; end",
+      ["Int32 | Nil | String"]
+    ),
+    SizedAs.new(
       "d = maybe(n); case {n, d}; when {_, _}; d.size; end",
       ["Int32 | Nil | String"]
     ),

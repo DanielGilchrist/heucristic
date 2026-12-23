@@ -451,6 +451,6 @@ describe Heucristic::Check::Calls, "the question methods of a flags enum" do
       Fl::A.all?
       CR
 
-    codes(source).should eq(["undefined_method"])
+    found(source).map(&.message).should eq(["undefined method 'all?' for Fl"])
   end
 end

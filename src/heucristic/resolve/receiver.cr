@@ -911,7 +911,7 @@ module Heucristic
           site.block ? each_result(receiver) : zipped(receiver, arguments, false)
         in .enumerable_zip_or_nil?
           site.block ? each_result(receiver) : zipped(receiver, arguments, true)
-        in .enumerable_each_with_index? then each_result(receiver) if site.block
+        in .enumerable_each_with_index? then each_result(receiver)
         in .enumerable_reject?          then rejected(receiver, arguments) unless site.block
         in .enumerable_to_h?
           pairs = receiver.is_a?(MetaRef) ? extended_enumerable(receiver) : receiver

@@ -31,6 +31,9 @@ private PRELUDE = <<-CR
   def arrays : Array(Int32) | Array(String) | Array(Int32 | String) | Nil
   end
 
+  def wide : Array(Int32 | String | Char) | Nil
+  end
+
   def nested : Array(Array(Int32 | String)) | Int32
   end
 
@@ -51,6 +54,8 @@ describe Heucristic::Resolve::Receiver, "a variable tested against an applied ge
       "d = crates; if d.is_a?(Under(Int32)); d.size; else; d.size; end",
       ["Under(Int32)", "Crate(Int32) | Crate(String)"]
     ),
+    SizedAs.new("d = crate; if d.is_a?(Under(String)); d.size; end", ["NoReturn"]),
+    SizedAs.new("d = wide; if d.is_a?(Array(Int32 | String)); d.size; end", ["NoReturn"]),
     SizedAs.new(
       "d = crates; if d.is_a?(Ints); d.size; else; d.size; end",
       ["Ints", "Crate(Int32) | Crate(String)"]
