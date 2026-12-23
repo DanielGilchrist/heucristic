@@ -1322,6 +1322,32 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  it "offers initialize only where calling it compiles" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      class Box
+        def initialize(@size : Int32)
+        end
+
+        def reset : Nil
+          self.initia
+        end
+      end
+
+      def outside(box : Box) : Nil
+        box.initia
+      end
+      CR
+    client.await_diagnostics
+
+    completion_labels(client.completion(URI_A, 5, 15)).should eq(["initialize"])
+    completion_labels(client.completion(URI_A, 10, 12)).should eq(Array(String).new)
+    client.shutdown
+  end
+
   it "completes instance variables after @, inherited ones included, replacing the @ too" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")

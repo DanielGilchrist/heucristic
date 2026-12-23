@@ -639,6 +639,11 @@ module Heucristic
         @visibilities.last? || Visibility::Public
       end
 
+      private def visibility_of(node : Crystal::Def) : Visibility
+        constructor = node.receiver.nil? && Syntax::WellKnown::Initialize.named?(node.name)
+        constructor && visibility.public? ? Visibility::Protected : visibility
+      end
+
       private def modifies_defs?(exp : Crystal::ASTNode) : Bool
         return true if exp.is_a?(Crystal::Def)
         return false unless exp.is_a?(Crystal::Call) && exp.obj.nil?
@@ -683,7 +688,7 @@ module Heucristic
           with_yield: traits.with_yield,
           macro_body: traits.macro_body,
           abstract_def: node.abstract?,
-          visibility: visibility,
+          visibility: visibility_of(node),
           private_path: private_path(node),
           exit_call: traits.exit_call,
           constructs: traits.constructs,
