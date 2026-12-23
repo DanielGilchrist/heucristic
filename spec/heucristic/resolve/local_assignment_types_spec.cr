@@ -176,6 +176,17 @@ describe Heucristic::Resolve::Receiver, "an assignment inside a case" do
   end
 end
 
+describe Heucristic::Resolve::Receiver, "a declared local assigned again later" do
+  [
+    SizedAs.new(%(d : Int32 | String = 1; d.size; d = "s"; d.size), ["Int32 | String", "String"]),
+    SizedAs.new("d : Int32 | String = 1; d.size", ["Int32"]),
+  ].each do |row|
+    it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "a value that is never falsey where it has to be" do
   [
     SizedAs.new(%(d = "s"; if d; else; d.size; end), ["String"]),

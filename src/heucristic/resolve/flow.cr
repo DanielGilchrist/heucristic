@@ -204,7 +204,8 @@ module Heucristic
           var = statement.var
           return nested(statement) unless var.is_a?(Crystal::Var) && var.name == @name
 
-          @steps << Declared.new(statement.declared_type, statement.value, here)
+          value = reassigned_later? ? nil : statement.value
+          @steps << Declared.new(statement.declared_type, value, here)
         in Crystal::OpAssign
           target = statement.target
           return nested(statement) unless target.is_a?(Crystal::Var) && target.name == @name
@@ -287,6 +288,11 @@ module Heucristic
           nested(otherwise) if otherwise
         end
         statement.ensure.try { |body| walk_within(body) }
+      end
+
+      private def reassigned_later? : Bool
+        facts = @facts
+        facts.nil? || !facts.assigned(@name).empty?
       end
 
       private def undeclared? : Bool

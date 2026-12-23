@@ -585,7 +585,7 @@ describe Heucristic::Resolve::Flow, "assignments inside a block to a variable de
     CR
 
   it "unions the assignment into a declared variable (compiler: Array(Int32) | Nil)" do
-    receiver_of_size(source, "declared.size").should eq("Nil | Array(Int32)")
+    receiver_of_size(source, "declared.size").should eq("Array(Int32) | Nil")
   end
 
   it "keeps the assigned type once nil is ruled out (compiler: Array(Int32))" do
