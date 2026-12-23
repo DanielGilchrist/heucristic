@@ -1,5 +1,6 @@
 require "../core_type"
 require "../syntax/type_reader"
+require "./containment"
 require "./flow"
 require "./methods"
 require "./resolution"
@@ -93,8 +94,8 @@ module Heucristic
             kept << member
             next
           end
-          matched = targets.any? { |target| @unions.covers?(target, member) }
-          if positive == matched
+          found = containment(targets, member)
+          if found.unclear? || found.inside? == positive
             kept << member
           elsif positive
             targets.each { |target| below(member, target, context).each { |type| kept << type } }
@@ -126,6 +127,13 @@ module Heucristic
         UnionRef.join(kept)
       end
 
+      private def containment(targets : Array(TypeRef), member : TypeRef) : Containment
+        found = targets.map { |target| @unions.containment(target, member) }
+        return Containment::Inside if found.any?(&.inside?)
+
+        found.any?(&.unclear?) ? Containment::Unclear : Containment::Outside
+      end
+
       private def responding_below(
         member : TypeRef | MetaRef,
         method : String,
@@ -146,7 +154,11 @@ module Heucristic
         target : TypeRef,
         context : Syntax::Context,
       ) : Array(Resolution)
-        return [target] of Resolution if @unions.covers?(member, target)
+        return Array(Resolution).new if @unions.covers?(target, member)
+        if @unions.covers?(member, target)
+          conflicting = @unions.containment(member, target).outside?
+          return conflicting ? Array(Resolution).new : [target] of Resolution
+        end
 
         shared = @methods.shared_descendants(member, target, context.path)
         case shared

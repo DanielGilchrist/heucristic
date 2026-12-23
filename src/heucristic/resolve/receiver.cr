@@ -1756,14 +1756,10 @@ module Heucristic
         element = element_of(receiver)
         return element if element.is_a?(Unknown)
 
-        kept = UnionRef.members_of(element).reject { |member| always?(member, target) }
+        kept = UnionRef.members_of(element).reject do |member|
+          member.is_a?(TypeRef) && @unions.containment(target, member).inside?
+        end
         TypeRef.of(:array, [@unions.union(kept)] of Resolution)
-      end
-
-      private def always?(member : Resolution, target : TypeRef) : Bool
-        return false unless member.is_a?(TypeRef)
-
-        target.arguments.empty? ? @unions.covers?(target, member) : target == member
       end
 
       private def compacted(receiver : TypeRef) : Resolution
