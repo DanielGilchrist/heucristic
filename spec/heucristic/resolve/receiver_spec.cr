@@ -4804,3 +4804,30 @@ describe Heucristic::Resolve::Receiver, "a type declared inside a macro's block"
     end
   end
 end
+
+describe Heucristic::Resolve::Receiver, "self in a method written directly in a macro's block" do
+  source = <<-CR
+    module Outer
+      MACRO do
+        def self.probe : Nil
+          self.size
+        end
+      end
+    end
+    CR
+
+  {
+    {"wrapping(Middle)", "unknown (macro: `wrapping` puts this block inside another type)"},
+    {"guarded", "Outer.class"},
+    {"record Middle", "Outer::Middle.class"},
+  }.each do |call, type|
+    it "is #{type} in a #{call} block" do
+      record = WRAPPING_MACROS.sub("wrapping(name)", "record(name, *properties)")
+      files = {
+        "macros.cr" => "#{WRAPPING_MACROS}\n#{record}",
+        "a.cr"      => source.sub("MACRO", call),
+      }
+      receiver_across(files, "a.cr", "self.size").should eq(type)
+    end
+  end
+end

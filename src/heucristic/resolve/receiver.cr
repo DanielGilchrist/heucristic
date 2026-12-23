@@ -1504,7 +1504,7 @@ module Heucristic
         owner = context.owner
         return ProgramRef.new if owner.is_a?(Index::TopLevel)
 
-        misplaced = @types.misplaced(owner)
+        misplaced = @types.misplaced(owner) || wrapped_self(context)
         return misplaced if misplaced
 
         this = TypeRef.new(owner, Array(Resolution).new)
@@ -1515,6 +1515,15 @@ module Heucristic
         return (context.instance_code? ? this : MetaRef.new(this)) unless definition
 
         definition.receiver ? MetaRef.new(this) : this
+      end
+
+      private def wrapped_self(context : Syntax::Context) : Unknown?
+        wrapping = context.blocks.find do |call|
+          !Index::RecordHead.of(call) && @workspace.wraps_block?(call.name)
+        end
+        return unless wrapping
+
+        Unknown.new(:macro, "`#{wrapping.name}` puts this block inside another type")
       end
 
       private def enum_base(receiver : TypeRef) : Resolution

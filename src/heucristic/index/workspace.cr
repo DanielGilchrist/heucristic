@@ -230,10 +230,13 @@ module Heucristic
         return unless @block_types.has_key?(identity)
 
         @block_types.entries(identity).each do |entry|
-          name = entry.macro_name
-          return name if macros(name).any?(&.block_use.wrapped?)
+          return entry.macro_name if wraps_block?(entry.macro_name)
         end
         nil
+      end
+
+      def wraps_block?(macro_name : String) : Bool
+        macros(macro_name).any?(&.block_use.wrapped?)
       end
 
       def member_names(owner : Identity) : Array(String)
