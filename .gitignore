@@ -1,4 +1,5 @@
-/docs/
+/docs/*
+!/docs/images/
 /lib/
 /bin/
 /.shards/
