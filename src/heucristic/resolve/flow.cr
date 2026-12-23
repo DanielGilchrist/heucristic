@@ -30,8 +30,19 @@ module Heucristic
         within : Array(Crystal::ASTNode),
         assigns : Bool
 
+      class Merged
+        getter paths : Array(Array(Step))
+
+        def initialize(@paths : Array(Array(Step))) : Nil
+        end
+
+        def assigns? : Bool
+          paths.any?(&.any? { |step| Narrowing.assigning?(step) })
+        end
+      end
+
       alias Step = Truthy | IsA | RespondsTo | Assigned | OrAssigned | Reassigned | Branched |
-                   Declared
+                   Declared | Merged
 
       getter steps : Array(Step)
 
@@ -99,6 +110,8 @@ module Heucristic
           handler_branch(parent, child)
         in Crystal::Expressions
           sequence(parent, child)
+        in Crystal::Call
+          operands_before(parent, child)
         in Crystal::When, Crystal::ASTNode
           nil
         end
@@ -175,7 +188,9 @@ module Heucristic
         case statement
         in Crystal::Assign
           target = statement.target
-          return unless target.is_a?(Crystal::Var) && target.name == @name
+          unless target.is_a?(Crystal::Var) && target.name == @name
+            return guard(statement.value)
+          end
 
           @steps << Assigned.new(statement.value, here)
         in Crystal::UninitializedVar
@@ -185,25 +200,28 @@ module Heucristic
           @steps << Declared.new(statement.declared_type)
         in Crystal::TypeDeclaration
           var = statement.var
-          return unless var.is_a?(Crystal::Var) && var.name == @name
+          return nested(statement) unless var.is_a?(Crystal::Var) && var.name == @name
 
           @steps << Declared.new(statement.declared_type, statement.value, here)
         in Crystal::OpAssign
           target = statement.target
-          return unless target.is_a?(Crystal::Var) && target.name == @name && statement.op == "||"
+          return nested(statement) unless target.is_a?(Crystal::Var) && target.name == @name
+          return unless statement.op == "||"
 
           @steps << OrAssigned.new(statement.value, here)
         in Crystal::MultiAssign
           value = Syntax::AssignTargets.value_of(statement, @name)
-          @steps << Assigned.new(value, here) if value
+          return nested(statement) unless value
+
+          @steps << Assigned.new(value, here)
         in Crystal::If
           branches = [Branch.new(true, statement.then), Branch.new(false, statement.else)]
           @steps << Branched.new(statement.cond, branches, here, assigns?(statement))
         in Crystal::Unless
           branches = [Branch.new(false, statement.then), Branch.new(true, statement.else)]
           @steps << Branched.new(statement.cond, branches, here, assigns?(statement))
-        in Crystal::Or
-          condition(statement.left, true) if exits?(statement.right)
+        in Crystal::And, Crystal::Or
+          either(statement) if exits?(statement.right) || assigns?(statement)
         in Crystal::Case
           case_exits(statement)
         in Crystal::ExceptionHandler
@@ -223,9 +241,34 @@ module Heucristic
         in Crystal::Until
           nested(statement)
           condition(statement.cond, true)
+        in Crystal::Call
+          evaluated(statement)
+        in Crystal::ArrayLiteral, Crystal::TupleLiteral
+          statement.elements.each { |element| guard(element) }
         in Crystal::ASTNode
           nested(statement)
         end
+      end
+
+      private def either(statement : Crystal::And | Crystal::Or) : Nil
+        runs_right = statement.is_a?(Crystal::And)
+        paths = Array(Array(Step)).new(2)
+        unless exits?(statement.right)
+          paths << path(statement.left, runs_right, statement.right)
+        end
+        paths << path(statement.left, !runs_right)
+        @steps << Merged.new(paths)
+      end
+
+      private def path(
+        cond : Crystal::ASTNode,
+        positive : Bool,
+        body : Crystal::ASTNode? = nil,
+      ) : Array(Step)
+        flow = Flow.new(@name, @exits, @facts)
+        flow.collect(cond, positive, here)
+        flow.walk(body, here(body)) if body
+        flow.steps
       end
 
       private def case_exits(statement : Crystal::Case) : Nil
@@ -357,6 +400,18 @@ module Heucristic
         end
       end
 
+      private def operands_before(call : Crystal::Call, child : Crystal::ASTNode) : Nil
+        obj = call.obj
+        return if obj.same?(child)
+
+        guard(obj) if obj && assigns?(obj)
+        call.args.each do |argument|
+          return if argument.same?(child)
+
+          guard(argument) if assigns?(argument)
+        end
+      end
+
       private def type_conditions(conds : Array(Crystal::ASTNode)) : Array(Crystal::ASTNode)?
         types = Array(Crystal::ASTNode).new(conds.size)
         conds.each do |cond|
@@ -390,22 +445,14 @@ module Heucristic
         in Crystal::Not
           inside(cond) { condition(cond.exp, !positive) }
         in Crystal::And
-          return unless positive
-
-          inside(cond) do
-            condition(cond.left, true)
-            condition(cond.right, true)
-          end
+          inside(cond) { both(cond, positive) }
         in Crystal::Or
-          return either_is_a(cond) if positive
-
-          inside(cond) do
-            condition(cond.left, false)
-            condition(cond.right, false)
-          end
+          inside(cond) { any(cond, positive) }
         in Crystal::Assign
           target = cond.target
-          return unless target.is_a?(Crystal::Var) && target.name == @name
+          unless target.is_a?(Crystal::Var) && target.name == @name
+            return inside(cond) { condition(cond.value, positive) }
+          end
 
           @steps << Assigned.new(cond.value, here(cond))
           @steps << Truthy.new(positive)
@@ -415,17 +462,60 @@ module Heucristic
           inside(cond) { condition(cond.expressions[0], positive) }
         in Crystal::Call
           evaluated(cond)
-        in Crystal::ASTNode then nil
+        in Crystal::ASTNode
+          nested(cond)
         end
       end
 
+      private def both(cond : Crystal::And, positive : Bool) : Nil
+        if assigns?(cond.right)
+          either(cond)
+          return unless positive
+
+          filtered(cond.left, true)
+          filtered(cond.right, true)
+        elsif positive
+          condition(cond.left, true)
+          condition(cond.right, true)
+        else
+          assigned(cond.left)
+        end
+      end
+
+      private def any(cond : Crystal::Or, positive : Bool) : Nil
+        if assigns?(cond.right)
+          either(cond)
+          return if positive
+
+          filtered(cond.left, false)
+          filtered(cond.right, false)
+        elsif positive
+          assigned(cond.left)
+          either_is_a(cond)
+        else
+          condition(cond.left, false)
+          condition(cond.right, false)
+        end
+      end
+
+      private def filtered(cond : Crystal::ASTNode, positive : Bool) : Nil
+        @steps.concat(path(cond, positive).reject { |step| Narrowing.assigning?(step) })
+      end
+
+      private def assigned(cond : Crystal::ASTNode) : Nil
+        return unless assigns?(cond)
+
+        @steps.concat(path(cond, true).select { |step| Narrowing.assigning?(step) })
+      end
+
       private def evaluated(call : Crystal::Call) : Nil
-        values = reassignments_within(call).select do |item|
+        values, rest = reassignments_within(call).partition do |item|
           item.path.all? do |node|
             node.is_a?(Crystal::Call) || node.is_a?(Crystal::Expressions) ||
               node.is_a?(Crystal::Assign)
           end
         end
+        @steps << Reassigned.new(rest, here(call)) unless rest.empty?
         @steps << Reassigned.new(values, here(call), true) unless values.empty?
       end
 

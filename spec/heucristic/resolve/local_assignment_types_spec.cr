@@ -43,6 +43,41 @@ private PRELUDE = <<-CR
   end
   CR
 
+describe Heucristic::Resolve::Receiver, "an assignment inside another expression" do
+  [
+    SizedAs.new("d = maybe(n); d || return; d.size", ["Int32 | String"]),
+    SizedAs.new("d = maybe(n); d && return; d.size", ["Nil"]),
+    SizedAs.new(%(d = 1; v = d = "s"; d.size; v.size), ["String", "String"]),
+    SizedAs.new(%(d = 1; v = (n > 1 ? (d = "s") : 1); d.size), ["Int32 | String"]),
+    SizedAs.new(%(d = 1; n > 1 || (d = "s"); d.size), ["Int32 | String"]),
+    SizedAs.new(%(d = 1; n > 1 && (d = "s"); d.size), ["Int32 | String"]),
+    SizedAs.new(%(d = 1; x = [d = "s"]; d.size), ["String"]),
+    SizedAs.new("d = 1; x = n + (d = 2.5); d.size", ["Float64"]),
+    SizedAs.new(
+      %(d = 1; if n > 1 && (d = "s"); d.size; else; d.size; end; d.size),
+      ["Int32 | String", "Int32 | String", "Int32 | String"]
+    ),
+    SizedAs.new(
+      %(d = 1; if n > 1 || (d = "s"); d.size; else; d.size; end; d.size),
+      ["Int32 | String", "Int32 | String", "Int32 | String"]
+    ),
+    SizedAs.new(
+      %(d = 1; if (d = "s") && n > 1; d.size; else; d.size; end; d.size),
+      ["String", "String", "String"]
+    ),
+    SizedAs.new(%(d = 1; puts(d = "s", d.size)), ["String"]),
+    SizedAs.new("d = maybe(n); return unless d || n > 1; d.size", ["Int32 | Nil | String"]),
+    SizedAs.new(
+      "d = maybe(n); if d.is_a?(Int32) && n > 1; d.size; else; d.size; end",
+      ["Int32", "Int32 | Nil | String"]
+    ),
+  ].each do |row|
+    it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "a value that is never falsey where it has to be" do
   [
     SizedAs.new(%(d = "s"; if d; else; d.size; end), ["String"]),

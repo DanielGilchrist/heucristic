@@ -15,6 +15,7 @@ module Heucristic
       def self.assigning?(step : Flow::Step) : Bool
         case step
         in Flow::Assigned, Flow::Reassigned, Flow::OrAssigned, Flow::Declared then true
+        in Flow::Merged                                                       then step.assigns?
         in Flow::Branched                                                     then step.assigns
         in Flow::Truthy, Flow::IsA, Flow::RespondsTo                          then false
         end

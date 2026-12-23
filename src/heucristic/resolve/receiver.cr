@@ -1227,6 +1227,8 @@ module Heucristic
             narrow_reassigned(current, step, name, frame)
           in Flow::OrAssigned
             narrow_or_assigned(current, step, name, frame)
+          in Flow::Merged
+            merged(current, step, name, frame)
           in Flow::Truthy, Flow::IsA, Flow::RespondsTo
             @narrowing.apply(current, step, frame.context)
           in Flow::Declared
@@ -2214,6 +2216,15 @@ module Heucristic
         return typed if present.is_a?(TypeRef) && present.is?(:nil)
 
         @unions.union([present, typed] of Resolution)
+      end
+
+      private def merged(
+        current : Resolution,
+        step : Flow::Merged,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        @unions.union(step.paths.map { |steps| narrow(current, name, steps, frame) })
       end
 
       private def from_active_rescue(
