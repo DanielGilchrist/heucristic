@@ -9,15 +9,17 @@ module Heucristic
       getter nexts : Array(Found)
 
       def self.in(block : Crystal::Block) : Escapes
+        from(block.body)
+      end
+
+      def self.from(body : Crystal::ASTNode) : Escapes
         visitor = new
-        block.body.accept(visitor)
+        body.accept(visitor)
         visitor
       end
 
       def self.breaks?(body : Crystal::ASTNode) : Bool
-        visitor = new
-        body.accept(visitor)
-        !visitor.breaks.empty?
+        !from(body).breaks.empty?
       end
 
       def initialize : Nil

@@ -1884,7 +1884,7 @@ describe Heucristic::Resolve::Receiver, "cyclic widening" do
 
   it "stops and explains when a variable widens on every pass" do
     receiver_of_size(source, "nested.size").should eq(
-      "unknown (cycle: nested widens on every pass (Int32 then Array(Int32)), so declare its type)"
+      "unknown (cycle: nested widens every time it is assigned, so declare its type)"
     )
   end
 end

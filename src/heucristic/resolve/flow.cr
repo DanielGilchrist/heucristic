@@ -6,6 +6,7 @@ require "./reassignment"
 require "./body_facts"
 require "./block_inputs"
 require "./escapes"
+require "./repeated"
 
 module Heucristic
   module Resolve
@@ -23,14 +24,24 @@ module Heucristic
       record Reassigned,
         values : Array(Reassignment),
         within : Array(Crystal::ASTNode),
-        definite : Bool = false,
-        carried : Bool = false
+        definite : Bool = false
+      record Looped, loop : Repeated, read : LoopRead
       record Branch, positive : Bool, body : Crystal::ASTNode?
       record Branched,
         cond : Crystal::ASTNode,
         branches : Array(Branch),
         within : Array(Crystal::ASTNode),
         assigns : Bool
+
+      enum LoopRead
+        Head
+        After
+      end
+
+      enum Start
+        Unbound
+        Bound
+      end
 
       class Merged
         getter paths : Array(Array(Step))
@@ -44,7 +55,7 @@ module Heucristic
       end
 
       alias Step = Truthy | IsA | RespondsTo | Assigned | OrAssigned | AndAssigned | Reassigned |
-                   Branched | Declared | Merged
+                   Branched | Declared | Merged | Looped
 
       getter steps : Array(Step)
 
@@ -53,9 +64,10 @@ module Heucristic
         ancestors : Array(Crystal::ASTNode),
         exits : Terminator,
         facts : BodyFacts? = nil,
+        from : Int32 = 0,
       ) : Array(Step)
-        flow = new(name, exits, facts)
-        (0...ancestors.size - 1).each do |index|
+        flow = new(name, exits, facts, from > 0 ? Start::Bound : Start::Unbound)
+        (from...ancestors.size - 1).each do |index|
           flow.between(ancestors[index], ancestors[index + 1], ancestors, index + 1)
         end
         flow.steps
@@ -69,7 +81,12 @@ module Heucristic
         end
       end
 
-      def initialize(@name : String, @exits : Terminator, @facts : BodyFacts? = nil) : Nil
+      def initialize(
+        @name : String,
+        @exits : Terminator,
+        @facts : BodyFacts? = nil,
+        @start : Start = :unbound,
+      ) : Nil
         @steps = Array(Step).new
         @base = Array(Crystal::ASTNode).new
         @base_size = 0
@@ -91,17 +108,15 @@ module Heucristic
           condition(parent.cond, false) if parent.then.same?(child)
           condition(parent.cond, true) if parent.else.same?(child)
         in Crystal::While
-          if parent.body.same?(child)
-            carried(parent.body) if reassignments_within(parent.cond).empty?
-            condition(parent.cond, true)
-          end
+          head(Repeated.of(parent, here))
+          condition(parent.cond, true) if parent.body.same?(child)
         in Crystal::Until
-          if parent.body.same?(child)
-            carried(parent.body) if reassignments_within(parent.cond).empty?
-            condition(parent.cond, false)
-          end
+          head(Repeated.of(parent, here))
+          condition(parent.cond, false) if parent.body.same?(child)
         in Crystal::Block
-          carried(parent.body) if parent.body.same?(child) && !BlockInputs.binds?(parent, @name)
+          if parent.body.same?(child) && !BlockInputs.binds?(parent, @name)
+            head(Repeated.of(parent, here))
+          end
         in Crystal::And
           condition(parent.left, true) if parent.right.same?(child)
         in Crystal::Or
@@ -150,7 +165,7 @@ module Heucristic
         stop = statements.index(&.same?(child)) || statements.size
         facts = @facts
         candidates = facts ? facts.mentioning_in(@name, block) : (0...statements.size).to_a
-        declared = parameter_in_prefix?
+        declared = @start.bound? || parameter_in_prefix?
         candidates.each do |index|
           break if index >= stop
 
@@ -229,11 +244,9 @@ module Heucristic
         in Crystal::ExceptionHandler
           handled(statement)
         in Crystal::While
-          nested(statement)
-          condition(statement.cond, false) unless Escapes.breaks?(statement.body)
+          repeated(Repeated.of(statement, here), Tested.new(statement.cond, false))
         in Crystal::Until
-          nested(statement)
-          condition(statement.cond, true) unless Escapes.breaks?(statement.body)
+          repeated(Repeated.of(statement, here), Tested.new(statement.cond, true))
         in Crystal::Call
           evaluated(statement)
         in Crystal::ArrayLiteral, Crystal::TupleLiteral
@@ -296,7 +309,8 @@ module Heucristic
       end
 
       private def undeclared? : Bool
-        @steps.none? { |step| Narrowing.assigning?(step) } && !parameter_in_prefix?
+        @start.unbound? && @steps.none? { |step| Narrowing.assigning?(step) } &&
+          !parameter_in_prefix?
       end
 
       private def case_statement(statement : Crystal::Case) : Nil
@@ -402,20 +416,25 @@ module Heucristic
         facts.reassigned_within(@name, statement)
       end
 
-      private def carried(body : Crystal::ASTNode) : Nil
-        return unless defined_outside?(body)
+      private def head(loop : Repeated) : Nil
+        return unless assigns?(loop.node) && defined_outside?(loop.node)
 
-        values = reassignments_within(body)
-        @steps << Reassigned.new(values, here(body), carried: true) unless values.empty?
+        @steps << Looped.new(loop, :head)
       end
 
-      private def defined_outside?(body : Crystal::ASTNode) : Bool
+      private def repeated(loop : Repeated, left : Tested) : Nil
+        return @steps << Looped.new(loop, :after) if assigns?(loop.node)
+
+        condition(left.cond, left.positive) unless Escapes.breaks?(loop.body)
+      end
+
+      private def defined_outside?(loop : Crystal::ASTNode) : Bool
         facts = @facts
         return false unless facts
 
-        facts.defined_outside?(@name, body) do
+        facts.defined_outside?(@name, loop) do
           parameter_in_prefix? || facts.reassigned(@name).any? do |item|
-            item.path.none?(&.same?(body)) && item.path.all? { |node| enclosing_scope?(node) }
+            item.path.none?(&.same?(loop)) && item.path.all? { |node| enclosing_scope?(node) }
           end
         end
       end
@@ -590,14 +609,26 @@ module Heucristic
       end
 
       private def evaluated(call : Crystal::Call) : Nil
-        values, rest = reassignments_within(call).partition do |item|
+        block = call.block
+        yielded, direct = reassignments_within(call).partition do |item|
+          !block.nil? && item.path.first?.same?(block)
+        end
+        values, rest = direct.partition do |item|
           item.path.all? do |node|
             node.is_a?(Crystal::Call) || node.is_a?(Crystal::Expressions) ||
-              node.is_a?(Crystal::Assign)
+              node.is_a?(Crystal::Assign) || node.is_a?(Crystal::ArrayLiteral) ||
+              node.is_a?(Crystal::TupleLiteral) || always_assigns?(node)
           end
         end
         @steps << Reassigned.new(rest, here(call)) unless rest.empty?
         @steps << Reassigned.new(values, here(call), true) unless values.empty?
+        return if block.nil? || yielded.empty?
+
+        @steps << Looped.new(Repeated.of(block, here(call, block)), :after)
+      end
+
+      private def always_assigns?(node : Crystal::ASTNode) : Bool
+        node.is_a?(Crystal::OpAssign) && node.op != "||" && node.op != "&&"
       end
 
       private def inside(node : Crystal::ASTNode, & : ->) : Nil

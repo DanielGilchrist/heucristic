@@ -13,6 +13,7 @@ module Heucristic
         getter facts : Hash(UInt64, BodyFacts)
         getter closures : Hash(UInt64, Closures)
         getter typed_values : Hash(UInt64, Receiver::TypedValue)
+        getter loops : Hash(Receiver::LoopKey, Receiver::TypedValue)
         getter call_results : Hash(Receiver::CallKey, Receiver::CachedCall)
         getter constructions : Hash(Receiver::ConstructionKey, Receiver::CachedCall)
         getter block_inputs : Hash({UInt64, Int32}, Resolution)
@@ -25,6 +26,7 @@ module Heucristic
           @facts = Hash(UInt64, BodyFacts).new
           @closures = Hash(UInt64, Closures).new
           @typed_values = Hash(UInt64, Receiver::TypedValue).new
+          @loops = Hash(Receiver::LoopKey, Receiver::TypedValue).new
           @call_results = Hash(Receiver::CallKey, Receiver::CachedCall).new
           @constructions = Hash(Receiver::ConstructionKey, Receiver::CachedCall).new
           @block_inputs = Hash({UInt64, Int32}, Resolution).new
@@ -42,6 +44,7 @@ module Heucristic
           @facts.clear
           @closures.clear
           @typed_values.clear
+          @loops.clear
           @call_results.clear
           @constructions.clear
           @block_inputs.clear
@@ -54,8 +57,8 @@ module Heucristic
       @focus : String?
       @current : Group
 
-      delegate facts, closures, typed_values, call_results, constructions, block_inputs,
-        yield_scopes, expanded, macro_assigned, exit_answers, to: @current
+      delegate facts, closures, typed_values, loops, call_results, constructions,
+        block_inputs, yield_scopes, expanded, macro_assigned, exit_answers, to: @current
 
       def initialize : Nil
         @groups = Hash(String?, Group).new

@@ -24,11 +24,11 @@ require "./macro_expansions"
 require "./dispatch"
 require "./instance_var_types"
 require "./literal_target"
+require "./loop_passes"
 require "./local_declarations"
 require "./not_declared"
 require "./special"
 require "./local_assignments"
-require "./variable_references"
 require "./flow"
 require "./call_exits"
 require "./escapes"
@@ -81,6 +81,8 @@ module Heucristic
 
       record TypedValue, node : Crystal::ASTNode, result : Resolution
 
+      record LoopKey, name : String, loop : UInt64, read : Flow::LoopRead
+
       record CachedCall, node : Crystal::Call, context : Syntax::Context, result : Resolution
 
       record Site,
@@ -128,6 +130,7 @@ module Heucristic
         @unions = Unions.new(@types)
         @narrowing = Narrowing.new(@types, @methods, @unions)
         @depth_exhausted = 0
+        @loop_passes = LoopPasses.new
       end
 
       def result_of(call : Crystal::Call, frame : Frame) : Resolution
@@ -1121,11 +1124,10 @@ module Heucristic
         end
         key = variable_key(name, frame.context)
         exits = exits_for(frame.context, frame.visiting + [key])
-        steps = Flow.steps(name, frame.context.ancestors, exits, facts)
-        if (local = frame.locals.find(&.name.==(name)))
-          uncarried = steps.reject { |step| step.is_a?(Flow::Reassigned) && step.carried }
-          return narrow(local.value, name, uncarried, frame)
+        if (local = local_bound(name, frame))
+          return narrow(local.value, name, steps_since(local, frame, exits, facts), frame)
         end
+        steps = Flow.steps(name, frame.context.ancestors, exits, facts)
         return key.cycle if frame.visiting.includes?(key)
 
         if (shared = closured(name, key, frame))
@@ -1151,6 +1153,29 @@ module Heucristic
 
         base = declared_variable(name, frame, steps)
         narrow(base, name, steps, frame)
+      end
+
+      private def local_bound(name : String, frame : Frame) : Binding?
+        named = frame.locals.select(&.name.==(name))
+        placed = named.max_by? { |local| local.position(frame.context.ancestors) || -1 }
+        return placed if placed && placed.position(frame.context.ancestors)
+
+        named.last?
+      end
+
+      private def steps_since(
+        local : Binding,
+        frame : Frame,
+        exits : Terminator,
+        facts : BodyFacts?,
+      ) : Array(Flow::Step)
+        ancestors = frame.context.ancestors
+        position = local.position(ancestors)
+        steps = Flow.steps(local.name, ancestors, exits, facts, position || 0)
+        steps.reject do |step|
+          step.is_a?(Flow::Looped) && step.read.head? &&
+            (position.nil? || local.heads?(step.loop.node))
+        end
       end
 
       private def assigned_value(name : String, context : Syntax::Context) : Resolution?
@@ -1336,6 +1361,8 @@ module Heucristic
             branched(current, step, name, frame)
           in Flow::Reassigned
             narrow_reassigned(current, step, name, frame)
+          in Flow::Looped
+            looped(current, step, name, frame)
           in Flow::OrAssigned
             narrow_or_assigned(current, step, name, frame)
           in Flow::AndAssigned
@@ -1446,40 +1473,16 @@ module Heucristic
         typed.is_a?(Unknown) && (typed.reason.cycle? || typed.reason.too_deep?)
       end
 
-      private def settled(
+      private def seeded(
+        locals : Array(Binding),
         name : String,
         seed : Resolution,
-        value : Crystal::ASTNode,
-        typed : Resolution,
-      ) : Resolution
-        return typed if typed.is_a?(Unknown) || seed.is_a?(Unknown)
-        return typed unless VariableReferences.include?(value, name)
-
-        known = UnionRef.members_of(seed)
-        grown = UnionRef.members_of(typed).reject { |member| known.includes?(member) }
-        return typed if grown.empty?
-
-        Unknown.new(
-          :cycle,
-          "#{name} widens on every pass (#{seed} then #{typed}), so declare its type",
-        )
-      end
-
-      private def looped?(step : Flow::Reassigned, item : Reassignment) : Bool
-        return true if step.carried
-
-        statement = step.within.last?
-        return true if statement.is_a?(Crystal::While) || statement.is_a?(Crystal::Until)
-
-        item.path.any? do |node|
-          node.is_a?(Crystal::While) || node.is_a?(Crystal::Until) || node.is_a?(Crystal::Block)
+        anchor : Binding::Anchor = Binding::Unanchored.new,
+      ) : Array(Binding)
+        kept = locals.reject do |local|
+          local.name == name && (!local.anchor.is_a?(Binding::AtLoop) || local.anchor == anchor)
         end
-      end
-
-      private def seeded(locals : Array(Binding), name : String, seed : Resolution) : Array(Binding)
-        return locals if seed.is_a?(Unknown)
-
-        locals.reject(&.name.==(name)) << Binding.new(name, seed)
+        kept << Binding.new(name, seed, anchor)
       end
 
       private def elements(
@@ -2294,6 +2297,152 @@ module Heucristic
         converted(step.value, name, typed, frame)
       end
 
+      private def looped(
+        current : Resolution,
+        step : Flow::Looped,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        return typed_loop(current, step, name, frame) unless frame.locals.empty?
+
+        key = LoopKey.new(name, step.loop.node.object_id, step.read)
+        known = @memos.loops[key]?
+        return known.result if known
+
+        typed = typed_loop(current, step, name, frame)
+        @memos.loops[key] = TypedValue.new(step.loop.node, typed) unless unsettled?(typed)
+        typed
+      end
+
+      private def typed_loop(
+        current : Resolution,
+        step : Flow::Looped,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        loop = step.loop
+        head = loop_head(current, loop, name, frame)
+        return head if head.is_a?(Unknown) || step.read.head?
+
+        inner = at_head(head, loop, name, frame)
+        entered = entering(head, loop, name, inner)
+        finished = @unions.union([current, finishing(entered, loop, name, inner)] of Resolution)
+        escapes = Escapes.from(loop.body)
+        broken = escaping(escapes.breaks, entered, loop, name, inner)
+        test = loop.test
+        left = case test
+               in Tested
+                 [tested(finished, test.cond, !test.positive, loop, name, inner)] of Resolution
+               in Endless
+                 escapes.breaks.empty? ? [finished] of Resolution : Array(Resolution).new
+               in Yielded
+                 [finished] + escaping(escapes.nexts, entered, loop, name, inner)
+               end
+        @unions.union(left + broken)
+      end
+
+      private def loop_head(
+        current : Resolution,
+        loop : Repeated,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        pass = LoopPasses::Key.new(name, loop.node.object_id, current, frame.locals)
+        @loop_passes.fetch(pass) { widened_head(current, loop, name, frame) }
+      end
+
+      private def widened_head(
+        current : Resolution,
+        loop : Repeated,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        nexts = Escapes.from(loop.body).nexts
+        head = current
+        WIDENING_PASSES.times do
+          return head if head.is_a?(Unknown)
+          if @loop_passes.spent?
+            @depth_exhausted += 1
+            return Unknown.new(:too_deep, "#{name} depends on too many nested loops")
+          end
+
+          @loop_passes.spend
+          inner = at_head(head, loop, name, frame)
+          entered = entering(head, loop, name, inner)
+          values = [head, finishing(entered, loop, name, inner)] of Resolution
+          grown = @unions.union(values + escaping(nexts, entered, loop, name, inner))
+          return head if grown == head
+
+          head = grown
+        end
+        Unknown.new(:cycle, "#{name} widens every time it is assigned, so declare its type")
+      end
+
+      private def at_head(head : Resolution, loop : Repeated, name : String, frame : Frame) : Frame
+        anchor = Binding::AtLoop.new(loop.node.object_id)
+        bound = seeded(frame.locals, name, head, anchor)
+        frame.visited(variable_key(name, frame.context)).with_locals(bound)
+      end
+
+      private def entering(
+        head : Resolution,
+        loop : Repeated,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        test = loop.test
+        case test
+        in Tested           then tested(head, test.cond, test.positive, loop, name, frame)
+        in Endless, Yielded then head
+        end
+      end
+
+      private def tested(
+        current : Resolution,
+        cond : Crystal::ASTNode,
+        positive : Bool,
+        loop : Repeated,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        flow = loop_flow(name, frame)
+        flow.collect(cond, positive, loop.within)
+        narrow(current, name, flow.steps, frame)
+      end
+
+      private def finishing(
+        entered : Resolution,
+        loop : Repeated,
+        name : String,
+        frame : Frame,
+      ) : Resolution
+        flow = loop_flow(name, frame)
+        flow.walk(loop.body, loop.within + [loop.body])
+        narrow(entered, name, flow.steps, frame)
+      end
+
+      private def escaping(
+        escapes : Array(Escapes::Found),
+        entered : Resolution,
+        loop : Repeated,
+        name : String,
+        frame : Frame,
+      ) : Array(Resolution)
+        exits = exits_for(frame.context, frame.visiting)
+        results = Array(Resolution).new(escapes.size)
+        escapes.each do |escape|
+          path = loop.within + escape.ancestors + [escape.node]
+          steps = Flow.steps(name, path, exits, facts_for(frame.context), loop.within.size)
+          results << narrow(entered, name, steps, frame)
+        end
+        results
+      end
+
+      private def loop_flow(name : String, frame : Frame) : Flow
+        exits = exits_for(frame.context, frame.visiting)
+        Flow.new(name, exits, facts_for(frame.context), :bound)
+      end
+
       private def narrow_reassigned(
         current : Resolution,
         step : Flow::Reassigned,
@@ -2303,13 +2452,13 @@ module Heucristic
         key = variable_key(name, frame.context)
         values = Array(Resolution).new(step.values.size + 1)
         values << current unless step.definite
-        seeded_frame = frame.visited(key).with_locals(seeded(frame.locals, name, current))
+        bound = seeded(frame.locals, name, current)
+        seeded_frame = frame.visited(key).with_locals(bound)
         step.values.each do |item|
           inner = seeded_frame.at(step.within + item.path)
           typed = value_type(item.value, frame.locals) ||
                   remember_value(item.value, type_of(item.value, inner), frame.locals)
-          assigned = converted(item.value, name, typed, frame)
-          values << (looped?(step, item) ? settled(name, current, item.value, assigned) : assigned)
+          values << converted(item.value, name, typed, frame)
         end
         @unions.union(values)
       end
@@ -2504,26 +2653,11 @@ module Heucristic
 
         assignments = same_block(assignments, facts.reassigned(name), frame.context)
         assigned = Array(Resolution).new(assignments.size)
-        deferred = Array(Crystal::ASTNode).new
         key = variable_key(name, frame.context)
         assignments.each do |value|
           typed = value_type(value, frame.locals) ||
                   remember_value(value, type_of(value, frame.visited(key)), frame.locals)
-          if typed.is_a?(Unknown) && typed.reason.cycle?
-            deferred << value
-          else
-            assigned << typed
-          end
-        end
-        return @unions.union(assigned) if deferred.empty?
-
-        seed = @unions.union(assigned)
-        return Unknown.new(:cycle, name) if seed.is_a?(Unknown)
-
-        seeded_frame = frame.visited(key).with_locals(seeded(frame.locals, name, seed))
-        deferred.each do |value|
-          typed = type_of(value, seeded_frame)
-          assigned << settled(name, seed, value, typed)
+          assigned << typed
         end
         @unions.union(assigned)
       end
