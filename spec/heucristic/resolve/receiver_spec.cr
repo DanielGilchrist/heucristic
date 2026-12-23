@@ -3469,7 +3469,7 @@ describe Heucristic::Resolve::Receiver, "dispatch and stdlib specials" do
   end
 
   it "leaves a bare Tuple's splat type variable unbound instead of the empty tuple" do
-    receiver_of_size(source, "bare.types.size").should eq("T")
+    receiver_of_size(source, "bare.types.size").should contain("nothing here says what T is")
   end
 
   it "does not read a bare Tuple as the empty tuple" do

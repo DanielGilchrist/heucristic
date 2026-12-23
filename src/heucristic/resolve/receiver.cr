@@ -6,6 +6,7 @@ require "../index/macro_call"
 require "../syntax/argument_dependence"
 require "../syntax/target"
 require "../syntax/type_reader"
+require "./type_vars"
 require "./types"
 require "./methods"
 require "./macro_precedence"
@@ -134,6 +135,33 @@ module Heucristic
       end
 
       def result_of(call : Crystal::Call, frame : Frame) : Resolution
+        without_foreign_vars(called(call, frame), frame.context)
+      end
+
+      private def without_foreign_vars(
+        result : Resolution,
+        context : Syntax::Context,
+      ) : Resolution
+        return result unless TypeVars.any?(result)
+
+        foreign = TypeVars.in(result).uniq!.reject { |name| type_var_in?(name, context) }
+        return result if foreign.empty?
+
+        bindings = foreign.map do |name|
+          Binding.new(name, Unknown.new(:free_variable, "nothing here says what #{name} is"))
+        end
+        scope = Scope.new(Index::TopLevel.new, Array(String).new, bindings)
+        @unions.rebind(result, scope)
+      end
+
+      private def type_var_in?(name : String, context : Syntax::Context) : Bool
+        free_vars = context.def_node.try(&.free_vars)
+        return true if context.type_vars.includes?(name) || free_vars.try(&.includes?(name))
+
+        context.enclosing.any? { |identity| @types.type_vars_of(identity).includes?(name) }
+      end
+
+      private def called(call : Crystal::Call, frame : Frame) : Resolution
         if frame.locals.empty? && !frame.visiting.empty? &&
            Syntax::WellKnown::New.named?(call.name)
           return constructed_result(call, frame.context, frame.visiting)
@@ -265,7 +293,7 @@ module Heucristic
         site : Site = Site::NONE,
       ) : Resolution
         receiver = owning(entry, receiver)
-        constructed = constructed_type(entry, receiver)
+        constructed = constructed_type(entry, receiver, arguments, site)
         return constructed if constructed
 
         special = Special.for(entry)
@@ -791,16 +819,44 @@ module Heucristic
       private def constructed_type(
         entry : Index::Def,
         receiver : Resolved,
+        arguments : Array(Resolution),
+        site : Site,
       ) : Resolution?
         return unless receiver.is_a?(MetaRef)
 
-        return receiver.of if Syntax::WellKnown::Initialize.named?(entry.name)
-
         instance = receiver.of
+        if Syntax::WellKnown::Initialize.named?(entry.name)
+          return applied(entry, receiver, arguments, site) || instance
+        end
+
         proc_class = instance.is_a?(TypeRef) && instance.is?(:proc)
         return unless proc_class && Syntax::WellKnown::New.named?(entry.name)
 
         receiver.of if entry.return_type.is_a?(Index::Unrestricted)
+      end
+
+      private def applied(
+        entry : Index::Def,
+        receiver : MetaRef,
+        arguments : Array(Resolution),
+        site : Site,
+      ) : TypeRef?
+        instance = receiver.of
+        return unless instance.is_a?(TypeRef) && @types.unapplied_generic?(instance)
+        return if entry.owner != instance.identity || @types.splat_index_of(instance.identity)
+
+        scope = return_scope(entry, receiver, arguments, site)
+        return if scope.is_a?(Unknown)
+
+        type_vars = @types.type_vars_of(instance.identity)
+        values = Array(Resolution).new(type_vars.size)
+        type_vars.each do |name|
+          value = scope.bound(name)
+          return if value.nil? || value.is_a?(Unknown)
+
+          values << value
+        end
+        TypeRef.new(instance.identity, values)
       end
 
       private def always_built(receiver : MetaRef, entry : Index::Def) : Resolution?
@@ -1859,7 +1915,8 @@ module Heucristic
 
           input = block_inputs.remembered(call, index) || begin
             shape = shape_of(call, frame.within(outer))
-            computed = block_inputs.of(receiver, shape, index, block.args.size)
+            given = block_inputs.of(receiver, shape, index, block.args.size)
+            computed = without_foreign_vars(given, outer)
             if frame.locals.empty? && !unsettled?(computed)
               block_inputs.remember(call, index, computed)
             end
