@@ -377,15 +377,15 @@ module Heucristic
         top_level(call)
       end
 
-      def protected_from_outside?(receiver : Index::Identity, caller : Index::Owner) : Bool
+      def protected_from?(entry : Index::Def, caller : Index::Owner) : Bool
+        definer = entry.owner
+        return false if definer.is_a?(Index::TopLevel)
         return true if caller.is_a?(Index::TopLevel)
-        return false if caller == receiver
-        return false if levels(caller).includes?(receiver)
-        return false if levels(receiver).includes?(caller)
+        return false if protected_access?(definer, caller)
 
-        receiver_root = receiver.name.partition("::")[0]
-        caller_root = caller.name.partition("::")[0]
-        receiver_root != caller_root
+        below = @descendants.of(caller)
+        below += classes_below(caller) if @workspace.module?(caller)
+        below.none? { |type| protected_access?(definer, type) }
       end
 
       def missing(name : String, receiver : Resolution) : Unknown
@@ -639,6 +639,15 @@ module Heucristic
           receivers << (receiver.is_a?(MetaRef) ? MetaRef.new(instance) : instance)
         end
         receivers
+      end
+
+      private def protected_access?(definer : Index::Identity, caller : Index::Identity) : Bool
+        root = root_of(definer)
+        levels(caller).any? { |level| root_of(level) == root }
+      end
+
+      private def root_of(type : Index::Identity) : String
+        type.name.partition("::")[0]
       end
 
       private def constructing?(reach : Reach, call : CallShape) : Bool

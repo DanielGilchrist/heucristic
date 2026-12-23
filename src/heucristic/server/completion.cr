@@ -157,7 +157,7 @@ module Heucristic
         if receiver.is_a?(Resolve::Resolved)
           @methods.candidates(receiver).each do |entry|
             next unless entry.name.starts_with?(prefix)
-            next unless reachable?(entry, call, receiver, target.context)
+            next unless reachable?(entry, call, target.context)
 
             items << method_item(entry, returned_on(entry, receiver))
           end
@@ -380,19 +380,18 @@ module Heucristic
       private def reachable?(
         entry : Index::Def,
         call : Crystal::Call,
-        receiver : Resolve::Resolved,
         context : Syntax::Context,
       ) : Bool
         obj = call.obj
         return true if obj.nil?
         return true if obj.is_a?(Crystal::Var) && Syntax::WellKnown::SelfName.named?(obj.name)
 
+        return false if Syntax::WellKnown::Initialize.named?(entry.name)
+
         case entry.visibility
-        in .public?  then true
-        in .private? then false
-        in .protected?
-          !receiver.is_a?(Resolve::TypeRef) ||
-            !@methods.protected_from_outside?(receiver.identity, context.owner)
+        in .public?    then true
+        in .private?   then false
+        in .protected? then !@methods.protected_from?(entry, context.owner)
         end
       end
 

@@ -21,6 +21,10 @@ private PRELUDE = <<-CR
   CR
 
 private def codes(source : String) : Array(String)
+  found(source).map(&.rule.to_s.underscore)
+end
+
+private def found(source : String) : Array(Heucristic::Check::Finding)
   path = "/project/a.cr"
   full = PRELUDE + source
   text = Heucristic::Document::Text.new(full)
@@ -42,7 +46,7 @@ private def codes(source : String) : Array(String)
     Heucristic::Check::Environment.new(workspace, types, methods, receiver, settled, "/project")
   )
   sites = Heucristic::Index::Sites.of(path, text, tree, SPEC_CRYSTAL)
-  calls.run(sites).findings.map(&.rule.to_s.underscore)
+  calls.run(sites).findings
 end
 
 private def codes_across(files : Hash(String, String), path : String) : Array(String)
@@ -278,5 +282,122 @@ describe Heucristic::Check::Calls, "macro precedence" do
       end
       CR
     codes(source).should eq(["type_mismatch"])
+  end
+end
+
+private record Caller, name : String, body : String, refused : Array(String)
+
+private PROTECTED_CALLERS = {
+  Caller.new("a type outside both",
+    "module Lib; class Peer; def go(k : App::Kid); CALLS; end; end; end",
+    ["mixed", "own"]),
+  Caller.new("a type beside the receiver",
+    "module App; class Same; def go(k : Kid); CALLS; end; end; end",
+    ["mixed", "based"]),
+  Caller.new("a type sharing the superclass",
+    "module App; class Sub < Lib::Base; def go(k : Kid); CALLS; end; end; end", ["mixed"]),
+  Caller.new("a type sharing the module",
+    "module App; class Mix; include Outside; def go(k : Kid); CALLS; end; end; end", ["based"]),
+  Caller.new("a top-level subclass", "class Top < Lib::Base; def go(k : App::Kid); CALLS; end; end",
+    ["mixed", "own"]),
+  Caller.new("a top-level method", "def free(k : App::Kid); CALLS; end", ["mixed", "based", "own"]),
+}
+
+describe Heucristic::Check::Calls, "protected methods" do
+  PROTECTED_CALLERS.each do |caller|
+    it "judges #{caller.name} by the type that defines the method, as `crystal build` does" do
+      refused = ["mixed", "based", "own"].select do |name|
+        codes(<<-CR + caller.body.sub("CALLS", "k.#{name}")).includes?("protected_call")
+          module Outside
+            protected def mixed; end
+          end
+          module Lib
+            class Base
+              protected def based; end
+            end
+          end
+          module App
+            class Kid < Lib::Base
+              include Outside
+              protected def own; end
+            end
+          end
+
+          CR
+      end
+      refused.should eq(caller.refused)
+    end
+  end
+
+  it "accepts a call from a type whose superclass is beside the one that defines the method" do
+    codes(<<-CR).should eq(Array(String).new)
+      module Lib
+        class Base
+          protected def based; end
+        end
+        class Peer
+        end
+      end
+      class Near < Lib::Peer
+        def go(base : Lib::Base) : Nil
+          base.based
+        end
+      end
+      CR
+  end
+
+  it "accepts a call from a superclass of the type that defines the method" do
+    codes(<<-CR).should eq(Array(String).new)
+      class Root
+        def go(leaf : App::Leaf) : Nil
+          leaf.own
+        end
+      end
+      module App
+        class Leaf < Root
+          protected def own; end
+        end
+      end
+      CR
+  end
+
+  it "names the type that defines the method" do
+    messages = found(<<-CR).map(&.message)
+      module Lib
+        class Base
+          protected def based; end
+          protected def self.made; end
+        end
+      end
+      class Kid < Lib::Base
+      end
+
+      def go(kid : Kid) : Nil
+        kid.based
+        Kid.made
+      end
+      CR
+    messages.should eq([
+      "protected method 'based' called for Lib::Base",
+      "protected method 'made' called for Lib::Base.class",
+    ])
+  end
+
+  it "accepts a call from a module when a type including it may make it" do
+    codes(<<-CR).should eq(Array(String).new)
+      module Lib
+        class Base
+          protected def based; end
+        end
+      end
+      module Mixed
+        def go(base : Lib::Base) : Nil
+          base.based
+        end
+      end
+      class Kid < Lib::Base
+        include Mixed
+      end
+      CR
   end
 end

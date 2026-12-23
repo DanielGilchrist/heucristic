@@ -1322,7 +1322,7 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
-  it "offers initialize only where calling it compiles" do
+  it "offers initialize only on self" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")
     client.await_notification(Notice::Indexed)
@@ -1335,6 +1335,10 @@ describe Heucristic::Server::Loop, "completion" do
         def reset : Nil
           self.initia
         end
+
+        def copy(other : Box) : Nil
+          other.initia
+        end
       end
 
       def outside(box : Box) : Nil
@@ -1344,7 +1348,40 @@ describe Heucristic::Server::Loop, "completion" do
     client.await_diagnostics
 
     completion_labels(client.completion(URI_A, 5, 15)).should eq(["initialize"])
-    completion_labels(client.completion(URI_A, 10, 12)).should eq(Array(String).new)
+    completion_labels(client.completion(URI_A, 9, 16)).should eq(Array(String).new)
+    completion_labels(client.completion(URI_A, 14, 12)).should eq(Array(String).new)
+    client.shutdown
+  end
+
+  it "hides a protected method that an included module defines" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, <<-CR)
+      module Outside
+        protected def m_guarded : Nil
+        end
+      end
+
+      module App
+        class Box
+          include Outside
+
+          def m_open : Nil
+          end
+        end
+
+        class Shelf
+          def look(box : Box) : Nil
+            box.m_
+          end
+        end
+      end
+      CR
+    client.await_diagnostics
+
+    completion_labels(client.completion(URI_A, 15, 12)).should eq(["m_open"])
     client.shutdown
   end
 

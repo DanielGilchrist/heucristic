@@ -157,11 +157,13 @@ module Heucristic
           findings << Finding.new(:private_call, message, span)
           return true
         end
-        return false unless defs.all?(&.visibility.protected?)
-        return false unless receiver.is_a?(Resolve::TypeRef)
-        return false unless @methods.protected_from_outside?(receiver.identity, context.owner)
+        guarded = defs.all? do |entry|
+          entry.visibility.protected? && entry.name == call.name &&
+            @methods.protected_from?(entry, context.owner)
+        end
+        return false unless guarded
 
-        message = "protected method '#{call.name}' called for #{described(receiver)}"
+        message = "protected method '#{call.name}' called for #{definer_of(defs[0], receiver)}"
         findings << Finding.new(:protected_call, message, span)
         true
       end
@@ -427,6 +429,15 @@ module Heucristic
         return "undefined method '#{call.name}' for #{described(receiver)}" if call.obj
 
         "undefined local variable or method '#{call.name}' for #{described(receiver)}"
+      end
+
+      private def definer_of(entry : Index::Def, receiver : Resolve::Resolution) : String
+        owner = entry.owner
+        type = receiver.is_a?(Resolve::MetaRef) ? receiver.of : receiver
+        inherited = type.is_a?(Resolve::TypeRef) && type.identity != owner
+        return described(receiver) if owner.is_a?(Index::TopLevel) || !inherited
+
+        entry.receiver.metaclass? ? "#{owner}.class" : owner.to_s
       end
 
       private def described(receiver : Resolve::Resolution) : String
