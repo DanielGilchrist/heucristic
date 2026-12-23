@@ -504,7 +504,7 @@ module Heucristic
 
         return if fitting.any?(&.macro_body)
         given = !call.block.nil?
-        if fitting.all? { |entry| entry.yields != given }
+        if fitting.none?(&.callable?(given))
           message = String.build do |io|
             io << '\'' << qualified << "' is " << (given ? "not " : "")
             io << "expected to be invoked with a block, but " << (given ? "a block" : "no block")
@@ -514,7 +514,7 @@ module Heucristic
           return
         end
 
-        matching = fitting.select { |entry| entry.yields == given }
+        matching = fitting.select(&.callable?(given))
         argument_types(matching, call, context, span, findings)
       end
 

@@ -81,6 +81,10 @@ module Heucristic
         )
       end
 
+      def callable?(with_block : Bool) : Bool
+        !forwards_to.nil? || yields == with_block
+      end
+
       def visible_from?(path : String?) : Bool
         path.nil? || private_path.nil? || private_path == path
       end

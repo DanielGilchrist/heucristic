@@ -84,7 +84,7 @@ module Heucristic
         end
 
         def accepts?(entry : Index::Def) : Bool
-          positional_satisfied?(entry) && entry.yields == block? && keywords_satisfied?(entry)
+          positional_satisfied?(entry) && entry.callable?(block?) && keywords_satisfied?(entry)
         end
 
         def complaint(entry : Index::Def) : Index::ArgumentComplaint?

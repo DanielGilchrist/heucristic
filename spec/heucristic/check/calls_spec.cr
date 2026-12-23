@@ -102,6 +102,34 @@ describe Heucristic::Check::Calls, "file-private types" do
       CR
   }
 
+  it "accepts a delegated method with and without a block (crystal run: compiles)" do
+    codes(<<-CR).should be_empty
+      macro delegate(*methods, to object)
+      end
+
+      class Inner
+        def each(& : Int32 ->) : Nil
+        end
+
+        def size : Int32
+          1
+        end
+      end
+
+      class Outer
+        @inner : Inner = Inner.new
+        delegate :each, :size, to: @inner
+      end
+
+      class Run
+        def go(outer : Outer) : Nil
+          outer.each { |value| value }
+          outer.size
+        end
+      end
+      CR
+  end
+
   it "accepts an argument in a branch the compiler never types (crystal run: compiles)" do
     codes(<<-CR).should be_empty
       module Named

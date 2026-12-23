@@ -4523,3 +4523,26 @@ describe "Heucristic::Resolve::Receiver unknown overloads" do
     receiver_at(source, 12, 18).should start_with("unknown (no annotation: Box#put")
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a delegated method called with a block" do
+  it "is typed by the method it delegates to (crystal run: Char)" do
+    source = <<-CR
+      class Inner
+        def each(& : Int32 ->) : Char
+        end
+      end
+
+      class Outer
+        @inner : Inner
+        delegate :each, to: @inner
+      end
+
+      class Run
+        def go(outer : Outer) : Nil
+          outer.each { |value| value }.size
+        end
+      end
+      CR
+    receiver_of_size(source, "outer.each { |value| value }.size").should eq("Char")
+  end
+end
