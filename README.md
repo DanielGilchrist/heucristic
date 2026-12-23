@@ -20,17 +20,37 @@ An experimental language server for Crystal. It aims to be fast and responsive b
 
 Type errors show up while you type, before you save, as in the screenshot above.
 
+Types narrow as you check them. The first `note` here can be `Nil`, and after the `return` it can't
+
+<img width="900" alt="A call on note is an error while it can be Nil, and hovering over note after a return unless note shows String" src="docs/images/narrowing.png">
+
+`case ... in` has to cover every type in a union or every member of an enum
+
+<img width="900" alt="A case over a union of three types is marked as not exhaustive because Voucher is missing" src="docs/images/exhaustive.png">
+
 Hover shows types
 
 <img width="900" alt="Hovering over a call shows the method and its return type, Drink or Nil" src="docs/images/hover.png">
+
+A symbol or number literal shows the type it is converted to, like `:small` becoming a `Size`
+
+<img width="900" alt="Hovering over the symbol :small shows that it is a Size" src="docs/images/autocast.png">
 
 When a type isn't known, it says why instead of guessing
 
 <img width="900" alt="Hovering over a method with no return type says its type is unknown because it has no return type restriction" src="docs/images/unknown.png">
 
-Completion includes each method's signature and return type
+Completion shows what each method takes and returns, and leaves out the ones you can't call
 
-<img width="900" alt="Completing the methods of an order, with the return type of the selected one beside the list" src="docs/images/completion.png">
+<img width="900" alt="Completing the methods of an order, each with its parameters and return type" src="docs/images/completion.png">
+
+`new` takes its parameters from `initialize`
+
+<img width="900" alt="Completing new on Order shows the parameters of its initialize" src="docs/images/constructor.png">
+
+Find references looks across the whole project
+
+<img width="900" alt="A list of every use of Drink in two files" src="docs/images/references.png">
 
 #### In detail
 
@@ -192,7 +212,7 @@ script/install
 docs/images/shoot.py
 ```
 
-It runs Neovim with `bin/heucristic` on a made-up project, using a scratch home and none of your config. It needs Python 3, Chrome (or `$CHROME`), the JetBrains Mono font, [evergarden](https://github.com/everviolet/nvim) (or `$EVERGARDEN`) and the Crystal treesitter parser (or `$CRYSTAL_PARSER`, the directory holding `parser/crystal.so`). Pass names to redraw only some, such as `docs/images/shoot.py hover`.
+It runs Neovim with `bin/heucristic` on a made-up project, using a scratch home and none of your config. It needs Python 3, Chrome (or `$CHROME`), the JetBrains Mono Nerd Font, [blink.cmp](https://github.com/saghen/blink.cmp) (or `$BLINK` and `$BLINK_LIB`), [evergarden](https://github.com/everviolet/nvim) (or `$EVERGARDEN`) and the Crystal treesitter parser (or `$CRYSTAL_PARSER`, the directory holding `parser/crystal.so`). Pass names to redraw only some, such as `docs/images/shoot.py hover`.
 
 See `AGENTS.md` for the architecture, principles and rules to follow.
 

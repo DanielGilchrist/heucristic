@@ -15,12 +15,14 @@ OUT = ROOT / "docs/images"
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "nvim"
 THEME = Path(os.environ.get("EVERGARDEN", DATA / "lazy/evergarden"))
+BLINK = Path(os.environ.get("BLINK", DATA / "lazy/blink.cmp"))
+BLINK_LIB = Path(os.environ.get("BLINK_LIB", DATA / "lazy/blink.lib"))
 PARSERS = Path(os.environ.get("CRYSTAL_PARSER", DATA / "site"))
 COLS = 104
 TITLE_BAR = "#191E21"
 
 INIT = """
-vim.opt.runtimepath:prepend({ THEME, PARSERS })
+vim.opt.runtimepath:prepend({ THEME, PARSERS, BLINK, BLINK_LIB })
 vim.o.termguicolors = true
 vim.o.number = true
 vim.o.signcolumn = "yes"
@@ -34,9 +36,6 @@ vim.o.shadafile = "NONE"
 vim.o.winborder = "rounded"
 vim.o.expandtab = true
 vim.o.shiftwidth = 2
-vim.o.pumheight = 9
-vim.o.pummaxwidth = 44
-vim.o.completeopt = "menu,menuone,noselect,popup"
 vim.opt.fillchars = { eob = " " }
 vim.opt.shortmess:append("IcF")
 require("evergarden").setup({ theme = { variant = "winter", accent = "green" } })
@@ -56,18 +55,26 @@ vim.diagnostic.config({
   severity_sort = true,
   update_in_insert = false,
 })
+require("blink.cmp").setup({
+  keymap = { preset = "enter", ["<Tab>"] = { "select_next", "fallback" } },
+  completion = {
+    list = { selection = { preselect = false, auto_insert = false } },
+    menu = { max_height = 9, border = "none" },
+  },
+  fuzzy = { implementation = "lua" },
+  signature = { enabled = false },
+})
+vim.lsp.handlers["$/heucristic/macros"] = function(_, status)
+  if status.status == "done" then vim.g.compiled = true end
+end
 vim.lsp.config("heucristic", {
+  capabilities = require("blink.cmp").get_lsp_capabilities(),
   cmd = { SERVER },
   filetypes = { "crystal" },
   root_markers = { "shard.yml" },
   init_options = { untyped = vim.env.UNTYPED == "1" },
 })
 vim.lsp.enable("heucristic")
-vim.api.nvim_create_autocmd("LspAttach", {
-  callback = function(event)
-    vim.lsp.completion.enable(true, event.data.client_id, event.buf, { autotrigger = false })
-  end,
-})
 """
 
 ORDER = """\
@@ -132,24 +139,57 @@ in .medium? then puts "Two shots"
 end
 """
 
+LABEL = """
+def label(order : Order) : String
+  note = order.note
+  note.upcase
+
+  return "No note" unless note
+
+  note.upcase.center(20)
+end
+"""
+
+PAYMENT = """
+record Cash, given : Float64
+record Card, last_four : String
+record Voucher, code : String
+
+alias Payment = Cash | Card | Voucher
+
+def describe(payment : Payment) : String
+  case payment
+  in Cash then "Cash, #{payment.given}"
+  in Card then "Card ending #{payment.last_four}"
+  end
+end
+"""
+
 PROJECT = {
     "shard.yml": "name: cafe\nversion: 0.1.0\n\ntargets:\n  cafe:\n    main: src/main.cr\n",
     "src/order.cr": ORDER,
     "src/main.cr": MAIN,
+    "src/label.cr": 'require "./order"\n',
+    "src/payment.cr": 'require "./order"\n',
 }
 
 READY = """
 local client = vim.lsp.get_clients({ name = "heucristic" })[1]
-if not client then return false end
+if not client or not vim.g.compiled then return false end
 local answer = client:request_sync("workspace/symbol", { query = "Order" }, 2000, 0)
 return answer ~= nil and answer.result ~= nil and #answer.result > 0
 """
 
 SHOTS = {
-    "diagnostics": {"file": "src/main.cr", "rows": 22, "steps": ["edit"]},
+    "diagnostics": {"file": "src/main.cr", "rows": 22, "typing": TYPING, "steps": ["edit"]},
     "hover": {"file": "src/main.cr", "rows": 16, "steps": ["at:order.cheapest:6", "hover"]},
     "unknown": {"file": "src/main.cr", "rows": 14, "steps": ["at:order.receipt:6", "hover"]},
-    "completion": {"file": "src/main.cr", "rows": 27, "steps": ["complete"]},
+    "narrowing": {"file": "src/label.cr", "rows": 17, "typing": LABEL, "steps": ["edit", "at:note.upcase.center:0", "hover"]},
+    "exhaustive": {"file": "src/payment.cr", "rows": 19, "typing": PAYMENT, "steps": ["lines", "edit"]},
+    "autocast": {"file": "src/main.cr", "rows": 12, "steps": ["at::small:1", "hover"]},
+    "completion": {"file": "src/main.cr", "rows": 25, "steps": ["complete=order."]},
+    "constructor": {"file": "src/main.cr", "rows": 25, "steps": ["complete=Order.n"]},
+    "references": {"file": "src/order.cr", "rows": 24, "steps": ["at:record Drink:7", "references"]},
     "untyped": {"file": "src/main.cr", "rows": 13, "untyped": True, "steps": ["at:order.receipt:6"]},
 }
 
@@ -285,7 +325,7 @@ class Screen:
 class Editor:
     def __init__(self, scratch, rows, untyped):
         init = scratch / "init.lua"
-        names = {"THEME": THEME, "PARSERS": PARSERS, "SERVER": ROOT / "bin/heucristic"}
+        names = {"THEME": THEME, "PARSERS": PARSERS, "BLINK": BLINK, "BLINK_LIB": BLINK_LIB, "SERVER": ROOT / "bin/heucristic"}
         init.write_text("".join(f"local {k} = {json.dumps(str(v))}\n" for k, v in names.items()) + INIT)
         env = {
             "PATH": os.environ["PATH"], "HOME": str(scratch / "home"), "LANG": "en_US.UTF-8",
@@ -322,7 +362,7 @@ class Editor:
 
     def open(self, path):
         self.lua("vim.cmd.edit(...)", path)
-        for _ in range(60):
+        for _ in range(120):
             if self.lua(READY):
                 return
             self.settle(500)
@@ -337,20 +377,24 @@ class Editor:
             self.call("nvim_input", key)
             self.settle(60)
 
-    def step(self, step):
-        name, *args = step.split(":")
-        if name == "at":
-            self.at(*args)
+    def step(self, step, shot):
+        name, _, given = step.partition("=")
+        if name.startswith("at:"):
+            text, _, offset = name[3:].rpartition(":")
+            self.at(text, offset)
         elif name == "hover":
             self.lua("vim.lsp.buf.hover()")
+        elif name == "lines":
+            self.lua("vim.diagnostic.config({ virtual_text = false, virtual_lines = true })")
+        elif name == "references":
+            self.lua("vim.lsp.buf.references({ includeDeclaration = false })")
         elif name == "edit":
-            self.lua("vim.api.nvim_buf_set_lines(0, -1, -1, false, ...)", TYPING.splitlines())
+            self.lua("vim.api.nvim_buf_set_lines(0, -1, -1, false, ...)", shot["typing"].splitlines())
             self.lua("vim.cmd.normal('G$')")
         elif name == "complete":
-            self.type(["G", "o", "<CR>", *"order."])
-            self.type(["<C-x>", "<C-o>"])
+            self.type(["G", "o", "<CR>", *given])
             self.settle(800)
-            self.type(["<C-n>"] * 6)
+            self.type(["<Tab>"] * shot.get("tabs", 1))
         self.settle(1500)
 
     def close(self):
@@ -423,7 +467,7 @@ def shoot(name, shot, scratch):
         editor.open(shot["file"])
         editor.settle(1500)
         for step in shot["steps"]:
-            editor.step(step)
+            editor.step(step, shot)
         editor.settle(500)
         draw(editor.screen, OUT / f"{name}.png", shot["file"], scratch)
     finally:
@@ -431,7 +475,7 @@ def shoot(name, shot, scratch):
 
 
 def main():
-    for needed in (THEME, PARSERS / "parser/crystal.so", ROOT / "bin/heucristic"):
+    for needed in (THEME, BLINK, BLINK_LIB, PARSERS / "parser/crystal.so", ROOT / "bin/heucristic"):
         if not needed.exists():
             sys.exit(f"{needed} is missing")
     scratch = Path(tempfile.mkdtemp(prefix="shoot.", dir="/tmp")).resolve()
