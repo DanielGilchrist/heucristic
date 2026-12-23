@@ -935,7 +935,7 @@ module Heucristic
       private def class_of(receiver : Resolved) : Resolution?
         case receiver
         in TypeRef                       then MetaRef.new(receiver)
-        in MetaRef                       then receiver
+        in MetaRef                       then TypeRef.of(:class)
         in UnionRef, TypeVar, ProgramRef then nil
         end
       end

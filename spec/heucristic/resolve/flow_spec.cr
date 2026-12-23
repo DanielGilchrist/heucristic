@@ -315,6 +315,8 @@ describe Heucristic::Resolve::Receiver, "unpacking, yields, super, named argumen
         bag.each_item { |item, number| number.size }
         words.compact.size
         counts.class.size
+        counts.class.class.size
+        Runner.class.size
         boxes.wrap(1, label: "a").size
       end
     end
@@ -353,6 +355,11 @@ describe Heucristic::Resolve::Receiver, "unpacking, yields, super, named argumen
 
   it "answers the receiver's metaclass for Object#class" do
     receiver_of_size(source, "counts.class.size").should eq("Hash(String, Int32).class")
+  end
+
+  it "answers Class for the class of a class (crystal run: Class)" do
+    receiver_of_size(source, "counts.class.class.size").should eq("Class")
+    receiver_of_size(source, "Runner.class.size").should eq("Class")
   end
 
   it "binds free variables from named arguments" do
