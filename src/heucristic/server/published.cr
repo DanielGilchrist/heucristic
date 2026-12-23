@@ -52,6 +52,11 @@ module Heucristic
         touched
       end
 
+      def broken?(uri : String) : Bool
+        diagnostics = @syntax[uri]?
+        !diagnostics.nil? && !diagnostics.empty?
+      end
+
       def linted?(uri : String) : Bool
         @lint.has_key?(uri)
       end

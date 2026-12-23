@@ -64,6 +64,7 @@ Find references looks across the whole project
 - Signature help while you type a call, with every overload and the parameter you are on. The overload your arguments fit is picked first.
 - Find references and rename.
 - Document and workspace symbols.
+- Quick fixes: add the missing branches of a `case ... in`, implement missing abstract methods, and add a return type to a method when every value it returns has a known type.
 
 ## Install
 

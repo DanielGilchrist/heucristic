@@ -88,7 +88,16 @@ module Heucristic
           io << "case is not exhaustive for enum " << resolved.identity << ".\n\nMissing members:"
           missing.each { |member| io << "\n - " << member }
         end
-        findings << Finding.new(:non_exhaustive_case, message, span)
+        remedy = AddBranches.new(node, enum_patterns(node, missing))
+        findings << Finding.new(:non_exhaustive_case, message, span, remedy)
+      end
+
+      private def enum_patterns(node : Crystal::Case, missing : Array(String)) : Array(String)
+        written = node.whens.flat_map(&.conds).select(Crystal::Path).first?
+        return missing.map { |member| ".#{member.underscore}?" } unless written
+
+        prefix = written.to_s.rpartition("::")[0]
+        missing.map { |member| prefix.empty? ? member : "#{prefix}::#{member}" }
       end
 
       private def bool_case(
@@ -111,7 +120,7 @@ module Heucristic
           end
         end
         missing = ["true", "false"].reject { |value| covered.includes?(value) }
-        report_missing(missing, span, findings)
+        report_missing(missing, node, span, findings)
       end
 
       private def bool_path?(cond : Crystal::Path, covered : Array(String)) : Bool
@@ -162,7 +171,7 @@ module Heucristic
 
           missing.concat(uncovered_in(member, named_members[member.identity]?))
         end
-        report_missing(missing, span, findings)
+        report_missing(missing, node, span, findings)
       end
 
       private def enum_member_of(
@@ -210,6 +219,7 @@ module Heucristic
 
       private def report_missing(
         missing : Array(String),
+        node : Crystal::Case,
         span : Document::Span,
         findings : Array(Finding),
       ) : Nil
@@ -219,7 +229,8 @@ module Heucristic
           io << "case is not exhaustive.\n\nMissing cases:"
           missing.each { |value| io << "\n - " << value }
         end
-        findings << Finding.new(:non_exhaustive_case, message, span)
+        remedy = AddBranches.new(node, missing)
+        findings << Finding.new(:non_exhaustive_case, message, span, remedy)
       end
 
       private def covered_members(

@@ -1,0 +1,4 @@
+#!/bin/sh
+root="$2"
+files=$(find "$root/src" -name '*.cr' | sed 's/.*/"&"/' | paste -sd, -)
+printf '{"crystal":"test","elapsed_ms":1.0,"source":"","sites":[],"files":[%s]}\n' "$files"

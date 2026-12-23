@@ -46,6 +46,7 @@ require "./formatter"
 require "./format_result"
 require "./fixer"
 require "./fix_result"
+require "./fixes"
 require "./notice"
 require "./indexed_payload"
 require "./published"
@@ -100,6 +101,7 @@ module Heucristic
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
         @symbols = Symbols.new(@workspace)
         @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
+        @fixes = Fixes.new(@types, @receiver)
         @signatures = Signatures.new(@workspace, @methods, @receiver)
         @watched = WatchedFiles.new(@workspace, @receiver, @caches)
         @watch_queue = WatchQueue.new
@@ -416,10 +418,14 @@ module Heucristic
       end
 
       private def check(path : String) : Array(LSProtocol::Diagnostic)
+        findings(path).map { |finding| Diagnostics.warning(finding) }
+      end
+
+      private def findings(path : String) : Array(Check::Finding)
         sites = @workspace.sites(path)
-        return Diagnostics.none unless sites
-        return Diagnostics.none if path.starts_with?(File.join(@root, "lib") + "/")
-        return Diagnostics.none if shimmed?(path)
+        return Array(Check::Finding).new unless sites
+        return Array(Check::Finding).new if path.starts_with?(File.join(@root, "lib") + "/")
+        return Array(Check::Finding).new if shimmed?(path)
 
         settled = Check::Settled.new(
           @workspace,
@@ -432,13 +438,12 @@ module Heucristic
           shim_roots,
           @documents.paths,
         )
-        return Diagnostics.none if settled.uncompiled_file?(path)
+        return Array(Check::Finding).new if settled.uncompiled_file?(path)
 
         suite = Check::Suite.new(
           Check::Environment.new(@workspace, @types, @methods, @receiver, settled, @root)
         )
-        findings = suite.findings(sites) + untyped(sites)
-        findings.map { |finding| Diagnostics.warning(finding) }
+        suite.findings(sites) + untyped(sites)
       end
 
       private def untyped(sites : Index::Sites) : Array(Check::Finding)
@@ -791,22 +796,61 @@ module Heucristic
         uri = params.text_document.uri.to_s
         document = @documents[uri]
         return reply(request.id, no_actions) unless document.is_a?(Document::Open)
-        return reply(request.id, no_actions) unless @published.linted?(uri)
+
+        actions = fixes(document, params.range).compact_map { |fix| action(fix, document) }
+        lint_fix(uri, document).try { |fix| actions << fix }
+        reply(request.id, actions)
+      end
+
+      private def fixes(document : Document::Open, range : LSProtocol::Range) : Array(Fix)
+        sites = @workspace.sites(@documents.path(document))
+        return Array(Fix).new if sites.nil? || @published.broken?(document.uri)
+
+        found = findings(sites.path).select do |finding|
+          finding.span.start_line <= range.end.line && finding.span.end_line >= range.start.line
+        end
+        fixes = @fixes.for_findings(found, sites)
+        @fixes.return_type(sites, range.start.line.to_i32 + 1).try { |fix| fixes << fix }
+        fixes
+      end
+
+      private def action(fix : Fix, document : Document::Open) : LSProtocol::CodeAction?
+        insertion = fix.insertion
+        at = document.text.position(insertion.at)
+        return if at.is_a?(Document::OutOfRange)
+
+        range = LSProtocol::Range.new(start: at, end: at)
+        edit = LSProtocol::TextEdit.new(range: range, new_text: insertion.text)
+        changes = {URI.parse(document.uri) => [edit]}
+        case fix
+        in QuickFix
+          LSProtocol::CodeAction.new(
+            title: fix.title,
+            kind: "quickfix",
+            edit: LSProtocol::WorkspaceEdit.new(changes: changes),
+            diagnostics: fix.findings.map { |finding| Diagnostics.warning(finding) },
+          )
+        in Rewrite
+          LSProtocol::CodeAction.new(
+            title: fix.title,
+            kind: "refactor.rewrite",
+            edit: LSProtocol::WorkspaceEdit.new(changes: changes),
+          )
+        end
+      end
+
+      private def lint_fix(uri : String, document : Document::Open) : LSProtocol::CodeAction?
+        return unless @published.linted?(uri)
 
         executable = @linter.executable(@root)
-        return reply(request.id, no_actions) unless executable
+        return unless executable
 
         fixed = Fixer.fix(executable, @root, document.text.source)
         case fixed
-        in FixUnchanged then reply(request.id, no_actions)
-        in FixFailed
-          Log.info("ameba fix: #{fixed.reason}")
-          reply(request.id, no_actions)
+        in FixUnchanged then nil
+        in FixFailed    then Log.info("ameba fix: #{fixed.reason}")
         in FixApplied
-          range = whole_document(document.text)
-          return reply(request.id, no_actions) unless range
-
-          reply(request.id, [fix_all(uri, range, fixed.text)])
+          whole_document(document.text).try { |range| fix_all(uri, range, fixed.text) }
         end
       end
 

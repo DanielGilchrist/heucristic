@@ -59,7 +59,8 @@ module Heucristic
               io << Index::Signature.listed(definition.parameters)
               io << ")` must be implemented by " << entry.name
             end
-            findings << Finding.new(:abstract_not_implemented, message, entry.name_span)
+            remedy = ImplementDef.new(entry.identity, entry.name_span, definition)
+            findings << Finding.new(:abstract_not_implemented, message, entry.name_span, remedy)
           end
         end
       end
