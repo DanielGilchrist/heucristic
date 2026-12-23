@@ -36,6 +36,7 @@ require "./references"
 require "./parameter_hint"
 require "./symbols"
 require "./completion"
+require "./signatures"
 require "./rename"
 require "../index/sites"
 require "./compiler_state"
@@ -99,6 +100,7 @@ module Heucristic
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
         @symbols = Symbols.new(@workspace)
         @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
+        @signatures = Signatures.new(@workspace, @methods, @receiver)
         @watched = WatchedFiles.new(@workspace, @receiver, @caches)
         @watch_queue = WatchQueue.new
         @watching = false
@@ -124,6 +126,7 @@ module Heucristic
         in .references?          then references(request)
         in .document_symbol?     then document_symbols(request)
         in .completion?          then completion(request)
+        in .signature_help?      then signature_help(request)
         in .rename?              then rename(request)
         in .workspace_symbol?    then workspace_symbols(request)
         in .document_formatting? then formatting(request)
@@ -152,9 +155,9 @@ module Heucristic
         in .did_change_watched_files? then did_change_watched_files(notification)
         in .initialized?              then register_watchers
         in .initialize?, .shutdown?, .hover?, .definition?, .references?, .document_symbol?,
-           .completion?, .rename?, .workspace_symbol?, .document_formatting?, .code_action?,
-           .publish_diagnostics?,
-           .progress?, .work_done_progress_create?, .register_capability?
+           .completion?, .signature_help?, .rename?, .workspace_symbol?, .document_formatting?,
+           .code_action?, .publish_diagnostics?, .progress?, .work_done_progress_create?,
+           .register_capability?
           Log.info("#{notification.method} arrived as a notification and was ignored")
           Silence.new
         end
@@ -296,6 +299,9 @@ module Heucristic
             references_provider: true,
             document_symbol_provider: true,
             completion_provider: LSProtocol::CompletionOptions.new(trigger_characters: [".", ":"]),
+            signature_help_provider: LSProtocol::SignatureHelpOptions.new(
+              trigger_characters: Signatures::TRIGGERS
+            ),
             rename_provider: true,
             workspace_symbol_provider: true,
             document_formatting_provider: true,
@@ -539,6 +545,19 @@ module Heucristic
           index_document(document)
         end
         reply(request.id, LSProtocol::CompletionList.new(is_incomplete: false, items: items))
+      end
+
+      private def signature_help(request : Protocol::Request) : Outcome
+        params = DecodedParams.decode(request.params, LSProtocol::SignatureHelpParams)
+        return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
+
+        document = @documents[params.text_document.uri.to_s]
+        return reply(request.id, nil) if document.is_a?(Document::Store::Missing)
+
+        offset = document.text.offset(params.position)
+        return reply(request.id, nil) if offset.is_a?(Document::OutOfRange)
+
+        reply(request.id, @signatures.help(document.text, offset, @documents.path(document)))
       end
 
       private def document_symbols(request : Protocol::Request) : Outcome

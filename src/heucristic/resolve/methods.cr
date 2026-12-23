@@ -468,6 +468,26 @@ module Heucristic
         reachable?(entry, caller_path) && entry.visible_from?(caller_path)
       end
 
+      def callable_from?(
+        entry : Index::Def,
+        call : Crystal::Call,
+        context : Syntax::Context,
+      ) : Bool
+        return false unless own?(entry, context.path)
+
+        obj = call.obj
+        return true if obj.nil?
+        return true if obj.is_a?(Crystal::Var) && Syntax::WellKnown::SelfName.named?(obj.name)
+
+        return false if Syntax::WellKnown::Initialize.named?(entry.name)
+
+        case entry.visibility
+        in .public?    then true
+        in .private?   then false
+        in .protected? then !protected_from?(entry, context.owner)
+        end
+      end
+
       def levels(type : Index::Identity) : Array(Index::Identity)
         @levels[type] ||= compute_levels(type)
       end

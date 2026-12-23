@@ -159,7 +159,7 @@ module Heucristic
         if receiver.is_a?(Resolve::Resolved)
           @methods.candidates(receiver).each do |entry|
             next unless entry.name.starts_with?(prefix)
-            next unless reachable?(entry, call, target.context)
+            next unless @methods.callable_from?(entry, call, target.context)
 
             items << method_item(entry, returned_on(entry, receiver))
           end
@@ -385,26 +385,6 @@ module Heucristic
         )
         resolved = @types.resolve(entry.return_type, scope)
         resolved.is_a?(Resolve::Resolved) ? resolved.to_s : written
-      end
-
-      private def reachable?(
-        entry : Index::Def,
-        call : Crystal::Call,
-        context : Syntax::Context,
-      ) : Bool
-        return false unless @methods.own?(entry, context.path)
-
-        obj = call.obj
-        return true if obj.nil?
-        return true if obj.is_a?(Crystal::Var) && Syntax::WellKnown::SelfName.named?(obj.name)
-
-        return false if Syntax::WellKnown::Initialize.named?(entry.name)
-
-        case entry.visibility
-        in .public?    then true
-        in .private?   then false
-        in .protected? then !@methods.protected_from?(entry, context.owner)
-        end
       end
 
       private def instance_vars(

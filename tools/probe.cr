@@ -53,6 +53,8 @@ module Probe
       puts "references: #{found.to_pretty_json}"
     in Complete
       puts "completion: #{client.completion(uri, line, character).result.to_pretty_json}"
+    in Signature
+      puts "signature: #{client.signature_help(uri, line, character).result.to_pretty_json}"
     in Rename
       edit = client.rename(uri, line, character, action.name)
       puts "rename: #{(edit.result || edit.error).to_pretty_json}"

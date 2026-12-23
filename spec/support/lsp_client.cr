@@ -123,6 +123,10 @@ class LspClient
     })
   end
 
+  def signature_help(uri : String, line : Int32, character : Int32) : Heucristic::Protocol::Response
+    request(:signature_help, position_params(uri, line, character))
+  end
+
   def rename(
     uri : String,
     line : Int32,

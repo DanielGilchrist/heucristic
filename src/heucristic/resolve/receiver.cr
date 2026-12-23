@@ -317,6 +317,22 @@ module Heucristic
         @shims.find(entry) || entry
       end
 
+      def parameters(
+        entry : Index::Def,
+        receiver : Resolved,
+        arguments : Array(Resolution),
+        site : Site = Site::NONE,
+      ) : Array(Index::Parameter)
+        scope = return_scope(entry, owning(entry, receiver), arguments, site)
+        return entry.parameters if scope.is_a?(Unknown)
+
+        entry.parameters.map do |parameter|
+          restriction = parameter.restriction
+          text = restriction.is_a?(Syntax::Type) ? Render.type(restriction, scope, @types) : nil
+          parameter.rendered(text)
+        end
+      end
+
       def signature(
         entry : Index::Def,
         receiver : Resolved,
@@ -324,14 +340,9 @@ module Heucristic
         site : Site,
       ) : String
         receiver = owning(entry, receiver)
-        scope = return_scope(entry, receiver, arguments, site)
-        return entry.signature if scope.is_a?(Unknown)
+        return entry.signature if return_scope(entry, receiver, arguments, site).is_a?(Unknown)
 
-        parameters = entry.parameters.map do |parameter|
-          restriction = parameter.restriction
-          text = restriction.is_a?(Syntax::Type) ? Render.type(restriction, scope, @types) : nil
-          parameter.rendered(text)
-        end
+        parameters = parameters(entry, receiver, arguments, site)
         returning = return_type(entry, receiver, arguments, site)
         receiver_name = entry.receiver.metaclass? ? "self" : nil
         Index::Signature.render(receiver_name, entry.name, parameters) do |io|

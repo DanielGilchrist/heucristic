@@ -19,6 +19,7 @@ module Heucristic
       References
       DocumentSymbol
       Completion
+      SignatureHelp
       Rename
       WorkspaceSymbol
       DocumentFormatting
@@ -49,6 +50,7 @@ module Heucristic
         in .references?                then LSProtocol::TEXT_DOCUMENT_REFERENCES
         in .document_symbol?           then LSProtocol::TEXT_DOCUMENT_DOCUMENT_SYMBOL
         in .completion?                then LSProtocol::TEXT_DOCUMENT_COMPLETION
+        in .signature_help?            then LSProtocol::TEXT_DOCUMENT_SIGNATURE_HELP
         in .rename?                    then LSProtocol::TEXT_DOCUMENT_RENAME
         in .workspace_symbol?          then LSProtocol::WORKSPACE_SYMBOL
         in .document_formatting?       then LSProtocol::TEXT_DOCUMENT_FORMATTING
