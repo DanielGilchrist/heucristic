@@ -132,6 +132,7 @@ module Heucristic
         if flags
           with_span(node.name) do |span|
             FLAG_MEMBERS.each { |member| implicit_member(name, member, span) }
+            question_method(name, "None", span)
           end
         end
         true
@@ -456,8 +457,12 @@ module Heucristic
         value = member.default_value.try(&.to_s) || Constant::ImplicitValue.new
         type = Syntax::Named.new([owner.name], false)
         @constants << Constant.new(owner.child(member.name), @path, span, value, type, nil)
+        question_method(owner, member.name, span)
+      end
+
+      private def question_method(owner : Identity, member : String, span : Document::Span) : Nil
         @defs << Def.synthetic(
-          name: "#{member.name.underscore}?",
+          name: "#{member.underscore}?",
           owner: owner,
           path: @path,
           name_span: span,

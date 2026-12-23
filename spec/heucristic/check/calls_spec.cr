@@ -431,3 +431,26 @@ describe Heucristic::Check::Calls, "super in a module" do
     codes(source).should eq(["no_superclass_method"])
   end
 end
+
+describe Heucristic::Check::Calls, "the question methods of a flags enum" do
+  it "accepts none? but not all? (crystal build: undefined method 'all?' for Fl)" do
+    source = <<-CR
+      struct Value < Object
+      end
+
+      struct Enum < Value
+      end
+
+      @[Flags]
+      enum Fl
+        A
+      end
+
+      Fl::None.none?
+      Fl::A.a?
+      Fl::A.all?
+      CR
+
+    codes(source).should eq(["undefined_method"])
+  end
+end
