@@ -57,7 +57,7 @@ module Heucristic
         if receiver.is_a?(TypeVar)
           return Unknown.new(
             :free_variable,
-            "#{receiver} is a type variable; `#{call.name}` depends on its instantiation",
+            "#{receiver} is a type variable and `#{call.name}` depends on its instantiation",
           )
         end
         return receiver if receiver.is_a?(TypeRef) && receiver.is?(:no_return)
@@ -70,7 +70,7 @@ module Heucristic
         if defs.empty? && receiver.is_a?(MetaRef) && (variable = receiver.of).is_a?(TypeVar)
           return Unknown.new(
             :free_variable,
-            "#{variable} is a type variable; `#{call.name}` depends on its instantiation",
+            "#{variable} is a type variable and `#{call.name}` depends on its instantiation",
           )
         end
         if defs.empty? && (forwarded = missing_forward(receiver, call, site))

@@ -20,7 +20,7 @@ module Heucristic
         sibling = File.join(File.dirname(executable), NAME)
         return sibling if executable?(sibling)
 
-        Missing.new("#{sibling} is not built; run script/build-semantic")
+        Missing.new("#{sibling} is not built, run script/build-semantic")
       end
 
       private def executable?(path : String) : Bool

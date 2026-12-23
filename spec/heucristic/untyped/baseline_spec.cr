@@ -78,8 +78,8 @@ describe Heucristic::Untyped::Baseline do
         Counter
           1  src/app.cr:3  @count
 
-      3 fixes to make, covering 6 of 10 calls; 1 baselined
-      2 baselined rows are fixed; run --update-baseline
+      3 fixes to make, covering 6 of 10 calls, 1 baselined
+      2 baselined rows are fixed, run --update-baseline to drop them
 
       OUT
   end
@@ -87,7 +87,8 @@ describe Heucristic::Untyped::Baseline do
   it "says nothing is left to fix when every row is baselined" do
     report = UntypedFixture.surveyed("def run(shard : Shard)\n  shard.size\nend\n")
     human(report, parsed("shim Shard#size()\nshim Gone#away()\n")).should end_with(
-      "Nothing to fix in 1 call; 1 baselined\n1 baselined row is fixed; run --update-baseline\n"
+      "Nothing to fix in 1 call, 1 baselined\n" \
+      "1 baselined row is fixed, run --update-baseline to drop it\n"
     )
   end
 

@@ -1276,7 +1276,7 @@ describe Heucristic::Resolve::Receiver, "instance variables assigned from calls"
   it "explains an instance variable assigned only from an untyped expression" do
     text = receiver_of_size(source, "@computed.size")
     text.should contain("@computed is assigned build at")
-    text.should contain("declare it with `@computed : Type`")
+    text.should contain("Declare it with `@computed : Type`")
   end
 
   it "does not answer from one assignment when another assignment cannot be typed" do
@@ -1884,7 +1884,7 @@ describe Heucristic::Resolve::Receiver, "cyclic widening" do
 
   it "stops and explains when a variable widens on every pass" do
     receiver_of_size(source, "nested.size").should eq(
-      "unknown (cycle: nested widens on every pass (Int32 then Array(Int32)); declare its type)"
+      "unknown (cycle: nested widens on every pass (Int32 then Array(Int32)), so declare its type)"
     )
   end
 end
@@ -2132,7 +2132,7 @@ describe Heucristic::Resolve::Receiver, "metaclasses of type variables" do
 
   it "explains an unknown class method on a type variable" do
     receiver_of_size(source, "T.other.size").should eq(
-      "unknown (free variable: T is a type variable; `other` depends on its instantiation)"
+      "unknown (free variable: T is a type variable and `other` depends on its instantiation)"
     )
   end
 end
@@ -2662,7 +2662,7 @@ describe Heucristic::Resolve::Receiver, "receiverless macro calls" do
 
   it "says a receiverless call to a macro is a macro" do
     receiver_of_size(source, "parse_header(\"ttl\", Int32).size").should eq(
-      "unknown (macro: `parse_header` is a macro; its expansion is not typed)"
+      "unknown (macro: `parse_header` is a macro and its expansion is not typed)"
     )
   end
 
@@ -2916,7 +2916,7 @@ describe Heucristic::Resolve::Receiver, "macro calls through a constant and thei
     receiver_of_size(
       source.sub("::GraphQL.fragment Comments do", "::GraphQL.fragment(Comments).size do"),
       "::GraphQL.fragment(Comments).size",
-    ).should eq("unknown (macro: `fragment` is a macro; its expansion is not typed)")
+    ).should eq("unknown (macro: `fragment` is a macro and its expansion is not typed)")
   end
 
   it "says a call nested in a macro's block is the macro's to define" do
@@ -3151,13 +3151,13 @@ describe Heucristic::Resolve::Receiver, "macros reached through a receiver's typ
 
   it "finds a macro an ancestor of the receiver's type owns" do
     receiver_of_size(source, "UInt8.static_array(1, 2).size").should eq(
-      "unknown (macro: `static_array` is a macro; its expansion is not typed)"
+      "unknown (macro: `static_array` is a macro and its expansion is not typed)"
     )
   end
 
   it "finds a macro through an alias of the receiver" do
     receiver_of_size(source, "Bytes[1, 2].size").should eq(
-      "unknown (macro: `[]` is a macro; its expansion is not typed)"
+      "unknown (macro: `[]` is a macro and its expansion is not typed)"
     )
   end
 
@@ -3173,7 +3173,7 @@ describe Heucristic::Resolve::Receiver, "macros reached through a receiver's typ
 
   it "finds a macro in a module the receiver's type extends" do
     receiver_of_size(source, "Failure.from_errno(\"x\").size").should eq(
-      "unknown (macro: `from_errno` is a macro; its expansion is not typed)"
+      "unknown (macro: `from_errno` is a macro and its expansion is not typed)"
     )
   end
 
@@ -3601,7 +3601,7 @@ describe Heucristic::Resolve::Receiver, "macro expansions" do
 
   it "says the macro is untyped when no expansion is known" do
     receiver_of_size(source, %(make("a").size)).should eq(
-      "unknown (macro: `make` is a macro; its expansion is not typed)"
+      "unknown (macro: `make` is a macro and its expansion is not typed)"
     )
   end
 end

@@ -8,7 +8,7 @@ module Heucristic
       include Kebab::Parseable
 
       @[Kebab::Option(
-        description: "Accepted for editors that pass it; stdio is the only transport",
+        description: "Accepted for editors that pass it, stdio is the only transport",
       )]
       getter? stdio : Bool = false
 

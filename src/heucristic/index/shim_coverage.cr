@@ -16,8 +16,8 @@ module Heucristic
         return if checked.value.major == installed.value.major &&
                   checked.value.minor == installed.value.minor
 
-        "shims were checked against Crystal #{CHECKED}, this project uses #{installed.value}; " \
-        "stdlib return types may differ"
+        "shims were checked against Crystal #{CHECKED}, this project uses #{installed.value}. " \
+        "Stdlib return types may differ"
       end
     end
   end

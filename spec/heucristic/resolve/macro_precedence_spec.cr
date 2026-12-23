@@ -1,6 +1,6 @@
 require "../../spec_helper"
 
-private MACRO_UNKNOWN = "unknown (macro: `key` is a macro; its expansion is not typed)"
+private MACRO_UNKNOWN = "unknown (macro: `key` is a macro and its expansion is not typed)"
 
 describe Heucristic::Resolve::MacroPrecedence do
   it "types a call to a macro in an included module over a def in the superclass" do

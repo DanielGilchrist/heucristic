@@ -51,15 +51,20 @@ module Heucristic
             "#{outstanding.sum(&.calls)} of #{Counted.of(calls, "call", "calls")}"
           end
         held = fixes.size - outstanding.size
-        text += "; #{held} baselined" unless held.zero?
+        text += ", #{held} baselined" unless held.zero?
         @io << paint(text, :heading) << '\n'
       end
 
       def stale(keys : Array(Key)) : Nil
         return if keys.empty?
 
-        text = keys.size == 1 ? "1 baselined row is fixed" : "#{keys.size} baselined rows are fixed"
-        @io << paint("#{text}; run --update-baseline", :quiet) << '\n'
+        text =
+          if keys.size == 1
+            "1 baselined row is fixed, run --update-baseline to drop it"
+          else
+            "#{keys.size} baselined rows are fixed, run --update-baseline to drop them"
+          end
+        @io << paint(text, :quiet) << '\n'
       end
 
       def skipped(file : Disk::Unreadable) : Nil

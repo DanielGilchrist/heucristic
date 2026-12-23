@@ -946,7 +946,7 @@ describe Heucristic::Server::Loop, "macro expansion" do
     client.open(URI_A, "Command.parse(ARGV)\n")
     client.await_diagnostics
     hover_text(client.hover(URI_A, 0, 9)).to_s.should contain(
-      "no `parse` indexed on Command.class; macros could not be expanded (undefined constant"
+      "no `parse` indexed on Command.class (macros could not be expanded: undefined constant"
     )
     client.shutdown
   end

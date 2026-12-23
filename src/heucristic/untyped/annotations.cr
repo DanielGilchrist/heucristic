@@ -65,7 +65,7 @@ module Heucristic
         return "" unless section.shim?
 
         place = gap.place
-        "; defined at #{@roots.shown(place.path)}:#{place.line}"
+        ", defined at #{@roots.shown(place.path)}:#{place.line}"
       end
 
       private def calls(gap : Gap) : String

@@ -31,9 +31,9 @@ describe Heucristic::Untyped::Annotations do
     machine(UntypedFixture.surveyed(UntypedFixture::PROJECT), :github).should eq(
       "::error file=src/app.cr,line=10,col=7::Counter#label has no return type (3 calls)\n" \
       "::error file=src/app.cr,line=19,col=9::Tally#measure has no return type: " \
-      "add a shim in shims/ (4 calls; defined at tally.cr:6)\n" \
+      "add a shim in shims/ (4 calls, defined at tally.cr:6)\n" \
       "::error file=src/app.cr,line=3,col=20::Tally.size_of has no return type: " \
-      "add a shim in shims/ (1 call; defined at tally.cr:2)\n" \
+      "add a shim in shims/ (1 call, defined at tally.cr:2)\n" \
       "::error file=src/app.cr,line=3,col=5::@count in Counter needs a declared type (1 call)\n"
     )
   end
@@ -42,7 +42,7 @@ describe Heucristic::Untyped::Annotations do
     report = UntypedFixture.surveyed("def run(shard : Shard)\n  shard.size\nend\n")
     machine(report, :github).should eq(
       "::error file=src/app.cr,line=2,col=9::Shard#size has no return type: add a shim in shims/ " \
-      "(1 call; defined at lib/shard/shard.cr:2)\n"
+      "(1 call, defined at lib/shard/shard.cr:2)\n"
     )
   end
 

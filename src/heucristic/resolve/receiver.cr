@@ -1461,7 +1461,7 @@ module Heucristic
 
         Unknown.new(
           :cycle,
-          "#{name} widens on every pass (#{seed} then #{typed}); declare its type",
+          "#{name} widens on every pass (#{seed} then #{typed}), so declare its type",
         )
       end
 

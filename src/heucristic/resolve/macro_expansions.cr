@@ -62,7 +62,7 @@ module Heucristic
         expanded = expanded_result(call, frame)
         return expanded if expanded
 
-        Unknown.new(:macro, "`#{call.name}` is a macro; its expansion is not typed")
+        Unknown.new(:macro, "`#{call.name}` is a macro and its expansion is not typed")
       end
 
       def assigning(name : String, context : Syntax::Context, facts : BodyFacts?) : String?
