@@ -6,6 +6,9 @@ private PRELUDE = <<-CR
     def +(other : Float64) : Float64
     end
 
+    def -(other : Int32) : Int32
+    end
+
     def -(other : Float64) : Float64
     end
 
@@ -23,6 +26,12 @@ private PRELUDE = <<-CR
   end
 
   struct Float64
+    def +(other : Float64) : Float64
+    end
+
+    def /(other : Int32) : Float64
+    end
+
     def *(other : Int32) : Float64
     end
   end
@@ -142,9 +151,22 @@ describe Heucristic::Resolve::Receiver, "a variable captured by a proc or a kept
       %(d = 1; pr = -> { d; nil }; d = "s"; pr = -> { d.size; nil }),
       ["Int32 | String"]
     ),
+    SizedAs.new("d = 1; pr = -> { d += 1.5; d.size; nil }; d.size",
+      ["Float64 | Int32", "Float64 | Int32"]),
+    SizedAs.new("d = 1; pr = -> { d -= 1; nil }; d.size", ["Int32"]),
+    SizedAs.new("d = 1; pr = -> { d /= 2; nil }; d.size", ["Float64 | Int32"]),
+    SizedAs.new("d = nil; pr = -> { d ||= 1; nil }; d.size", ["Int32 | Nil"]),
+    SizedAs.new(%(d = 1; pr = -> { d &&= "s"; nil }; d.size), ["Int32 | String"]),
+    SizedAs.new("d = 1; keep { d += 1.5; 1 }; d.size", ["Float64 | Int32"]),
   ].each do |row|
     it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
       size_receivers(PRELUDE, row.body).should eq(row.types)
     end
+  end
+
+  it "gives up on a variable that widens every time it is assigned" do
+    size_receivers(PRELUDE, "d = 1; pr = -> { d = [d]; nil }; d.size").should eq([
+      "unknown (cycle: d widens every time it is assigned, so declare its type)",
+    ])
   end
 end

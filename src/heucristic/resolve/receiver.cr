@@ -48,6 +48,8 @@ module Heucristic
       DEPTH_LIMIT = 48
       MEMO_PASSES =  4
 
+      WIDENING_PASSES = 4
+
       PROC_REASON = "a proc's type comes from its body, which is not inferred"
 
       BE_NIL_EXPECTATION = Index::Public.new("Spec::BeNilExpectation")
@@ -1248,12 +1250,29 @@ module Heucristic
         seed = @unions.union(values)
         return seed if deferred.empty? || seed.is_a?(Unknown)
 
-        seeded_frame = frame.with_locals(seeded(frame.locals, name, seed))
-        deferred.each do |assignment|
-          typed = type_of(assignment.value, assigned_at(assignment, prefix, seeded_frame))
-          values << settled(name, seed, assignment.value, typed)
+        widened(name, seed, deferred, prefix, frame)
+      end
+
+      private def widened(
+        name : String,
+        seed : Resolution,
+        assignments : Array(Closures::Assignment),
+        prefix : Array(Crystal::ASTNode),
+        frame : Frame,
+      ) : Resolution
+        current = seed
+        WIDENING_PASSES.times do
+          seeded_frame = frame.with_locals(seeded(frame.locals, name, current))
+          values = [current] of Resolution
+          assignments.each do |assignment|
+            values << type_of(assignment.value, assigned_at(assignment, prefix, seeded_frame))
+          end
+          grown = @unions.union(values)
+          return grown if grown.is_a?(Unknown) || grown == current
+
+          current = grown
         end
-        @unions.union(values)
+        Unknown.new(:cycle, "#{name} widens every time it is assigned, so declare its type")
       end
 
       private def read_unset?(
