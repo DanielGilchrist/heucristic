@@ -226,16 +226,7 @@ module Heucristic
         in Crystal::Case
           case_exits(statement)
         in Crystal::ExceptionHandler
-          rescues = statement.rescues || Array(Crystal::Rescue).new
-          if rescues.all? { |handler| exits?(handler.body) } && statement.else.nil?
-            walk_within(statement.body)
-          elsif settles?(statement.body) &&
-                rescues.all? { |handler| settled_or_exits?(handler.body) }
-            values = reassignments_within(statement)
-            @steps << Reassigned.new(values, here, true) unless values.empty?
-          else
-            nested(statement)
-          end
+          handled(statement)
         in Crystal::While
           nested(statement)
           condition(statement.cond, false) unless Escapes.breaks?(statement.body)
@@ -278,6 +269,28 @@ module Heucristic
         flow.collect(cond, positive, here)
         flow.walk(body, here(body)) if body
         flow.steps
+      end
+
+      private def handled(statement : Crystal::ExceptionHandler) : Nil
+        rescues = statement.rescues || Array(Crystal::Rescue).new
+        returning = rescues.reject { |handler| exits?(handler.body) }
+        otherwise = statement.else
+        if returning.empty? && otherwise.nil?
+          walk_within(statement.body)
+        elsif undeclared? && settles?(statement.body) &&
+              rescues.all? { |handler| settled_or_exits?(handler.body) }
+          values = reassignments_within(statement)
+          @steps << Reassigned.new(values, here, true) unless values.empty?
+        else
+          nested(statement.body)
+          returning.each { |handler| nested(handler) }
+          nested(otherwise) if otherwise
+        end
+        statement.ensure.try { |body| walk_within(body) }
+      end
+
+      private def undeclared? : Bool
+        @steps.none? { |step| Narrowing.assigning?(step) } && !parameter_in_prefix?
       end
 
       private def case_exits(statement : Crystal::Case) : Nil
@@ -373,8 +386,11 @@ module Heucristic
       private def handler_branch(parent : Crystal::ExceptionHandler, child : Crystal::ASTNode) : Nil
         return if parent.body.same?(child)
 
-        values = reassignments_within(parent.body)
-        @steps << Reassigned.new(values, here(parent, parent.body)) unless values.empty?
+        nested(parent.body)
+        return unless parent.ensure.same?(child)
+
+        parent.rescues.try &.each { |handler| nested(handler) }
+        parent.else.try { |otherwise| nested(otherwise) }
       end
 
       private def case_branch(parent : Crystal::Case, child : Crystal::ASTNode) : Nil

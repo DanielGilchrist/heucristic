@@ -81,6 +81,30 @@ describe Heucristic::Resolve::Receiver, "a variable tested by a loop" do
   end
 end
 
+describe Heucristic::Resolve::Receiver, "a variable assigned around a rescue" do
+  [
+    SizedAs.new(%(d = 1; begin; d = "s"; rescue; d = nil; end; d.size), ["Int32 | Nil | String"]),
+    SizedAs.new(
+      %(d = 1; begin; d = "s"; rescue; d = 'c'; else; d = 1.5; end; d.size),
+      ["Char | Float64 | Int32 | String"]
+    ),
+    SizedAs.new(
+      %(d = 1; begin; d = "s"; ensure; d.size; d = 'c'; end; d.size),
+      ["Int32 | String", "Char"]
+    ),
+    SizedAs.new("d = 1; begin; puts; rescue; return; ensure; d = 'c'; end; d.size", ["Char"]),
+    SizedAs.new(
+      %(d = 1; begin; d = "s"; rescue ArgumentError; d = 'c'; rescue; return; end; d.size),
+      ["Char | Int32 | String"]
+    ),
+    SizedAs.new(%(d = 1; begin; d = "s"; rescue; return; end; d.size), ["String"]),
+  ].each do |row|
+    it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "an assignment inside another expression" do
   [
     SizedAs.new("d = maybe(n); d || return; d.size", ["Int32 | String"]),
