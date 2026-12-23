@@ -5075,7 +5075,7 @@ private SUBTYPE_OVERLOADS = <<-CR
 
   def go(
     base : Base, object : Object?, marked : Marked, printer : Printer, loud : Loud,
-    other : Other, either : Base | Int32,
+    other : Other, either : Base | Int32, plain : Child | Int32, mixed : Other | Int32,
   ) : Nil
     CALL.size
   end
@@ -5088,6 +5088,8 @@ describe Heucristic::Resolve::Receiver, "overloads that only a subtype of an arg
     "f(marked)"           => "Int32 | Char",
     "f(other)"            => "Char",
     "f(either)"           => "Int32 | Char",
+    "f(plain)"            => "Int32 | Char",
+    "f(mixed)"            => "Char",
     "m(base)"             => "Int32 | Char",
     "m(object)"           => "Int32 | Char",
     "m(other)"            => "Char",

@@ -176,7 +176,7 @@ module Heucristic
       ) : Overloads
         cover = covering(receiver, call)
         accepting = cover ? cover.defs : found
-        if accepting.empty? || call.types.none? { |argument| subtyped?(argument) }
+        if accepting.empty? || !separable?(call)
           return Overloads.new(accepting, Array(Index::Def).new, cover)
         end
 
@@ -561,8 +561,9 @@ module Heucristic
             return found if narrower_within(inner, receiver, call, found).settled?
           end
         end
-        found.concat(top_level_subtypes(call)) if call.implicit?
-        found
+        return found unless call.implicit?
+
+        found.concat(top_level(call)).concat(top_level_subtypes(call))
       end
 
       private def narrower_within(
@@ -763,6 +764,12 @@ module Heucristic
 
         @workspace.module?(ancestor) &&
           classes_below(ancestor).any? { |below| descends?(below, type) }
+      end
+
+      private def separable?(call : CallShape) : Bool
+        call.types.any? do |argument|
+          subtyped?(argument) || (call.implicit? && argument.is_a?(UnionRef))
+        end
       end
 
       private def subtyped?(argument : Resolution) : Bool
