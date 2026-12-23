@@ -524,13 +524,20 @@ module Heucristic
         end
 
         locations = uses_of(located, Answer.of(declared))
+        if target.is_a?(Syntax::OnVar) && declared.empty?
+          local_uses(target, located).each do |use|
+            next unless use.access.parameter?
+
+            locations.concat(@references.of_argument(target, use.location))
+          end
+        end
         declared.each { |entry| @answerer.locate(entry).try { |location| locations << location } }
         return reply(id, nil) if locations.empty?
 
         edit = @rename.edits(
           locations,
           params.new_name,
-          target.is_a?(Syntax::OnInstanceVar),
+          answer.entries.any?(Index::InstanceVar) || target.is_a?(Syntax::OnInstanceVar),
           answer.entries.any?(Index::Namespace) || target.is_a?(Syntax::OnPath),
         ) { |file| @documents.text(file) }
         if edit.is_a?(Rename::Invalid)
@@ -628,8 +635,15 @@ module Heucristic
         params : LSProtocol::ReferenceParams,
         located : Located,
       ) : Outcome
+        target = located.target
         answer = answer_of(located)
         locations = uses_of(located, answer)
+        if target.is_a?(Syntax::OnVar) && !params.context.include_declaration
+          parameters = local_uses(target, located).select(&.access.parameter?)
+          declared = parameters.compact_map { |use| local_location(use, target, located) }
+          places = declared.map { |location| Place.of(location) }
+          locations.reject! { |location| places.includes?(Place.of(location)) }
+        end
         if params.context.include_declaration
           locations.concat(answer.entries.compact_map { |entry| @answerer.locate(entry) })
         else
@@ -651,9 +665,9 @@ module Heucristic
             return @references.of_entries(answer.entries)
           end
 
-          @references.of_variable(
-            target.name, target.context, located.tree, located.uri, located.text
-          )
+          local_uses(target, located).compact_map do |use|
+            local_location(use, target, located)
+          end
         in Syntax::OnInstanceVar
           owner = target.context.owner
           return Array(LSProtocol::Location).new unless owner.is_a?(Index::Identity)
@@ -662,6 +676,21 @@ module Heucristic
         in Syntax::OnLiteral, Syntax::OnRequire
           Array(LSProtocol::Location).new
         end
+      end
+
+      private def local_uses(target : Syntax::OnVar, located : Located) : Array(Syntax::LocalUse)
+        @references.of_local(target, located.tree, located.text)
+      end
+
+      private def local_location(
+        use : Syntax::LocalUse,
+        target : Syntax::OnVar,
+        located : Located,
+      ) : LSProtocol::Location?
+        span = located.text.span_at(use.location, target.name.size)
+        return unless span
+
+        LSProtocol::Location.new(range: span.to_range, uri: URI.parse(located.uri))
       end
 
       private def hover(request : Protocol::Request) : Outcome

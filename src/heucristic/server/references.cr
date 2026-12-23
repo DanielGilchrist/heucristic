@@ -4,7 +4,8 @@ require "../index/entry"
 require "../resolve/types"
 require "../resolve/receiver"
 require "../syntax/target"
-require "../syntax/variable_uses"
+require "../syntax/local_uses"
+require "../syntax/well_known"
 require "../syntax/instance_var_uses"
 require "./uri"
 require "./reach"
@@ -72,21 +73,39 @@ module Heucristic
         found
       end
 
-      def of_variable(
-        name : String,
-        context : Syntax::Context,
+      def of_local(
+        target : Syntax::OnVar,
         tree : Crystal::ASTNode,
-        uri : String,
         text : Document::Text,
-      ) : Array(LSProtocol::Location)
-        definition = context.def_node
-        body = definition ? definition.body : tree
-        found = Array(LSProtocol::Location).new
-        Syntax::VariableUses.of(body, name).each do |location|
-          span = text.span_at(location, name.size)
-          next unless span
+      ) : Array(Syntax::LocalUse)
+        location = target.location
+        return Array(Syntax::LocalUse).new unless location
 
-          found << LSProtocol::Location.new(range: span.to_range, uri: URI.parse(uri))
+        Syntax::LocalUses.of(tree, text, target.name, location)
+      end
+
+      def of_argument(
+        target : Syntax::OnVar,
+        declared : Crystal::Location,
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        definition = target.context.def_node
+        path = target.context.path
+        return found unless definition && path
+
+        argument = definition.args.find do |candidate|
+          candidate.external_name == target.name && candidate.location == declared
+        end
+        return found unless argument
+
+        entries = @workspace.defs_at(path, definition)
+        entries.map { |entry| called_as(entry) }.uniq!.each do |name|
+          @workspace.call_uses(name).each do |use|
+            given = use.call.named_args.try(&.find(&.name.==(target.name)))
+            next unless given && reach(use, entries).reaches?
+
+            add(found, use.sites, given.location, target.name.size)
+          end
         end
         found
       end
@@ -101,6 +120,12 @@ module Heucristic
           end
         end
         found
+      end
+
+      private def called_as(entry : Index::Def) : String
+        return entry.name unless Syntax::WellKnown::Initialize.named?(entry.name)
+
+        Syntax::WellKnown::New.method_name
       end
 
       private def reach(use : Index::CallUse, entries : Array(Index::Def)) : Reach
