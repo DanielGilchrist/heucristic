@@ -150,6 +150,34 @@ module Heucristic
         @extended.clear
       end
 
+      def reached_by_subtypes(receiver : Resolution, call : CallShape) : Array(Index::Def)
+        if receiver.is_a?(UnionRef)
+          return receiver.members.flat_map { |member| reached_by_subtypes(member, call) }.uniq!
+        end
+
+        reach = reach_of(receiver)
+        found = Array(Index::Def).new
+        return found if reach.nil? || constructing?(reach, call)
+
+        levels(reach.type).each do |level|
+          settled = false
+          @workspace.each_named(call.name, level) do |entry|
+            next unless reach.reaches?(entry) && own?(entry, call.caller_path)
+            next unless call.accepts?(entry)
+
+            if compatible?(entry, call, receiver)
+              settled = true
+            elsif rejected_argument(entry, call, :subtype, receiver).nil?
+              found << entry
+            end
+          end
+          return unredefined(found) if settled
+        end
+        return unredefined(found) unless call.implicit?
+
+        found.concat(top_level_subtypes(call))
+      end
+
       def class_macros(receiver : Resolution, call : CallShape) : Array(Index::MacroDef)
         found = Array(Index::MacroDef).new
         return found unless receiver.is_a?(MetaRef)
@@ -331,7 +359,9 @@ module Heucristic
           expected = @types.resolve_lexically(restriction, scope)
           next if admits?(expected, argument, admission)
           next if admission.check? && argument.is_a?(UnionRef) && call.bound?(index) &&
-                  admits_any?(expected, argument)
+                  admits_any?(expected, argument, admission)
+          next if admission.subtype? && argument.is_a?(UnionRef) &&
+                  admits_any?(expected, argument, admission)
 
           return Rejected.new(index, expected, argument)
         end
@@ -446,8 +476,8 @@ module Heucristic
               ancestor?(argument.identity, restriction.identity) ||
               autocast?(argument, restriction) ||
               (admission.check? && widens?(argument, restriction)) ||
-              (admission.check? && descends?(restriction.identity, argument.identity)) ||
-              (admission.check? && included_below?(argument.identity, restriction.identity))
+              (!admission.overload? && descends?(restriction.identity, argument.identity)) ||
+              (!admission.overload? && included_below?(argument.identity, restriction.identity))
           in UnionRef then false
           in MetaRef
             restriction.is?(:class) || restriction.is?(:object) || restriction.is?(:value) ||
@@ -636,9 +666,13 @@ module Heucristic
         true
       end
 
-      private def admits_any?(expected : Resolution, argument : UnionRef) : Bool
+      private def admits_any?(
+        expected : Resolution,
+        argument : UnionRef,
+        admission : Admission,
+      ) : Bool
         argument.members.any? do |member|
-          member.is_a?(Unknown) || admits?(expected, member, :check)
+          member.is_a?(Unknown) || admits?(expected, member, admission)
         end
       end
 
@@ -863,6 +897,15 @@ module Heucristic
 
         found = class_methods(of.identity, call)
         found.empty? ? instance_methods(CoreType::Class.identity, call) : found
+      end
+
+      private def top_level_subtypes(call : CallShape) : Array(Index::Def)
+        reached = @workspace.named(call.name).select do |entry|
+          entry.owner.is_a?(Index::TopLevel) && entry.visible_from?(call.caller_path) &&
+            own?(entry, call.caller_path) && call.accepts?(entry) &&
+            !compatible?(entry, call) && rejected_argument(entry, call, :subtype).nil?
+        end
+        unredefined(reached)
       end
 
       private def top_level(call : CallShape) : Array(Index::Def)

@@ -302,7 +302,10 @@ module Heucristic
 
       def implementations(receiver : Resolved, shape : Methods::CallShape) : Array(Index::Def)
         found = @methods.dispatch(receiver, shape).dup
-        return found if found.empty? || !receiver.is_a?(TypeRef)
+        return found if found.empty?
+
+        found.concat(@methods.reached_by_subtypes(receiver, shape)).uniq!
+        return found unless receiver.is_a?(TypeRef)
 
         if @workspace.module?(receiver.identity)
           return found if @methods.generic?(receiver) && found.none?(&.abstract_def)

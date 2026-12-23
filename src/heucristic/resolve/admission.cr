@@ -3,6 +3,7 @@ module Heucristic
     enum Admission
       Overload
       Check
+      Subtype
     end
   end
 end
