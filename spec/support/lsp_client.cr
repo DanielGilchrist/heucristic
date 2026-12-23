@@ -58,6 +58,8 @@ class LspClient
     defines : Array(String)? = nil,
     watch_files : Bool = false,
     untyped : Bool? = nil,
+    inlay_hints : Bool? = nil,
+    refresh_hints : Bool = false,
   ) : Heucristic::Protocol::Response
     options = Hash(String, Bool | String | Array(String)).new
     options["stdlib"] = stdlib
@@ -66,13 +68,17 @@ class LspClient
     options["ameba"] = ameba unless ameba.nil?
     options["deadCode"] = dead_code unless dead_code.nil?
     options["untyped"] = untyped unless untyped.nil?
+    options["inlayHints"] = inlay_hints unless inlay_hints.nil?
     options["defines"] = defines unless defines.nil?
     response = request(:initialize, {
       "processId"    => nil,
       "rootUri"      => "file://#{root}",
       "capabilities" => {
         "window"    => {"workDoneProgress" => progress},
-        "workspace" => {"didChangeWatchedFiles" => {"dynamicRegistration" => watch_files}},
+        "workspace" => {
+          "didChangeWatchedFiles" => {"dynamicRegistration" => watch_files},
+          "inlayHint"             => {"refreshSupport" => refresh_hints},
+        },
       },
       "initializationOptions" => options,
     })
@@ -125,6 +131,15 @@ class LspClient
 
   def signature_help(uri : String, line : Int32, character : Int32) : Heucristic::Protocol::Response
     request(:signature_help, position_params(uri, line, character))
+  end
+
+  def inlay_hints(uri : String, first : Int32, last : Int32) : Heucristic::Protocol::Response
+    request(:inlay_hint, {
+      "textDocument" => {"uri" => uri},
+      "range"        => {
+        "start" => {"line" => first, "character" => 0}, "end" => {"line" => last, "character" => 0},
+      },
+    })
   end
 
   def rename(

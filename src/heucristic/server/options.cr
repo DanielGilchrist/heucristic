@@ -1,5 +1,7 @@
 require "json"
+require "lsprotocol"
 require "../index/loader"
+require "./inlay_setting"
 require "./linter"
 require "./linter_auto"
 require "./linter_configured"
@@ -46,6 +48,16 @@ module Heucristic
 
       def untyped(raw : JSON::Any?) : UntypedWarnings
         field(raw, "untyped").try(&.as_bool?) ? UntypedWarnings::On : UntypedWarnings::Off
+      end
+
+      def inlay_hints(
+        raw : JSON::Any?,
+        capabilities : LSProtocol::ClientCapabilities,
+      ) : InlaySetting
+        return InlaySetting::Off unless field(raw, "inlayHints").try(&.as_bool?)
+
+        supported = capabilities.workspace.try(&.inlay_hint).try(&.refresh_support)
+        supported ? InlaySetting::Refreshed : InlaySetting::On
       end
 
       def stdlib?(raw : JSON::Any?) : Bool

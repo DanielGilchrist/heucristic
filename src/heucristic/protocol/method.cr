@@ -21,6 +21,8 @@ module Heucristic
       Completion
       SignatureHelp
       Rename
+      InlayHint
+      InlayHintRefresh
       WorkspaceSymbol
       DocumentFormatting
       CodeAction
@@ -52,6 +54,8 @@ module Heucristic
         in .completion?                then LSProtocol::TEXT_DOCUMENT_COMPLETION
         in .signature_help?            then LSProtocol::TEXT_DOCUMENT_SIGNATURE_HELP
         in .rename?                    then LSProtocol::TEXT_DOCUMENT_RENAME
+        in .inlay_hint?                then LSProtocol::TEXT_DOCUMENT_INLAY_HINT
+        in .inlay_hint_refresh?        then LSProtocol::WORKSPACE_INLAY_HINT_REFRESH
         in .workspace_symbol?          then LSProtocol::WORKSPACE_SYMBOL
         in .document_formatting?       then LSProtocol::TEXT_DOCUMENT_FORMATTING
         in .code_action?               then LSProtocol::TEXT_DOCUMENT_CODE_ACTION

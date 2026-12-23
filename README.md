@@ -64,6 +64,7 @@ Find references looks across the whole project
 - Signature help while you type a call, with every overload and the parameter you are on. The overload your arguments fit is picked first.
 - Find references and rename.
 - Document and workspace symbols.
+- Inlay hints for the types of locals and block parameters, off by default (see `inlayHints` in [Neovim](#neovim)).
 - Quick fixes: add the missing branches of a `case ... in`, implement missing abstract methods, and add a return type to a method when every value it returns has a known type.
 
 ## Install
@@ -119,6 +120,7 @@ Optional `init_options`:
 | `semantic` | Path to `heucristic-semantic` if it isn't next to the server |
 | `indexWorkers` | Threads indexing the workspace at startup, default `2`. More threads mostly wait on the garbage collector's allocation lock, so raising it rarely helps |
 | `untyped` | `true` warns on each call in `src/` that heucristic can't type because of a missing return type or instance variable type (see [Finding untyped calls](#finding-untyped-calls)). Default `false` |
+| `inlayHints` | `true` shows the type of each local and block parameter beside it, unless the value already says it, like `Drink.new`. Unknown types show nothing. Default `false`. In Neovim, also call `vim.lsp.inlay_hint.enable()` |
 
 ## Trade-offs
 

@@ -47,6 +47,8 @@ require "./format_result"
 require "./fixer"
 require "./fix_result"
 require "./fixes"
+require "./inlay_hints"
+require "./inlay_setting"
 require "./notice"
 require "./indexed_payload"
 require "./published"
@@ -101,6 +103,8 @@ module Heucristic
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
         @symbols = Symbols.new(@workspace)
         @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
+        @inlay_hints = InlayHints.new(@workspace, @receiver)
+        @inlay = InlaySetting::Off
         @fixes = Fixes.new(@types, @receiver)
         @signatures = Signatures.new(@workspace, @methods, @receiver)
         @watched = WatchedFiles.new(@workspace, @receiver, @caches)
@@ -130,12 +134,13 @@ module Heucristic
         in .completion?          then completion(request)
         in .signature_help?      then signature_help(request)
         in .rename?              then rename(request)
+        in .inlay_hint?          then inlay_hints(request)
         in .workspace_symbol?    then workspace_symbols(request)
         in .document_formatting? then formatting(request)
         in .code_action?         then code_action(request)
         in .initialized?, .exit?, .did_open?, .did_change?, .did_close?, .did_save?,
            .did_change_watched_files?, .publish_diagnostics?, .progress?,
-           .work_done_progress_create?, .register_capability?
+           .work_done_progress_create?, .register_capability?, .inlay_hint_refresh?
           error(
             request.id,
             Protocol::Encoder::INVALID_REQUEST,
@@ -159,7 +164,7 @@ module Heucristic
         in .initialize?, .shutdown?, .hover?, .definition?, .references?, .document_symbol?,
            .completion?, .signature_help?, .rename?, .workspace_symbol?, .document_formatting?,
            .code_action?, .publish_diagnostics?, .progress?, .work_done_progress_create?,
-           .register_capability?
+           .register_capability?, .inlay_hint?, .inlay_hint_refresh?
           Log.info("#{notification.method} arrived as a notification and was ignored")
           Silence.new
         end
@@ -204,6 +209,7 @@ module Heucristic
             @workspace.size, @shims.size, event.elapsed.total_milliseconds.round
           ),
         ))
+        refresh_hints
         @macros.indexed(@root, @semantic)
         @compiler.start(@root, @executable)
       end
@@ -274,6 +280,7 @@ module Heucristic
         @semantic = Options.semantic(params.initialization_options)
         @executable = Options.compiler(params.initialization_options)
         @untyped = Options.untyped(params.initialization_options)
+        @inlay = Options.inlay_hints(params.initialization_options, params.capabilities)
         @linter.configure(Options.ameba(params.initialization_options))
         defines = Options.defines(params.initialization_options)
         @macros.defines(defines)
@@ -308,6 +315,7 @@ module Heucristic
             workspace_symbol_provider: true,
             document_formatting_provider: true,
             code_action_provider: true,
+            inlay_hint_provider: @inlay.shown?,
           ),
           server_info: LSProtocol::ServerInfo.new(name: "heucristic", version: VERSION),
         ))
@@ -460,6 +468,7 @@ module Heucristic
       end
 
       private def sweep : Nil
+        refresh_hints
         @sweep += 1
         generation = @sweep
         paths = Array(String).new
@@ -563,6 +572,30 @@ module Heucristic
         return reply(request.id, nil) if offset.is_a?(Document::OutOfRange)
 
         reply(request.id, @signatures.help(document.text, offset, @documents.path(document)))
+      end
+
+      private def inlay_hints(request : Protocol::Request) : Outcome
+        params = DecodedParams.decode(request.params, LSProtocol::InlayHintParams)
+        return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
+
+        document = @documents[params.text_document.uri.to_s]
+        return reply(request.id, nil) unless document.is_a?(Document::Open) && @inlay.shown?
+
+        sites = @workspace.sites(@documents.path(document))
+        return reply(request.id, nil) unless sites && sites.text.source == document.text.source
+
+        lines = (params.range.start.line.to_i32 + 1)..(params.range.end.line.to_i32 + 1)
+        reply(request.id, @inlay_hints.in_lines(sites, lines))
+      end
+
+      private def refresh_hints : Nil
+        case @inlay
+        in .off?, .on? then nil
+        in .refreshed?
+          @transport.send(Protocol::Encoder.request(
+            InlayHints::REFRESH, Protocol::Method::InlayHintRefresh, nil
+          ))
+        end
       end
 
       private def document_symbols(request : Protocol::Request) : Outcome
