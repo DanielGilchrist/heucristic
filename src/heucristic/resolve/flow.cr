@@ -5,6 +5,7 @@ require "./local_assignments"
 require "./reassignment"
 require "./body_facts"
 require "./block_inputs"
+require "./case_tests"
 require "./escapes"
 require "./repeated"
 
@@ -77,6 +78,7 @@ module Heucristic
         case cond
         in Crystal::Path, Crystal::Generic then cond
         in Crystal::NilLiteral             then Crystal::Path.global(CoreType::Nil.type_name)
+        in Crystal::IsA                    then cond.const if cond.obj.is_a?(Crystal::ImplicitObj)
         in Crystal::ASTNode                then nil
         end
       end
@@ -316,49 +318,25 @@ module Heucristic
       private def case_statement(statement : Crystal::Case) : Nil
         subject = unwrapped(statement.cond)
         guard(subject) if subject
-        tests = tests?(subject)
+        tests = CaseTests.of(subject, @name)
         otherwise = statement.else
         assigns = statement.whens.any? { |branch| assigns?(branch) } ||
                   (!otherwise.nil? && assigns?(otherwise))
-        return merged_case(statement, tests) if assigns
-
-        excluded_by_exits(statement) if tests
+        exits = tests.tested? && statement.whens.any? { |branch| exits?(branch.body) }
+        merged_case(statement, tests) if assigns || exits
       end
 
-      private def tests?(subject : Crystal::ASTNode?) : Bool
-        subject = subject.target if subject.is_a?(Crystal::Assign)
-        subject.is_a?(Crystal::Var) && subject.name == @name
-      end
-
-      private def excluded_by_exits(statement : Crystal::Case) : Nil
-        excluded = Array(Crystal::ASTNode).new
-        statement.whens.each do |branch|
-          next unless exits?(branch.body)
-
-          types = type_conditions(branch.conds)
-          return unless types
-
-          excluded.concat(types)
-        end
-        @steps << IsA.new(excluded, false) unless excluded.empty?
-      end
-
-      private def merged_case(statement : Crystal::Case, tests : Bool) : Nil
+      private def merged_case(statement : Crystal::Case, tests : CaseTests) : Nil
         paths = Array(Array(Step)).new(statement.whens.size + 1)
         earlier = Array(Step).new
         statement.whens.each do |branch|
           inside(branch) { earlier.concat(assigned_by(branch)) }
           taken = earlier.dup
-          types = tests ? type_conditions(branch.conds) : nil
-          taken << IsA.new(types, true) if types
+          taken.concat(tests.taken(branch.conds))
           unless exits?(branch.body)
             paths << continued(taken, branch.body, here(branch, branch.body))
           end
-          next unless tests
-
-          branch.conds.each do |cond|
-            Flow.tested_type(cond).try { |type| earlier << IsA.new([type], false) }
-          end
+          earlier.concat(tests.passed(branch.conds))
         end
         otherwise = statement.else
         if otherwise
@@ -476,27 +454,11 @@ module Heucristic
           inside(branch) { @steps.concat(assigned_by(branch)) }
           break if branch.same?(child)
         end
-        return unless tests?(subject)
+        tests = CaseTests.of(subject, @name)
+        parent.whens.each do |branch|
+          return @steps.concat(tests.taken(branch.conds)) if branch.same?(child)
 
-        if (taken = parent.whens.find(&.same?(child)))
-          earlier = Array(Crystal::ASTNode).new
-          parent.whens.each do |branch|
-            break if branch.same?(taken)
-
-            branch.conds.each { |cond| Flow.tested_type(cond).try { |type| earlier << type } }
-          end
-          earlier.each { |type| @steps << IsA.new([type], false) }
-          types = type_conditions(taken.conds)
-          @steps << IsA.new(types, true) if types
-        elsif parent.else.same?(child)
-          all = Array(Crystal::ASTNode).new
-          parent.whens.each do |branch|
-            types = type_conditions(branch.conds)
-            return unless types
-
-            all.concat(types)
-          end
-          @steps << IsA.new(all, false)
+          @steps.concat(tests.passed(branch.conds))
         end
       end
 
@@ -510,17 +472,6 @@ module Heucristic
 
           guard(argument) if assigns?(argument)
         end
-      end
-
-      private def type_conditions(conds : Array(Crystal::ASTNode)) : Array(Crystal::ASTNode)?
-        types = Array(Crystal::ASTNode).new(conds.size)
-        conds.each do |cond|
-          type = Flow.tested_type(cond)
-          return unless type
-
-          types << type
-        end
-        types
       end
 
       private def condition(cond : Crystal::ASTNode, positive : Bool) : Nil

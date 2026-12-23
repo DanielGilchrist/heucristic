@@ -388,8 +388,8 @@ describe Heucristic::Resolve::Receiver, "implicit case objects" do
     end
     CR
 
-  it "types the implicit object of a when branch as the case subject" do
-    receiver_of_size(source, "when .size then 4").should eq("String | Nil")
+  it "types the implicit object of a when branch as what earlier branches leave" do
+    receiver_of_size(source, "when .size then 4").should eq("String")
     lines = source.lines
     line = lines.index!(&.includes?("when .small?")) + 1
     receiver_at(source, line, lines[line - 1].index!("small?") + 1).should eq("Kind")
