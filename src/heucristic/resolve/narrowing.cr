@@ -50,7 +50,7 @@ module Heucristic
         kept = UnionRef.members_of(current).select do |member|
           member.is_a?(Unknown) || falsey_member?(member)
         end
-        UnionRef.join(kept)
+        kept.empty? ? current : UnionRef.join(kept)
       end
 
       def typed_as(
