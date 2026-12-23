@@ -3,6 +3,7 @@ require "../document/span"
 require "../syntax/type_reader"
 require "../syntax/well_known"
 require "./assignable_parameters"
+require "./assigned_in"
 require "./origin"
 require "./identity"
 require "./shared_record"
@@ -20,13 +21,6 @@ module Heucristic
       expression : Crystal::ASTNode? = nil,
       initialized : Bool = false,
       assigned_in : AssignedIn = AtTypeLevel.new do
-      record AtTypeLevel
-      record InInitialize
-      record InMethod
-      record ReadsMethod, signature : Crystal::Def
-
-      alias AssignedIn = AtTypeLevel | InInitialize | InMethod | ReadsMethod
-
       def self.build(
         name : String,
         owner : Identity,

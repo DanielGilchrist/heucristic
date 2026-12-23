@@ -213,10 +213,8 @@ module Heucristic
       private def signature_of(entry : Index::InstanceVar) : Crystal::Def?
         place = entry.assigned_in
         case place
-        in Index::InstanceVar::ReadsMethod then place.signature
-        in Index::InstanceVar::AtTypeLevel, Index::InstanceVar::InInitialize,
-           Index::InstanceVar::InMethod
-          nil
+        in Index::ReadsMethod                                       then place.signature
+        in Index::AtTypeLevel, Index::InInitialize, Index::InMethod then nil
         end
       end
 
