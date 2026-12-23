@@ -159,14 +159,17 @@ module Heucristic
         input : Resolution,
         targets : Crystal::Expressions,
         locals : Array(Binding),
+        anchor : Binding::Anchor,
       ) : Nil
         targets.expressions.each_with_index do |target, position|
           if target.is_a?(Crystal::Var)
-            locals << Binding.new(target.name, unpacked_member(input, position, target.name))
+            member = unpacked_member(input, position, target.name)
+            locals << Binding.new(target.name, member, anchor)
           end
           next unless target.is_a?(Crystal::Expressions)
 
-          bind_unpacked(unpacked_member(input, position, "a nested unpacking"), target, locals)
+          member = unpacked_member(input, position, "a nested unpacking")
+          bind_unpacked(member, target, locals, anchor)
         end
       end
 

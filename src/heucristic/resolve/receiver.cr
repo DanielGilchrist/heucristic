@@ -1938,14 +1938,15 @@ module Heucristic
         resolved = restriction.inputs.map { |input| @types.resolve(input, scope) }
         inputs = block_inputs.splatted(resolved, block)
         locals = site.locals.dup
+        anchor = Binding::AtLoop.new(block.object_id)
         block.args.each_with_index do |argument, index|
           input = BlockInputs.collected(block, index, argument.name) || inputs[index]?
           next unless input
 
           unpacked = block.unpacks.try(&.[index]?)
-          next locals << Binding.new(argument.name, input) unless unpacked
+          next locals << Binding.new(argument.name, input, anchor) unless unpacked
 
-          block_inputs.bind_unpacked(input, unpacked, locals)
+          block_inputs.bind_unpacked(input, unpacked, locals, anchor)
         end
         body = block.body
         nexts = Escapes.in(block).nexts
