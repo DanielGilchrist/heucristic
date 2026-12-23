@@ -208,13 +208,21 @@ module Heucristic
                     owners
                   end
         parents.each do |parent|
-          children_of(parent).each do |child|
+          children_of(parent, target).each do |child|
             next unless child.name.starts_with?(prefix)
 
             items << child_item(child)
           end
         end
         items
+      end
+
+      private def out_of_reach?(identity : Index::Identity, target : Syntax::OnPath) : Bool
+        wrapping = @workspace.wrapping_macro(identity)
+        return false unless wrapping
+        return true if target.node.names.size > 1
+
+        target.context.declaring_blocks.none?(&.name.==(wrapping))
       end
 
       private def scope_chain(context : Syntax::Context) : Array(Index::Owner)
@@ -228,7 +236,7 @@ module Heucristic
         chain
       end
 
-      private def children_of(parent : Index::Owner) : Array(Child)
+      private def children_of(parent : Index::Owner, target : Syntax::OnPath) : Array(Child)
         found = Array(Child).new
         prefix = case parent
                  in Index::Identity then "#{parent.name}::"
@@ -237,16 +245,19 @@ module Heucristic
         @workspace.each_file do |file|
           file.namespaces.each do |entry|
             next unless direct_child?(entry.name, prefix)
+            next if out_of_reach?(entry.identity, target)
 
             found << TypeChild.new(entry.name.lchop(prefix), namespace_kind(entry))
           end
           file.constants.each do |entry|
             next unless direct_child?(entry.name, prefix)
+            next if out_of_reach?(entry.identity, target)
 
             found << ConstantChild.new(entry.name.lchop(prefix), entry)
           end
           file.aliases.each do |entry|
             next unless direct_child?(entry.name, prefix)
+            next if out_of_reach?(entry.identity, target)
 
             found << TypeChild.new(entry.name.lchop(prefix), LSProtocol::CompletionItemKind::Class)
           end

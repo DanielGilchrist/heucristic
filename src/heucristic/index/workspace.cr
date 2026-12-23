@@ -40,7 +40,7 @@ module Heucristic
         @macros = Table(String, MacroDef).new
         @macros_by_owner = Table(Owner, MacroDef).new
         @opaque = Table(Identity, OpaqueBody).new
-        @block_types = Table(Identity, BlockType).new
+        @block_members = Table(Identity, BlockMember).new
         @aliases_by_owner = Table(Owner, Alias).new
         @sites = Hash(String, Sites).new
         @private_counts = Hash(String, Int32).new
@@ -227,9 +227,9 @@ module Heucristic
       end
 
       def wrapping_macro(identity : Identity) : String?
-        return unless @block_types.has_key?(identity)
+        return unless @block_members.has_key?(identity)
 
-        @block_types.entries(identity).each do |entry|
+        @block_members.entries(identity).each do |entry|
           return entry.macro_name if wraps_block?(entry.macro_name)
         end
         nil
@@ -317,8 +317,8 @@ module Heucristic
           change.apply(@aliases_by_owner, entry.identity.parent, entry, path)
         end
         file.opaque.each { |entry| change.apply(@opaque, entry.owner, entry, path) }
-        file.block_types.each do |entry|
-          change.apply(@block_types, entry.identity, entry, path)
+        file.block_members.each do |entry|
+          change.apply(@block_members, entry.identity, entry, path)
         end
         file.constants.each do |entry|
           track(entry.identity, change)

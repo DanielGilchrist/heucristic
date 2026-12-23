@@ -49,7 +49,7 @@ module Heucristic
         @macros = Array(MacroDef).new
         @opaque = Array(OpaqueBody).new
         @opaque_blocks = 0
-        @block_types = Array(BlockType).new
+        @block_members = Array(BlockMember).new
         @block_macros = Array(String).new
         @flag_enums = Set(UInt64).new
         @definitions = Array(AssignableParameters).new
@@ -61,7 +61,7 @@ module Heucristic
       def file : File
         File.new(
           @path, @defs, @namespaces, @mixins, @instance_vars, @aliases, @constants, @macros,
-          @opaque, @block_types
+          @opaque, @block_members
         )
       end
 
@@ -227,7 +227,10 @@ module Heucristic
       def visit(node : Crystal::Alias) : Bool
         with_span(node.name) do |span|
           @aliases << Alias.new(
-            identity_for(node.name, node), Syntax::TypeReader.read(node.value), @path, span
+            in_block(identity_for(node.name, node)),
+            Syntax::TypeReader.read(node.value),
+            @path,
+            span,
           )
         end
         false
@@ -466,7 +469,12 @@ module Heucristic
         value = node.value
         with_span(name) do |span|
           @constants << Constant.new(
-            identity_for(name, node), @path, span, value.to_s, Evident.type(value), value
+            in_block(identity_for(name, node)),
+            @path,
+            span,
+            value.to_s,
+            Evident.type(value),
+            value,
           )
         end
         false
@@ -552,7 +560,11 @@ module Heucristic
       private def enter(name : Crystal::Path, declaration : Crystal::ASTNode) : Identity
         identity = identity_for(name, declaration)
         @owners << identity
-        @block_macros.each { |caller| @block_types << BlockType.new(identity, caller, @path) }
+        in_block(identity)
+      end
+
+      private def in_block(identity : Identity) : Identity
+        @block_macros.each { |caller| @block_members << BlockMember.new(identity, caller, @path) }
         identity
       end
 
