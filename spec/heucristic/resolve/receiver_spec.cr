@@ -5256,3 +5256,69 @@ describe Heucristic::Resolve::Receiver, "a method that abstract classes define w
     end
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a class method that subclasses override" do
+  source = <<-CR
+    class Object
+      def class : self.class
+      end
+    end
+
+    abstract class Shape
+      def self.make : Int32
+      end
+
+      def self.label : String
+      end
+
+      def self.new : self
+      end
+    end
+
+    class Square < Shape
+      def self.make : String
+      end
+    end
+
+    class Big < Square
+      def self.make : Char
+      end
+    end
+
+    class Circle < Shape
+    end
+
+    def go(shape : Shape, circle : Circle) : Nil
+      kind = shape.class
+      CALL.size
+    end
+    CR
+
+  {
+    "shape.class.make"  => "Char | Int32 | String",
+    "kind.make"         => "Char | Int32 | String",
+    "shape.class.label" => "String",
+    "circle.class.make" => "Int32",
+    "Shape.make"        => "Int32",
+    "Square.make"       => "String",
+  }.each do |call, type|
+    it "types #{call} (crystal run: #{type})" do
+      found = receiver_of_size(source.sub("CALL", call), "#{call}.size")
+      found.split(" | ").sort!.join(" | ").should eq(type)
+    end
+  end
+
+  it "types a call on a declared class by every subclass that may be passed" do
+    given = source.sub("circle : Circle", "given : Shape.class").sub("CALL", "given.make")
+    receiver_of_size(given, "given.make.size").split(" | ").sort!.should eq(%w[Char Int32 String])
+  end
+
+  it "types a call on self in a class method by the class it is written in" do
+    own = source.sub("def self.label : String", "def self.label : String\n    self.make.size")
+    receiver_of_size(own, "self.make.size").should eq("Int32")
+  end
+
+  it "keeps new on a class value typed as the class itself" do
+    receiver_of_size(source.sub("CALL", "kind.new"), "kind.new.size").should eq("Shape")
+  end
+end

@@ -35,7 +35,7 @@ module Heucristic
       end
     end
 
-    record DispatchVisit, receiver : TypeRef, name : String, arity : Int32 do
+    record DispatchVisit, receiver : TypeRef | MetaRef, name : String, arity : Int32 do
       def cycle : Unknown
         Unknown.new(:cycle, "#{receiver}##{name}/#{arity}")
       end

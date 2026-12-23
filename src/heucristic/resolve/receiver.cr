@@ -13,6 +13,7 @@ require "./precision"
 require "./unify"
 require "./render"
 require "./body_facts"
+require "./class_reach"
 require "./memos"
 require "./visit"
 require "./frame"
@@ -84,7 +85,8 @@ module Heucristic
         block : Crystal::Block?,
         frame : Frame,
         named : Array(Binding) = Array(Binding).new,
-        block_arg : Crystal::ASTNode? = nil do
+        block_arg : Crystal::ASTNode? = nil,
+        class_reach : ClassReach = ClassReach::Exact do
         NONE = new(
           nil,
           Frame.of(Syntax::Context.new(Array(Index::Identity).new, Array(String).new, nil)),
@@ -2132,7 +2134,7 @@ module Heucristic
 
         shape = shape_of(call, frame)
         site = Site.new(
-          call.block, frame, shape.named, call.block_arg
+          call.block, frame, shape.named, call.block_arg, ClassReach.of(call.obj)
         )
         if call.obj.nil? && Syntax::WellKnown::Super.named?(call.name)
           return super_result(call, receiver, shape, site)

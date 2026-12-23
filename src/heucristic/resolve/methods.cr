@@ -255,7 +255,10 @@ module Heucristic
         subclasses(receiver, caller_path) { |type| concrete_descendants(type) }
       end
 
-      def dispatched_subclasses(receiver : TypeRef, caller_path : String?) : Array(Resolved)
+      def dispatched_subclasses(
+        receiver : TypeRef | MetaRef,
+        caller_path : String?,
+      ) : Array(Resolved)
         subclasses(receiver, caller_path) do |type|
           @descendants.of(type).select do |below|
             !abstract_class?(below) || @descendants.extended?(below)

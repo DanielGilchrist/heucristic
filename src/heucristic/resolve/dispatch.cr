@@ -91,8 +91,12 @@ module Heucristic
         forward_receiver(handler, Array(Visit){DefVisit.of(handler)}) if handler
       end
 
-      def overridden?(below : Resolved, receiver : TypeRef, call : Methods::CallShape) : Bool
-        return true unless below.is_a?(TypeRef)
+      def overridden?(
+        below : Resolved,
+        receiver : TypeRef | MetaRef,
+        call : Methods::CallShape,
+      ) : Bool
+        return true unless below.is_a?(TypeRef) && receiver.is_a?(TypeRef)
 
         @methods.defined_between?(below.identity, receiver.identity, call.name)
       end
@@ -225,10 +229,11 @@ module Heucristic
         call : Methods::CallShape,
         site : Receiver::Site,
       ) : Resolution
-        return direct unless receiver.is_a?(TypeRef)
+        return direct if receiver.is_a?(MetaRef) && site.class_reach.exact?
+        return direct unless receiver.is_a?(TypeRef) || receiver.is_a?(MetaRef)
 
-        includes = @workspace.module?(receiver.identity)
-        concrete = if includes
+        includes = receiver.is_a?(TypeRef) && @workspace.module?(receiver.identity)
+        concrete = if includes && receiver.is_a?(TypeRef)
                      concrete_includers(receiver, call.caller_path)
                    else
                      @methods.dispatched_subclasses(receiver, call.caller_path)
@@ -238,7 +243,7 @@ module Heucristic
         key = DispatchVisit.new(receiver, call.name, call.given)
         return key.cycle if site.visiting.includes?(key)
 
-        virtual_only = if includes
+        virtual_only = if includes && receiver.is_a?(TypeRef)
                          !@methods.extends_itself?(receiver.identity)
                        else
                          defs.all?(&.abstract_def)
