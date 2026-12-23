@@ -42,10 +42,10 @@ describe "the semantic helper's site table" do
     end
 
     {
-      {"@seen_count", "::Slice(::Int32)", 39},
-      {"@seen_rate", "::Float64", 39},
-      {"@@seen_top", "::Int32", 39},
-      {"@closed", "::Bool", 38},
+      {"@seen_count", "::Slice(::Int32)", 47},
+      {"@seen_rate", "::Float64", 47},
+      {"@@seen_top", "::Int32", 47},
+      {"@closed", "::Bool", 46},
     }.each do |name, type, line|
       it "declares #{name}, which a macro creates, where the macro is expanded" do
         output = expanded
@@ -55,6 +55,10 @@ describe "the semantic helper's site table" do
         sites.map { |site| lines[site.line - 1].strip }.should eq(["#{name} : #{type}"])
         sites.map(&.expanded_line).should eq([line])
       end
+    end
+
+    it "keeps the body of a def that only reads an instance variable" do
+      expanded.source.to_s.should contain("  def title\n    @title\n  end\n")
     end
 
     it "leaves out variables the index reads from the source" do

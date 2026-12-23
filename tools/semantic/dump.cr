@@ -275,6 +275,7 @@ module Semantic
           @sites << Sites.of(@line + 1, type.to_s, item, @private_files[type]?) if index.zero?
           emit("  #{line.chomp}")
         end
+        Header.body(item.definition).try { |body| emit("    #{body}") }
         emit("  end")
       end
       emit("end")

@@ -29,6 +29,14 @@ module Counted
     @closed = false
   end
 
+  macro needs(declaration)
+    @{{ declaration.var }} : {{ declaration.type }}
+
+    def {{ declaration.var }}
+      @{{ declaration.var }}
+    end
+  end
+
   def close : Nil
     @closed = true
   end
@@ -39,13 +47,16 @@ class Tally(T)
   counts seen
   getter plain = 1
 
-  def initialize(@value : T) : Nil
+  needs title : String
+
+  def initialize(@value : T, @title : String) : Nil
   end
 end
 
 record Row, field : Int32
 
-Tally.new('c').seen_first
+Tally.new('c', "t").title
+Tally.new('c', "t").seen_first
 
 require "shown"
 

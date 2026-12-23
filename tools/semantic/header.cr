@@ -36,6 +36,13 @@ module Semantic
       header.to_s.lines.first.chomp
     end
 
+    def body(definition : Crystal::Def) : String?
+      return if definition.return_type || definition.block_arity || !definition.args.empty?
+
+      body = definition.body
+      body.name if body.is_a?(Crystal::InstanceVar)
+    end
+
     def def(definition : Crystal::Def, metaclass : Bool) : String
       header = Crystal::Def.new(
         definition.name,
