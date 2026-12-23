@@ -14,6 +14,12 @@ module Heucristic
         visitor
       end
 
+      def self.breaks?(body : Crystal::ASTNode) : Bool
+        visitor = new
+        body.accept(visitor)
+        !visitor.breaks.empty?
+      end
+
       def initialize : Nil
         @breaks = Array(Found).new
         @nexts = Array(Found).new

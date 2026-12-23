@@ -5,6 +5,7 @@ require "./local_assignments"
 require "./reassignment"
 require "./body_facts"
 require "./block_inputs"
+require "./escapes"
 
 module Heucristic
   module Resolve
@@ -237,10 +238,10 @@ module Heucristic
           end
         in Crystal::While
           nested(statement)
-          condition(statement.cond, false)
+          condition(statement.cond, false) unless Escapes.breaks?(statement.body)
         in Crystal::Until
           nested(statement)
-          condition(statement.cond, true)
+          condition(statement.cond, true) unless Escapes.breaks?(statement.body)
         in Crystal::Call
           evaluated(statement)
         in Crystal::ArrayLiteral, Crystal::TupleLiteral

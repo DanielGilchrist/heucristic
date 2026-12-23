@@ -58,6 +58,29 @@ describe Heucristic::Resolve::Receiver, "a compound assignment" do
   end
 end
 
+describe Heucristic::Resolve::Receiver, "a variable tested by a loop" do
+  [
+    SizedAs.new(
+      "d = maybe(n); while d; break if n == 1; d = maybe(n); end; d.size",
+      ["Int32 | Nil | String"]
+    ),
+    SizedAs.new(
+      "d = maybe(n); until d; break if n == 1; d = maybe(n); end; d.size",
+      ["Int32 | Nil | String"]
+    ),
+    SizedAs.new("d = maybe(n); while d; d = maybe(n); end; d.size", ["Nil"]),
+    SizedAs.new("d = maybe(n); while d; [1].each { break }; d = maybe(n); end; d.size", ["Nil"]),
+    SizedAs.new(
+      "d = maybe(n); while d; while true; break; end; d = maybe(n); end; d.size",
+      ["Nil"]
+    ),
+  ].each do |row|
+    it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "an assignment inside another expression" do
   [
     SizedAs.new("d = maybe(n); d || return; d.size", ["Int32 | String"]),
