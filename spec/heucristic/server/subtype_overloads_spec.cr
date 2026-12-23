@@ -91,7 +91,7 @@ private SOURCE = <<-CR
   class Run
     def go(
       printer : Loud, either : Loud | Quiet, object : Object?, base : Base, marked : Marked,
-      number : Int32, text : String,
+      number : Int32, text : String, mix : Child | Marked,
     ) : Nil
       printer.show(object)
       printer.show(text)
@@ -100,6 +100,7 @@ private SOURCE = <<-CR
       printer.split(base)
       printer.wide(number)
       printer.marked(marked)
+      based(mix)
       either.show(object)
       top(base)
       based(marked)
@@ -118,6 +119,7 @@ describe Heucristic::Server::Loop, "definition on a call whose argument may be a
     "printer.split(base)"    => ["split printer base", "split loud child"],
     "printer.wide(number)"   => ["wide any"],
     "printer.marked(marked)" => ["marked child", "marked any"],
+    "based(mix)"             => ["based base", "based any"],
     "either.show(object)"    => ["show string", "show any", "quiet string", "quiet any"],
     "top(base)"              => ["top child", "top base"],
     "based(marked)"          => ["based base", "based any"],

@@ -4983,3 +4983,131 @@ describe Heucristic::Resolve::Receiver, "overloads that all accept the argument"
     end
   end
 end
+
+private SUBTYPE_OVERLOADS = <<-CR
+  class Object
+  end
+
+  struct Int32
+  end
+
+  struct Nil
+  end
+
+  module Marked
+  end
+
+  class Base
+  end
+
+  class Child < Base
+    include Marked
+  end
+
+  class Other < Base
+  end
+
+  class Printer
+    def split(x : Base) : Int32
+    end
+
+    def closer(x : Child) : Int32
+    end
+
+    def level(x : Child) : Int32
+    end
+
+    def level(x : Base) : Char
+    end
+  end
+
+  class Loud < Printer
+    def split(x : Child) : String
+    end
+
+    def closer(x : Base) : Char
+    end
+
+    def level(x : Other) : String
+    end
+  end
+
+  module Tool
+    extend self
+    def pick(x : Child) : Int32
+    end
+
+    def pick(x : _) : Char
+    end
+  end
+
+  class Built
+    def self.new(x : Child) : Int32
+    end
+
+    def self.new(x : _) : Char
+    end
+  end
+
+  def f(x : Child) : Int32
+  end
+
+  def f(x : _) : Char
+  end
+
+  def m(x : Marked) : Int32
+  end
+
+  def m(x : _) : Char
+  end
+
+  def two(x : Child, y : Child) : Int32
+  end
+
+  def two(x : _, y : _) : Char
+  end
+
+  def untyped(x : Child)
+  end
+
+  def untyped(x : _) : Char
+  end
+
+  def go(
+    base : Base, object : Object?, marked : Marked, printer : Printer, loud : Loud,
+    other : Other, either : Base | Int32,
+  ) : Nil
+    CALL.size
+  end
+  CR
+
+describe Heucristic::Resolve::Receiver, "overloads that only a subtype of an argument reaches" do
+  {
+    "f(base)"             => "Int32 | Char",
+    "f(object)"           => "Int32 | Char",
+    "f(marked)"           => "Int32 | Char",
+    "f(other)"            => "Char",
+    "f(either)"           => "Int32 | Char",
+    "m(base)"             => "Int32 | Char",
+    "m(object)"           => "Int32 | Char",
+    "m(other)"            => "Char",
+    "two(base, base)"     => "Int32 | Char",
+    "two(base, other)"    => "Char",
+    "Tool.pick(base)"     => "Int32 | Char",
+    "Built.new(base)"     => "Int32 | Char",
+    "printer.split(base)" => "Int32 | String",
+    "loud.split(base)"    => "Int32 | String",
+    "loud.closer(base)"   => "Char",
+    "loud.level(base)"    => "Int32 | Char | String",
+  }.each do |call, type|
+    it "adds what they return to the type of #{call} (crystal run: #{type})" do
+      found = receiver_of_size(SUBTYPE_OVERLOADS.sub("CALL", call), "#{call}.size")
+      found.split(" | ").sort!.should eq(type.split(" | ").sort!)
+    end
+  end
+
+  it "is unknown when one of them has no return type" do
+    text = SUBTYPE_OVERLOADS.sub("CALL", "untyped(base)")
+    receiver_of_size(text, "untyped(base).size").should start_with("unknown (no annotation")
+  end
+end

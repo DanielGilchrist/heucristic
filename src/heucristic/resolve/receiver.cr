@@ -301,17 +301,14 @@ module Heucristic
       end
 
       def implementations(receiver : Resolved, shape : Methods::CallShape) : Array(Index::Def)
-        found = @methods.dispatch(receiver, shape).dup
-        return found if found.empty?
-
-        found.concat(@methods.reached_by_subtypes(receiver, shape)).uniq!
-        return found unless receiver.is_a?(TypeRef)
+        found = @methods.dispatch(receiver, shape)
+        return found if found.empty? || !receiver.is_a?(TypeRef)
 
         if @workspace.module?(receiver.identity)
           return found if @methods.generic?(receiver) && found.none?(&.abstract_def)
 
           @methods.concrete_includers(receiver, shape.caller_path).each do |includer|
-            found.concat(@methods.lookup(includer, shape).reject(&.abstract_def))
+            found.concat(@methods.overloads(includer, shape).all.reject(&.abstract_def))
           end
           return found.uniq!
         end
@@ -319,7 +316,7 @@ module Heucristic
         @methods.concrete_subclasses(receiver, shape.caller_path).each do |below|
           next unless dispatch.overridden?(below, receiver, shape)
 
-          found.concat(@methods.lookup(below, shape))
+          found.concat(@methods.overloads(below, shape).all)
         end
         found.uniq!
       end

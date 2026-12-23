@@ -81,10 +81,9 @@ module Heucristic
         leaves = @methods.construction_leaves(receiver, call)
         return across_constructions(receiver, leaves, call, site) if leaves
 
-        cover = @methods.covering(receiver, call)
-        defs = cover.defs if cover
-        direct = overloads(defs, receiver, call, site, cover)
-        through_subclasses(defs, direct, receiver, call, site)
+        overloads = @methods.overloads(receiver, call)
+        direct = across(overloads, receiver, call, site)
+        through_subclasses(overloads.all, direct, receiver, call, site)
       end
 
       def forwarded_receiver(receiver : Resolved) : Resolution?
@@ -171,13 +170,30 @@ module Heucristic
         @unions.union(results)
       end
 
-      private def overloads(
-        defs : Array(Index::Def),
+      private def across(
+        overloads : Methods::Overloads,
         receiver : Resolved,
         call : Methods::CallShape,
         site : Receiver::Site,
-        cover : Methods::Covering?,
       ) : Resolution
+        accepted = accepting(overloads, receiver, call, site)
+        return accepted if overloads.narrower.empty?
+
+        results = [accepted]
+        overloads.narrower.each do |entry|
+          results << @typer.return_type(entry, receiver, call.types, site)
+        end
+        @unions.union(results)
+      end
+
+      private def accepting(
+        overloads : Methods::Overloads,
+        receiver : Resolved,
+        call : Methods::CallShape,
+        site : Receiver::Site,
+      ) : Resolution
+        defs = overloads.accepting
+        cover = overloads.cover
         results = Array(Resolution).new(defs.size)
         defs.each { |entry| results << @typer.return_type(entry, receiver, call.types, site) }
         if cover
@@ -239,15 +255,14 @@ module Heucristic
             next
           end
 
-          below_defs = @methods.lookup(below, call)
+          below_overloads = @methods.overloads(below, call)
+          below_defs = below_overloads.all
           next if below_defs.empty?
 
-          below_cover = @methods.covering(below, call)
-          below_defs = below_cover.defs if below_cover
           returns_self = selfish || below_defs.any? { |entry| self_typed?(entry) }
           next unless returns_self || seen.add?(DefinitionKey.of(below_defs))
 
-          outcome = overloads(below_defs, below, call, inner, below_cover)
+          outcome = across(below_overloads, below, call, inner)
           next if outcome == key.cycle
 
           results << outcome

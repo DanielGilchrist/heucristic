@@ -30,6 +30,20 @@ module Heucristic
         end
       end
 
+      record Overloads,
+        accepting : Array(Index::Def),
+        narrower : Array(Index::Def),
+        cover : Covering? do
+        def all : Array(Index::Def)
+          accepting + narrower
+        end
+      end
+
+      private enum Descent
+        Open
+        Settled
+      end
+
       struct CallShape
         record Argument, type : Resolution, precision : Precision do
           def bound? : Bool
@@ -151,32 +165,15 @@ module Heucristic
         @extended.clear
       end
 
-      def reached_by_subtypes(receiver : Resolution, call : CallShape) : Array(Index::Def)
-        if receiver.is_a?(UnionRef)
-          return receiver.members.flat_map { |member| reached_by_subtypes(member, call) }.uniq!
+      def overloads(receiver : Resolution, call : CallShape) : Overloads
+        cover = covering(receiver, call)
+        accepting = cover ? cover.defs : lookup(receiver, call)
+        if accepting.empty? || call.types.none? { |argument| subtyped?(argument) }
+          return Overloads.new(accepting, Array(Index::Def).new, cover)
         end
 
-        reach = reach_of(receiver)
-        found = Array(Index::Def).new
-        return found if reach.nil? || constructing?(reach, call)
-
-        levels(reach.type).each do |level|
-          settled = false
-          @workspace.each_named(call.name, level) do |entry|
-            next unless reach.reaches?(entry) && own?(entry, call.caller_path)
-            next unless call.accepts?(entry)
-
-            if compatible?(entry, call, receiver)
-              settled = true
-            elsif rejected_argument(entry, call, :subtype, receiver).nil?
-              found << entry
-            end
-          end
-          return unredefined(found) if settled
-        end
-        return unredefined(found) unless call.implicit?
-
-        found.concat(top_level_subtypes(call))
+        narrower = members_of(call).flat_map { |member| reached_by_subtypes(receiver, member) }
+        Overloads.new(accepting, narrower.uniq! - accepting, cover)
       end
 
       def class_macros(receiver : Resolution, call : CallShape) : Array(Index::MacroDef)
@@ -199,16 +196,7 @@ module Heucristic
         return virtual_lookup(receiver, call) if found.empty?
         return reached_by_member(receiver, call) if receiver.is_a?(UnionRef)
 
-        reached(receiver, call, found)
-      end
-
-      def reached(
-        receiver : Resolution,
-        call : CallShape,
-        found : Array(Index::Def),
-      ) : Array(Index::Def)
-        cover = covering(receiver, call)
-        cover ? cover.defs : found
+        overloads(receiver, call).all
       end
 
       def covering(receiver : Resolution, call : CallShape) : Covering?
@@ -360,8 +348,6 @@ module Heucristic
           expected = @types.resolve_lexically(restriction, scope)
           next if admits?(expected, argument, admission)
           next if admission.check? && argument.is_a?(UnionRef) && call.bound?(index) &&
-                  admits_any?(expected, argument, admission)
-          next if admission.subtype? && argument.is_a?(UnionRef) &&
                   admits_any?(expected, argument, admission)
 
           return Rejected.new(index, expected, argument)
@@ -541,6 +527,77 @@ module Heucristic
         end
       end
 
+      private def members_of(call : CallShape) : Array(CallShape)
+        leaf_count(call) > LEAF_LIMIT ? [call] : leaf_calls(call)
+      end
+
+      private def reached_by_subtypes(
+        receiver : Resolution,
+        call : CallShape,
+      ) : Array(Index::Def)
+        found = Array(Index::Def).new
+        reach = reach_of(receiver)
+        return found unless reach
+        return found if narrower_within(reach, receiver, call, found).settled?
+
+        if reach.metaclass
+          extended_modules(reach.type).each do |extended|
+            inner = Reach.new(extended, false)
+            return found if narrower_within(inner, receiver, call, found).settled?
+          end
+        end
+        found.concat(top_level_subtypes(call)) if call.implicit?
+        found
+      end
+
+      private def narrower_within(
+        reach : Reach,
+        receiver : Resolution,
+        call : CallShape,
+        found : Array(Index::Def),
+      ) : Descent
+        levels(reach.type).each do |level|
+          descent = narrower_at(level, reach, receiver, call, found)
+          return descent if descent.settled?
+        end
+        Descent::Open
+      end
+
+      private def narrower_at(
+        level : Index::Identity,
+        reach : Reach,
+        receiver : Resolution,
+        call : CallShape,
+        found : Array(Index::Def),
+      ) : Descent
+        descent = Descent::Open
+        narrower = Array(Index::Def).new
+        @workspace.each_named(call.name, level) do |entry|
+          next unless reach.reaches?(entry) && own?(entry, call.caller_path)
+          next unless call.accepts?(entry)
+
+          if compatible?(entry, call, receiver)
+            descent = Descent::Settled
+          elsif rejected_argument(entry, call, :subtype, receiver).nil?
+            narrower << entry
+          end
+        end
+        found.concat(unredefined(narrower))
+        descent
+      end
+
+      private def extended_modules(type : Index::Identity) : Array(Index::Identity)
+        modules = Array(Index::Identity).new
+        extending_levels(type).each do |level|
+          @workspace.mixins_of(level).reverse_each do |mixin|
+            next unless mixin.kind.extend?
+
+            extended_module(mixin, level).try { |extended| modules << extended }
+          end
+        end
+        modules
+      end
+
       private def constructing?(reach : Reach, call : CallShape) : Bool
         reach.metaclass && Syntax::WellKnown::New.named?(call.name)
       end
@@ -678,9 +735,22 @@ module Heucristic
       end
 
       private def included_below?(type : Index::Identity, ancestor : Index::Identity) : Bool
-        return false unless @workspace.module?(type)
+        if @workspace.module?(type)
+          return @descendants.of(ancestor).any? { |below| descends?(below, type) }
+        end
 
-        @descendants.of(ancestor).any? { |below| descends?(below, type) }
+        @workspace.module?(ancestor) &&
+          classes_below(ancestor).any? { |below| descends?(below, type) }
+      end
+
+      private def subtyped?(argument : Resolution) : Bool
+        case argument
+        in TypeRef
+          @descendants.extended?(argument.identity) || @workspace.module?(argument.identity)
+        in UnionRef
+          argument.members.any? { |member| subtyped?(member) }
+        in MetaRef, ProgramRef, TypeVar, Unknown then false
+        end
       end
 
       private def descends?(type : Index::Identity, ancestor : Index::Identity) : Bool
@@ -851,7 +921,7 @@ module Heucristic
 
       private def reached_by_member(receiver : UnionRef, call : CallShape) : Array(Index::Def)
         receiver.members.flat_map do |member|
-          reached(member, call, lookup(member, call))
+          overloads(member, call).all
         end.uniq!
       end
 
