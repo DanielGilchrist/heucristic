@@ -64,6 +64,14 @@ private PRELUDE = <<-CR
   def bare(*, by = 1) : Int32
   end
 
+  class Picker
+    def pick(x : Child) : Char
+    end
+
+    def pick(x : Base) : Int32
+    end
+  end
+
   def untold(x : Mystery) : Char
   end
 
@@ -90,6 +98,11 @@ describe Heucristic::Resolve::Receiver, "overloads that all accept the arguments
   it "keeps both when neither is narrower in every parameter" do
     body = "d = crossed(Child.new, Child.new); d.size"
     size_receivers(PRELUDE, body)[0].should contain("2 overloads of `crossed`")
+  end
+
+  it "does not choose when no overload takes the declared type (crystal build: no overload)" do
+    body = "d = Picker.new.pick(wide); d.size"
+    size_receivers(PRELUDE, body)[0].should contain("2 overloads of `pick`")
   end
 
   it "keeps both when the ancestry of the narrower type is unknown" do
