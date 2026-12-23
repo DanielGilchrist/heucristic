@@ -1385,6 +1385,53 @@ describe Heucristic::Server::Loop, "completion" do
     client.shutdown
   end
 
+  {
+    {"the parameters of initialize",
+     "class Box; def initialize(@size : Int32); end; end", ["new(${1:size})"]},
+    {"an inherited initialize",
+     "class Base; def initialize(@size : Int32); end; end; class Box < Base; end",
+     ["new(${1:size})"]},
+    {"no arguments without an initialize", "class Box; end", ["new"]},
+    {"a written self.new and initialize",
+     "class Box; def self.new(name : String); new(1); end; def initialize(@size : Int32); end; end",
+     ["new(${1:size})", "new(${1:name})"]},
+    {"nothing for an abstract class", "abstract class Box; end", Array(String).new},
+    {"nothing for a module", "module Box; end", Array(String).new},
+    {"nothing for a private initialize", "class Box; private def initialize; end; end",
+     Array(String).new},
+    {"nothing when a private self.new replaces initialize",
+     "class Box; def initialize(@a : Int32); end; private def self.new(a : Int32); end; end",
+     Array(String).new},
+  }.each do |name, source, inserted|
+    it "completes new with #{name}" do
+      client = LspClient.in_process
+      client.initialize!("/tmp/heucristic-spec")
+      client.await_notification(Notice::Indexed)
+
+      client.open(URI_A, "#{source}\nBox.ne\n")
+      client.await_diagnostics
+
+      offered = client.completion(URI_A, 1, 6).result.try do |result|
+        result["items"].as_a.map(&.["insertText"].as_s)
+      end
+      offered.should eq(inserted)
+      client.shutdown
+    end
+  end
+
+  it "does not offer new on a primitive that has no constructor" do
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec")
+    client.await_notification(Notice::Indexed)
+
+    client.open(URI_A, "class Object; end; struct Char; end; class Plain; end\nChar.ne\nPlain.ne\n")
+    client.await_diagnostics
+
+    completion_labels(client.completion(URI_A, 1, 7)).should eq(Array(String).new)
+    completion_labels(client.completion(URI_A, 2, 8)).should eq(["new"])
+    client.shutdown
+  end
+
   it "completes instance variables after @, inherited ones included, replacing the @ too" do
     client = LspClient.in_process
     client.initialize!("/tmp/heucristic-spec")

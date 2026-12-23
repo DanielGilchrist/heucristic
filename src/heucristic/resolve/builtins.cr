@@ -44,6 +44,8 @@ module Heucristic
         "Void"     => "C's void, only meaningful in lib bindings and behind a pointer",
       }
 
+      WITHOUT_CONSTRUCTOR = {"Nil", "Bool", "Char", "Symbol"}
+
       ABSTRACT = {"Object", "Value", "Number", "Int", "Float", "Struct", "Enum"}
 
       CONSTANTS = {
@@ -59,6 +61,13 @@ module Heucristic
 
       def self.includes?(name : String) : Bool
         ROOTS.includes?(name) || SUPERCLASSES.any? { |entry| entry[0] == name }
+      end
+
+      def self.constructible?(identity : Index::Identity) : Bool
+        case identity
+        in Index::Public      then !WITHOUT_CONSTRUCTOR.includes?(identity.name)
+        in Index::FilePrivate then true
+        end
       end
 
       def self.abstract?(name : String) : Bool

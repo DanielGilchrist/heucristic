@@ -1017,8 +1017,32 @@ module Heucristic
           @workspace.defs_of(level).each { |entry| found << entry if entry.receiver.metaclass? }
           found.concat(extended_candidates(level)) if extending.includes?(level)
         end
-        found.concat(instance_candidates(CoreType::Class.identity))
-        found
+        constructible(of.identity, found) + found + instance_candidates(CoreType::Class.identity)
+      end
+
+      private def constructible(
+        type : Index::Identity,
+        declared : Array(Index::Def),
+      ) : Array(Index::Def)
+        return Array(Index::Def).new if @workspace.module?(type) || abstract_class?(type)
+
+        written = declared.select { |entry| Syntax::WellKnown::New.named?(entry.name) }
+        constructors(type, nil).compact_map do |entry|
+          next (entry if written.empty?) unless entry.receiver.instance?
+          next if written.any? { |other| same_parameters?(other, entry) }
+
+          entry.copy_with(
+            name: Syntax::WellKnown::New.method_name,
+            receiver: Index::Receiver::Metaclass,
+            return_type: Syntax::SelfType.new,
+            visibility: entry.visibility.private? ? entry.visibility : Index::Visibility::Public,
+          )
+        end
+      end
+
+      private def same_parameters?(left : Index::Def, right : Index::Def) : Bool
+        left.parameters.size == right.parameters.size &&
+          left.parameters.zip(right.parameters).all? { |one, other| one.same_identity?(other) }
       end
 
       private def metaclass_methods(of : TypeRef | TypeVar, call : CallShape) : Array(Index::Def)
@@ -1064,6 +1088,7 @@ module Heucristic
 
       private def default_constructor(type : Index::Identity, call : CallShape) : Array(Index::Def)
         return Array(Index::Def).new if call.given > 0 || call.block? || !call.named.empty?
+        return Array(Index::Def).new unless Builtins.constructible?(type)
 
         searched = levels(type)
         initialize = Syntax::WellKnown::Initialize.method_name
