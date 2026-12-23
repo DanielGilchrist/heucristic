@@ -16,6 +16,8 @@ module Heucristic
       PublishDiagnostics
       Hover
       Definition
+      Implementation
+      TypeDefinition
       References
       DocumentSymbol
       Completion
@@ -49,6 +51,8 @@ module Heucristic
         in .publish_diagnostics?       then LSProtocol::TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS
         in .hover?                     then LSProtocol::TEXT_DOCUMENT_HOVER
         in .definition?                then LSProtocol::TEXT_DOCUMENT_DEFINITION
+        in .implementation?            then LSProtocol::TEXT_DOCUMENT_IMPLEMENTATION
+        in .type_definition?           then LSProtocol::TEXT_DOCUMENT_TYPE_DEFINITION
         in .references?                then LSProtocol::TEXT_DOCUMENT_REFERENCES
         in .document_symbol?           then LSProtocol::TEXT_DOCUMENT_DOCUMENT_SYMBOL
         in .completion?                then LSProtocol::TEXT_DOCUMENT_COMPLETION

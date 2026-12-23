@@ -272,12 +272,21 @@ module Heucristic
 
       def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(Resolved)
         concrete = Array(Resolved).new
-        classes_below(module_type.identity).each do |type|
+        types_below(module_type.identity).each do |type|
           next if abstract_class?(type) || !loaded?(type, caller_path)
 
           concrete << TypeRef.new(type, Array(Resolution).new)
         end
         concrete
+      end
+
+      def types_below(type : Index::Identity) : Array(Index::Identity)
+        seen = Set(Index::Identity).new
+        pending = directly_below(type).dup
+        while (below = pending.pop?)
+          pending.concat(directly_below(below)) if seen.add?(below)
+        end
+        seen.reject { |found| @workspace.module?(found) }.sort_by!(&.name)
       end
 
       def shared_descendants(
@@ -290,7 +299,7 @@ module Heucristic
         end
 
         shared = Array(Index::Identity).new
-        classes_below(first.identity).each do |type|
+        types_below(first.identity).each do |type|
           next unless loaded?(type, caller_path)
           chain = @types.ancestors(type)
           return chain if chain.is_a?(Unknown)
@@ -323,7 +332,7 @@ module Heucristic
         base = receiver.is_a?(MetaRef) ? receiver.of : receiver
         return found unless base.is_a?(TypeRef)
 
-        responding = classes_below(base.identity).select do |type|
+        responding = types_below(base.identity).select do |type|
           loaded?(type, caller_path) && responds?(like(receiver, type), name, caller_path)
         end
         if responding.any? { |type| generic_type?(type) }
@@ -413,7 +422,7 @@ module Heucristic
         return false if protected_access?(definer, caller)
 
         below = @descendants.of(caller)
-        below += classes_below(caller) if @workspace.module?(caller)
+        below += types_below(caller) if @workspace.module?(caller)
         below.none? { |type| protected_access?(definer, type) }
       end
 
@@ -840,7 +849,7 @@ module Heucristic
         end
 
         @workspace.module?(ancestor) &&
-          classes_below(ancestor).any? { |below| descends?(below, type) }
+          types_below(ancestor).any? { |below| descends?(below, type) }
       end
 
       private def separable?(call : CallShape) : Bool
@@ -866,15 +875,6 @@ module Heucristic
 
       private def generic_type?(type : Index::Identity) : Bool
         !@types.type_vars_of(type).empty?
-      end
-
-      private def classes_below(type : Index::Identity) : Array(Index::Identity)
-        seen = Set(Index::Identity).new
-        pending = directly_below(type).dup
-        while (below = pending.pop?)
-          pending.concat(directly_below(below)) if seen.add?(below)
-        end
-        seen.reject { |found| @workspace.module?(found) }.sort_by!(&.name)
       end
 
       private def directly_below(type : Index::Identity) : Array(Index::Identity)

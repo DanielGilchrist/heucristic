@@ -33,6 +33,8 @@ require "./answerer"
 require "./source_paths"
 require "./crystal_detection"
 require "./references"
+require "./implementations"
+require "./type_definitions"
 require "./parameter_hint"
 require "./symbols"
 require "./completion"
@@ -101,6 +103,8 @@ module Heucristic
         @hints = ParameterHint.new(@workspace, @types, @receiver, @references)
         @sources = SourcePaths.new
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
+        @implementations = Implementations.new(@workspace, @methods)
+        @type_definitions = TypeDefinitions.new(@workspace, @types, @methods, @receiver)
         @symbols = Symbols.new(@workspace)
         @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
         @inlay_hints = InlayHints.new(@workspace, @receiver)
@@ -129,6 +133,8 @@ module Heucristic
         in .shutdown?            then reply(request.id, nil)
         in .hover?               then hover(request)
         in .definition?          then definition(request)
+        in .implementation?      then implementation(request)
+        in .type_definition?     then type_definition(request)
         in .references?          then references(request)
         in .document_symbol?     then document_symbols(request)
         in .completion?          then completion(request)
@@ -161,7 +167,8 @@ module Heucristic
         in .did_save?                 then did_save(notification)
         in .did_change_watched_files? then did_change_watched_files(notification)
         in .initialized?              then register_watchers
-        in .initialize?, .shutdown?, .hover?, .definition?, .references?, .document_symbol?,
+        in .initialize?, .shutdown?, .hover?, .definition?, .implementation?,
+           .type_definition?, .references?, .document_symbol?,
            .completion?, .signature_help?, .rename?, .workspace_symbol?, .document_formatting?,
            .code_action?, .publish_diagnostics?, .progress?, .work_done_progress_create?,
            .register_capability?, .inlay_hint?, .inlay_hint_refresh?
@@ -305,6 +312,8 @@ module Heucristic
             ),
             hover_provider: true,
             definition_provider: true,
+            implementation_provider: true,
+            type_definition_provider: true,
             references_provider: true,
             document_symbol_provider: true,
             completion_provider: LSProtocol::CompletionOptions.new(trigger_characters: [".", ":"]),
@@ -716,13 +725,34 @@ module Heucristic
       end
 
       private def definition(request : Protocol::Request) : Outcome
-        params = DecodedParams.decode(request.params, LSProtocol::DefinitionParams)
+        locations_at(request, LSProtocol::DefinitionParams, &.itself)
+      end
+
+      private def implementation(request : Protocol::Request) : Outcome
+        locations_at(request, LSProtocol::ImplementationParams) do |answer, target|
+          Answer.of(@implementations.of(target, answer.entries))
+        end
+      end
+
+      private def type_definition(request : Protocol::Request) : Outcome
+        locations_at(request, LSProtocol::TypeDefinitionParams) do |answer, target|
+          Answer.of(@type_definitions.of(target, answer.entries))
+        end
+      end
+
+      private def locations_at(
+        request : Protocol::Request,
+        kind : T.class,
+        & : Answer, Syntax::Target -> Answer
+      ) : Outcome forall T
+        params = DecodedParams.decode(request.params, kind)
         return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
 
         located = locate(params.text_document.uri.to_s, params.position)
         case located
         in Located
-          locations = @answerer.locations(answer_of(located), located.uri)
+          answer = yield answer_of(located), located.target
+          locations = @answerer.locations(answer, located.uri)
           reply(request.id, locations.empty? ? nil : locations)
         in Answer, Syntax::NoTarget
           reply(request.id, nil)

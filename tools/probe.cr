@@ -45,6 +45,10 @@ module Probe
     case action
     in Hover      then print_hover(client, uri, line, character)
     in Definition then print_definition(client, uri, line, character)
+    in Implementation
+      puts "implementation: #{client.implementation(uri, line, character).result.to_pretty_json}"
+    in TypeDefinition
+      puts "type: #{client.type_definition(uri, line, character).result.to_pretty_json}"
     in Both
       print_hover(client, uri, line, character)
       print_definition(client, uri, line, character)

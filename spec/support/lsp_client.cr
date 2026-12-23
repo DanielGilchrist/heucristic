@@ -167,6 +167,18 @@ class LspClient
     request(:definition, position_params(uri, line, character))
   end
 
+  def implementation(uri : String, line : Int32, character : Int32) : Heucristic::Protocol::Response
+    request(:implementation, position_params(uri, line, character))
+  end
+
+  def type_definition(
+    uri : String,
+    line : Int32,
+    character : Int32,
+  ) : Heucristic::Protocol::Response
+    request(:type_definition, position_params(uri, line, character))
+  end
+
   def shutdown : Nil
     request(:shutdown, nil)
     notify(:exit, nil)
