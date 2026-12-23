@@ -176,6 +176,7 @@ module Heucristic
         end
         @workspace.defs_of(Index::TopLevel.new).each do |entry|
           next unless entry.name.starts_with?(prefix)
+          next unless @methods.own?(entry, target.context.path)
 
           items << method_item(entry, Index::Restrictions.text(entry.return_type))
         end
@@ -382,6 +383,8 @@ module Heucristic
         call : Crystal::Call,
         context : Syntax::Context,
       ) : Bool
+        return false unless @methods.own?(entry, context.path)
+
         obj = call.obj
         return true if obj.nil?
         return true if obj.is_a?(Crystal::Var) && Syntax::WellKnown::SelfName.named?(obj.name)

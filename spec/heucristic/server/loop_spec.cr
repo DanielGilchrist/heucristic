@@ -762,6 +762,47 @@ describe Heucristic::Server::Loop, "macro expansion" do
     client.shutdown
   end
 
+  it "completes only methods from files the program loads" do
+    client = LspClient.in_process
+    client.initialize!(root, semantic: fake)
+    client.await_notification(Notice::Indexed)
+    client.await_stage(Notice::Macros, Stage::Done)
+
+    loaded = "file://#{root}/src/sample.cr"
+    client.open(URI_A, <<-CR)
+      class Shelf
+        def m_far : Nil
+        end
+      end
+
+      def m_top_far : Nil
+      end
+
+      Shelf.new.m_
+      m_
+      CR
+    client.await_diagnostics
+    client.open(loaded, <<-CR)
+      class Shelf
+        def m_near : Nil
+        end
+      end
+
+      def m_top_near : Nil
+      end
+
+      Shelf.new.m_
+      m_
+      CR
+    client.await_diagnostics
+
+    completion_labels(client.completion(loaded, 8, 12)).should eq(["m_near"])
+    completion_labels(client.completion(loaded, 9, 2)).should eq(["m_top_near"])
+    unloaded = completion_labels(client.completion(URI_A, 8, 12))
+    unloaded.try(&.sort).should eq(["m_far", "m_near"])
+    client.shutdown
+  end
+
   it "jumps from a macro-declared type or constant to the macro call that declared it" do
     declaring = File.expand_path("../../support/fake_declaring_semantic", __DIR__)
     client = LspClient.in_process
