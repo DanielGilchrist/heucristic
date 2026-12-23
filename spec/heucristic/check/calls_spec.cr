@@ -401,3 +401,33 @@ describe Heucristic::Check::Calls, "protected methods" do
       CR
   end
 end
+
+describe Heucristic::Check::Calls, "super in a module" do
+  source = <<-CR
+    module Named
+      def nick : String
+      end
+    end
+
+    module Loud
+      def nick : String
+        super
+      end
+    end
+
+    class Person
+      include Named
+      include Loud
+    end
+
+    class Orphan
+      def nick : String
+        super
+      end
+    end
+    CR
+
+  it "leaves the method above to whatever includes the module (crystal build: compiles)" do
+    codes(source).should eq(["no_superclass_method"])
+  end
+end
