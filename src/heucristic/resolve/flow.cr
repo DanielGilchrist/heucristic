@@ -224,7 +224,7 @@ module Heucristic
         in Crystal::And, Crystal::Or
           either(statement) if exits?(statement.right) || assigns?(statement)
         in Crystal::Case
-          case_exits(statement)
+          case_statement(statement)
         in Crystal::ExceptionHandler
           handled(statement)
         in Crystal::While
@@ -293,16 +293,24 @@ module Heucristic
         @steps.none? { |step| Narrowing.assigning?(step) } && !parameter_in_prefix?
       end
 
-      private def case_exits(statement : Crystal::Case) : Nil
+      private def case_statement(statement : Crystal::Case) : Nil
         subject = unwrapped(statement.cond)
-        if subject.is_a?(Crystal::Assign) && (target = subject.target).is_a?(Crystal::Var)
-          return settled_case(statement) unless target.name == @name
+        guard(subject) if subject
+        tests = tests?(subject)
+        otherwise = statement.else
+        assigns = statement.whens.any? { |branch| assigns?(branch) } ||
+                  (!otherwise.nil? && assigns?(otherwise))
+        return merged_case(statement, tests) if assigns
 
-          @steps << Assigned.new(subject.value, here(statement))
-        elsif !(subject.is_a?(Crystal::Var) && subject.name == @name)
-          return settled_case(statement)
-        end
+        excluded_by_exits(statement) if tests
+      end
 
+      private def tests?(subject : Crystal::ASTNode?) : Bool
+        subject = subject.target if subject.is_a?(Crystal::Assign)
+        subject.is_a?(Crystal::Var) && subject.name == @name
+      end
+
+      private def excluded_by_exits(statement : Crystal::Case) : Nil
         excluded = Array(Crystal::ASTNode).new
         statement.whens.each do |branch|
           next unless exits?(branch.body)
@@ -315,14 +323,55 @@ module Heucristic
         @steps << IsA.new(excluded, false) unless excluded.empty?
       end
 
-      private def settled_case(statement : Crystal::Case) : Nil
-        otherwise = statement.else
-        covered = statement.whens.all? { |branch| settled_or_exits?(branch.body) }
-        closed = otherwise ? settled_or_exits?(otherwise) : statement.exhaustive?
-        return nested(statement) unless covered && closed
+      private def merged_case(statement : Crystal::Case, tests : Bool) : Nil
+        paths = Array(Array(Step)).new(statement.whens.size + 1)
+        earlier = Array(Step).new
+        statement.whens.each do |branch|
+          inside(branch) { earlier.concat(assigned_by(branch)) }
+          taken = earlier.dup
+          types = tests ? type_conditions(branch.conds) : nil
+          taken << IsA.new(types, true) if types
+          unless exits?(branch.body)
+            paths << continued(taken, branch.body, here(branch, branch.body))
+          end
+          next unless tests
 
-        values = reassignments_within(statement)
-        @steps << Reassigned.new(values, here(statement), true) unless values.empty?
+          branch.conds.each do |cond|
+            Flow.tested_type(cond).try { |type| earlier << IsA.new([type], false) }
+          end
+        end
+        otherwise = statement.else
+        if otherwise
+          paths << continued(earlier, otherwise, here(otherwise)) unless exits?(otherwise)
+        elsif !statement.exhaustive?
+          paths << earlier
+        end
+        @steps << Merged.new(paths)
+      end
+
+      private def assigned_by(branch : Crystal::When) : Array(Step)
+        steps = Array(Step).new
+        branch.conds.each_with_index do |cond, index|
+          values = reassignments_within(cond)
+          next if values.empty?
+
+          if index == 0
+            steps.concat(continued(Array(Step).new, cond, here(cond)))
+          else
+            steps << Reassigned.new(values, here(cond))
+          end
+        end
+        steps
+      end
+
+      private def continued(
+        steps : Array(Step),
+        body : Crystal::ASTNode,
+        prefix : Array(Crystal::ASTNode),
+      ) : Array(Step)
+        flow = Flow.new(@name, @exits, @facts)
+        flow.walk(body, prefix)
+        steps + flow.steps
       end
 
       private def unwrapped(node : Crystal::ASTNode?) : Crystal::ASTNode?
@@ -395,13 +444,14 @@ module Heucristic
 
       private def case_branch(parent : Crystal::Case, child : Crystal::ASTNode) : Nil
         subject = unwrapped(parent.cond)
-        if subject.is_a?(Crystal::Assign) && (target = subject.target).is_a?(Crystal::Var)
-          return unless target.name == @name
+        return if subject.nil? || parent.cond.same?(child)
 
-          @steps << Assigned.new(subject.value, here)
-        elsif !(subject.is_a?(Crystal::Var) && subject.name == @name)
-          return
+        guard(subject)
+        parent.whens.each do |branch|
+          inside(branch) { @steps.concat(assigned_by(branch)) }
+          break if branch.same?(child)
         end
+        return unless tests?(subject)
 
         if (taken = parent.whens.find(&.same?(child)))
           earlier = Array(Crystal::ASTNode).new

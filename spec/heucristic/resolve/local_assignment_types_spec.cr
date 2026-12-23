@@ -140,6 +140,42 @@ describe Heucristic::Resolve::Receiver, "an assignment inside another expression
   end
 end
 
+describe Heucristic::Resolve::Receiver, "an assignment inside a case" do
+  [
+    SizedAs.new(%(d = 1; case n; when 1; 1; when (d = "s"); d.size; end), ["String"]),
+    SizedAs.new(
+      "d = maybe(n); case d; when Int32; puts; when String; d = 1.5; end; d.size",
+      ["Float64 | Int32 | Nil"]
+    ),
+    SizedAs.new(%(d = 1; case puts(d = "s"); when 1; d.size; end; d.size), ["String", "String"]),
+    SizedAs.new(
+      %(d = 1; case n; when 1, (d = "s"); d.size; else; d.size; end; d.size),
+      ["Int32 | String", "Int32 | String", "Int32 | String"]
+    ),
+    SizedAs.new(
+      "d = maybe(n); case d; when Nil; return; when Int32; d = 1.5; end; d.size",
+      ["Float64 | String"]
+    ),
+    SizedAs.new(
+      "d = maybe(n); case d; when Int32; d = 1.5; when String; d = 'c'; end; d.size",
+      ["Char | Float64 | Nil"]
+    ),
+    SizedAs.new(
+      "d = maybe(n); case d; when Nil; return; when Int32; puts; end; d.size",
+      ["Int32 | String"]
+    ),
+    SizedAs.new(%(d = 1; case n; when 1; d = "s"; else; d = 'c'; end; d.size), ["Char | String"]),
+    SizedAs.new(
+      "d = maybe(n); case d; in Int32; d = 1.5; in String; d = 'c'; in Nil; return; end; d.size",
+      ["Char | Float64"]
+    ),
+  ].each do |row|
+    it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
+
 describe Heucristic::Resolve::Receiver, "a value that is never falsey where it has to be" do
   [
     SizedAs.new(%(d = "s"; if d; else; d.size; end), ["String"]),
