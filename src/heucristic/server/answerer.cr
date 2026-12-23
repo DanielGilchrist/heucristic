@@ -5,6 +5,7 @@ require "../document/text"
 require "../index/entry"
 require "../index/macro_call"
 require "../index/macro_target"
+require "../index/signature"
 require "../index/workspace"
 require "../requires"
 require "../resolve/autocasts"
@@ -272,7 +273,7 @@ module Heucristic
 
       private def describe_macro(definition : Index::MacroDef) : String
         owner = definition.owner
-        parameters = definition.parameters.join(", ")
+        parameters = Index::Signature.listed(definition.parameters)
         String.build do |io|
           io << "```crystal\n"
           io << "# " << owner << '\n' if owner.is_a?(Index::Identity)

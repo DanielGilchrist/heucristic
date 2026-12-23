@@ -30,6 +30,24 @@ module Heucristic
         parameters
       end
 
+      def listed(parameters : Array(Parameter)) : String
+        String.build do |io|
+          each_listed(parameters) { |before, parameter| io << before << parameter }
+        end
+      end
+
+      def each_listed(parameters : Array(Parameter), & : String, Parameter ->) : Nil
+        starred = parameters.any?(&.kind.splat?)
+        parameters.each_with_index do |parameter, index|
+          before = index.zero? ? "" : ", "
+          if parameter.kind.keyword? && !starred
+            before += "*, "
+            starred = true
+          end
+          yield before, parameter
+        end
+      end
+
       def render(
         receiver : String?,
         name : String,
@@ -51,7 +69,7 @@ module Heucristic
           io << name
           unless parameters.empty?
             io << '('
-            parameters.join(io, ", ")
+            io << listed(parameters)
             io << ')'
           end
           yield io

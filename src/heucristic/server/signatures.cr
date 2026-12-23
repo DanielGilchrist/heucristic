@@ -165,10 +165,8 @@ module Heucristic
       ) : LSProtocol::SignatureInformation
         written = Array(LSProtocol::ParameterInformation).new(signature.parameters.size)
         label = "#{open.node.name}("
-        starred = keywords_from(signature.parameters)
-        signature.parameters.each_with_index do |parameter, index|
-          label += ", " unless index.zero?
-          label += "*, " if index == starred
+        Index::Signature.each_listed(signature.parameters) do |before, parameter|
+          label += before
           start = units(label)
           label += parameter.to_s
           written << LSProtocol::ParameterInformation.new(label: [start, units(label)])
@@ -196,12 +194,6 @@ module Heucristic
           parameters.index { |parameter| takes_name?(parameter, slot.name) } ||
             next_unnamed(open.node, parameters)
         end
-      end
-
-      private def keywords_from(parameters : Array(Index::Parameter)) : Int32?
-        return if parameters.any?(&.kind.splat?)
-
-        parameters.index(&.kind.keyword?)
       end
 
       private def next_unnamed(call : Crystal::Call, parameters : Array(Index::Parameter)) : Int32?

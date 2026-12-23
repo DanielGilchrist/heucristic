@@ -1,3 +1,4 @@
+require "../index/signature"
 require "../index/workspace"
 require "../resolve/methods"
 require "./environment"
@@ -55,7 +56,7 @@ module Heucristic
 
             message = String.build do |io|
               io << "abstract `def " << definition.qualified << '('
-              definition.parameters.join(io, ", ")
+              io << Index::Signature.listed(definition.parameters)
               io << ")` must be implemented by " << entry.name
             end
             findings << Finding.new(:abstract_not_implemented, message, entry.name_span)

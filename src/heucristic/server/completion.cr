@@ -325,7 +325,7 @@ module Heucristic
       private def parameter_list(entry : Index::Def) : String?
         return if entry.parameters.empty?
 
-        "(#{entry.parameters.join(", ")})"
+        "(#{Index::Signature.listed(entry.parameters)})"
       end
 
       private def qualified_signature(entry : Index::Def) : String
