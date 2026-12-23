@@ -1518,7 +1518,7 @@ module Heucristic
       end
 
       private def wrapped_self(context : Syntax::Context) : Unknown?
-        wrapping = context.blocks.find do |call|
+        wrapping = context.declaring_blocks.find do |call|
           !Index::RecordHead.of(call) && @workspace.wraps_block?(call.name)
         end
         return unless wrapping

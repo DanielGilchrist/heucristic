@@ -62,6 +62,11 @@ module Heucristic
         Context.new(enclosing, type_vars, enclosing_def(outer), entered, outer, path, instance)
       end
 
+      def declaring_blocks : Array(Crystal::Call)
+        outer = ancestors.index(&.is_a?(Crystal::Def)) || ancestors.size
+        ancestors[0, outer].select(Crystal::Call).select { |call| !call.block.nil? }
+      end
+
       def in_pending? : Bool
         blocks.any? do |block_call|
           block_call.obj.nil? && WellKnown::Pending.named?(block_call.name)
