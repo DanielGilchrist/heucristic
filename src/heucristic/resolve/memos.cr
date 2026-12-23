@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "./body_facts"
+require "./closures"
 require "./resolution"
 require "../syntax/broken"
 
@@ -10,6 +11,7 @@ module Heucristic
 
       class Group
         getter facts : Hash(UInt64, BodyFacts)
+        getter closures : Hash(UInt64, Closures)
         getter typed_values : Hash(UInt64, Receiver::TypedValue)
         getter call_results : Hash(Receiver::CallKey, Receiver::CachedCall)
         getter constructions : Hash(Receiver::ConstructionKey, Receiver::CachedCall)
@@ -21,6 +23,7 @@ module Heucristic
         def initialize : Nil
           @exit_answers = Hash(String, Hash(UInt64, Bool)).new
           @facts = Hash(UInt64, BodyFacts).new
+          @closures = Hash(UInt64, Closures).new
           @typed_values = Hash(UInt64, Receiver::TypedValue).new
           @call_results = Hash(Receiver::CallKey, Receiver::CachedCall).new
           @constructions = Hash(Receiver::ConstructionKey, Receiver::CachedCall).new
@@ -37,6 +40,7 @@ module Heucristic
         def forget(path : String) : Nil
           @exit_answers.delete(path)
           @facts.clear
+          @closures.clear
           @typed_values.clear
           @call_results.clear
           @constructions.clear
@@ -50,8 +54,8 @@ module Heucristic
       @focus : String?
       @current : Group
 
-      delegate facts, typed_values, call_results, constructions, block_inputs, yield_scopes,
-        expanded, macro_assigned, exit_answers, to: @current
+      delegate facts, closures, typed_values, call_results, constructions, block_inputs,
+        yield_scopes, expanded, macro_assigned, exit_answers, to: @current
 
       def initialize : Nil
         @groups = Hash(String?, Group).new

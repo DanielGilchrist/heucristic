@@ -1120,6 +1120,9 @@ module Heucristic
         end
         return key.cycle if frame.visiting.includes?(key)
 
+        if (shared = closured(name, key, frame))
+          return shared
+        end
         if (captured = captured(name, frame))
           return captured
         end
@@ -1170,29 +1173,112 @@ module Heucristic
         return unless inner.assigned(name).empty? && declared.is_a?(NotDeclared)
         return if inner.rescued(name)
 
-        outer = frame.context.outside_proc(index)
-        if reassigned_after?(name, frame.context.ancestors[index], outer)
-          return Unknown.new(
-            :inference_needed, "#{name} is captured by a proc and reassigned after it"
-          )
-        end
-
-        variable(name, frame.within(outer))
+        variable(name, frame.within(frame.context.outside_proc(index)))
       end
 
-      private def reassigned_after?(
-        name : String,
-        literal : Crystal::ASTNode,
-        outer : Syntax::Context,
-      ) : Bool
-        created = literal.location
-        facts = facts_for(outer)
-        return false unless created && facts
+      private def closured(name : String, key : VariableVisit, frame : Frame) : Resolution?
+        ancestors = frame.context.ancestors
+        start = frame.context.method_index
+        method = start ? ancestors[start] : nil
+        body = method.is_a?(Crystal::Def) ? method.body : ancestors.first?
+        return unless body && facts_of(body).nests?
 
-        facts.assigned(name).any? do |assignment|
-          at = assignment.location
-          at && {at.line_number, at.column_number} > {created.line_number, created.column_number}
+        parameters = method.is_a?(Crystal::Def) ? method.args.map(&.name) : Array(String).new
+        closures = @memos.closures[body.object_id] ||= Closures.of(body, parameters)
+        prefix = start ? ancestors[0..start] : Array(Crystal::ASTNode).new
+        entered = ancestors[prefix.size..].select do |node|
+          node.is_a?(Crystal::Block) || node.is_a?(Crystal::ProcLiteral)
         end
+        shared = closures.variable(name, entered)
+        return unless shared
+
+        inner = frame.visited(key)
+        captured = shared.sites.any? do |site|
+          shared.reassigned_around?(site) && captured_at?(site, prefix, inner)
+        end
+        every_value(name, shared, prefix, inner) if captured
+      end
+
+      private def captured_at?(
+        site : Closures::Site,
+        prefix : Array(Crystal::ASTNode),
+        frame : Frame,
+      ) : Bool
+        return true if site.node.is_a?(Crystal::ProcLiteral)
+
+        call = site.path[-2]?
+        return false unless call.is_a?(Crystal::Call)
+        return false if @workspace.named(call.name).none?(&.captures_block)
+
+        outer = frame.within(frame.context.within(prefix + site.path[0...-1]))
+        outer = frame.within(outside(call, outer.context))
+        receiver = of_call(call, outer)
+        return false if receiver.is_a?(Unknown)
+
+        @methods.dispatch(receiver, shape_of(call, outer)).any?(&.captures_block)
+      end
+
+      private def every_value(
+        name : String,
+        shared : Closures::Variable,
+        prefix : Array(Crystal::ASTNode),
+        frame : Frame,
+      ) : Resolution
+        declared = from_declaration(name, frame.context)
+        return declared if declared
+
+        values = Array(Resolution).new(shared.assignments.size + 1)
+        if shared.parameter?
+          context = shared.scopes.empty? ? frame.context.within(prefix) : frame.context
+          given = from_parameter(name, context.def_node, context) || block_parameter(name, frame)
+          values << given if given
+        end
+        values << TypeRef.of(:nil) if read_unset?(name, shared, prefix, frame)
+        deferred = Array(Closures::Assignment).new
+        shared.assignments.each do |assignment|
+          typed = type_of(assignment.value, assigned_at(assignment, prefix, frame))
+          if typed.is_a?(Unknown) && typed.reason.cycle?
+            deferred << assignment
+          else
+            values << typed
+          end
+        end
+        seed = @unions.union(values)
+        return seed if deferred.empty? || seed.is_a?(Unknown)
+
+        seeded_frame = frame.with_locals(seeded(frame.locals, name, seed))
+        deferred.each do |assignment|
+          typed = type_of(assignment.value, assigned_at(assignment, prefix, seeded_frame))
+          values << settled(name, seed, assignment.value, typed)
+        end
+        @unions.union(values)
+      end
+
+      private def read_unset?(
+        name : String,
+        shared : Closures::Variable,
+        prefix : Array(Crystal::ASTNode),
+        frame : Frame,
+      ) : Bool
+        return false if shared.always_assigned?
+
+        unset = TypeRef.of(:nil)
+        shared.reads.any? do |path|
+          context = frame.context.within(prefix + path)
+          exits = exits_for(context, frame.visiting)
+          steps = Flow.steps(name, context.ancestors, exits, facts_for(context))
+          assigning = steps.select { |step| Narrowing.assigning?(step) }
+          left = narrow(unset, name, assigning, frame.within(context))
+          UnionRef.members_of(left).includes?(unset)
+        end
+      end
+
+      private def assigned_at(
+        assignment : Closures::Assignment,
+        prefix : Array(Crystal::ASTNode),
+        frame : Frame,
+      ) : Frame
+        frame.within(frame.context.within(prefix + assignment.path))
       end
 
       private def facts_of(body : Crystal::ASTNode) : BodyFacts

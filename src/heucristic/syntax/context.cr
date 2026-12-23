@@ -93,6 +93,19 @@ module Heucristic
         Context.new(enclosing, type_vars, def_node, entered, ancestors, path, instance)
       end
 
+      def within(ancestors : Array(Crystal::ASTNode)) : Context
+        entered = ancestors.select(Crystal::Call).select { |call| !call.block.nil? }
+        definition = enclosing_def(ancestors) || def_node
+        Context.new(enclosing, type_vars, definition, entered, ancestors, path, instance)
+      end
+
+      def method_index : Int32?
+        (0...ancestors.size).reverse_each.find do |index|
+          ancestors[index].is_a?(Crystal::Def) &&
+            !(index > 0 && ancestors[index - 1].is_a?(Crystal::ProcLiteral))
+        end
+      end
+
       def inside(node : Crystal::ASTNode) : Context
         return self if ancestors.last?.try(&.same?(node))
 

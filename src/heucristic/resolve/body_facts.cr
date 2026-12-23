@@ -8,6 +8,8 @@ module Heucristic
     class BodyFacts < Crystal::Visitor
       record Scoped, name : String, body : UInt64
 
+      getter? nests : Bool
+
       def self.of(body : Crystal::ASTNode) : BodyFacts
         facts = new
         body.accept(facts)
@@ -23,6 +25,7 @@ module Heucristic
         @outside = Hash(Scoped, Bool).new
         @statements = Hash(Scoped, Array(Int32)).new
         @calls = Array(Crystal::Call).new
+        @nests = false
         @path = Array(Crystal::ASTNode).new
       end
 
@@ -97,6 +100,11 @@ module Heucristic
       def visit(node : Crystal::Var) : Bool
         containing = @mentioned[node.name] ||= Set(UInt64).new
         @path.each { |ancestor| containing << ancestor.object_id }
+        true
+      end
+
+      def visit(node : Crystal::Block | Crystal::ProcLiteral) : Bool
+        @nests = true
         true
       end
 

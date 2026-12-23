@@ -687,6 +687,7 @@ module Heucristic
           private_path: private_path(node),
           exit_call: traits.exit_call,
           constructs: traits.constructs,
+          captures_block: node.uses_block_arg?,
           reads: read_instance_var(node),
         )
       end

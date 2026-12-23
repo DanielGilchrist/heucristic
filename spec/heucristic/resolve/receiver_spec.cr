@@ -2787,10 +2787,8 @@ describe Heucristic::Resolve::Receiver, "proc literal closures" do
     receiver_of_size(source, "own.size").should eq("Int32")
   end
 
-  it "gives up on a captured variable reassigned after the proc" do
-    receiver_of_size(source, "moved.size").should eq(
-      "unknown (inference needed: moved is captured by a proc and reassigned after it)"
-    )
+  it "types a captured variable reassigned after the proc as every value (crystal run)" do
+    receiver_of_size(source, "moved.size").should eq("Int32 | String")
   end
 
   it "types implicit self inside a proc in a class method as the metaclass" do

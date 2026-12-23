@@ -30,6 +30,7 @@ module Heucristic
       private_path : String? = nil,
       exit_call : String? = nil,
       constructs : Bool = false,
+      captures_block : Bool = false,
       reads : InstanceVarRead? = nil do
       def self.synthetic(
         name : String,
