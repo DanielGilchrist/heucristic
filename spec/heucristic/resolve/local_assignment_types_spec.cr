@@ -98,6 +98,18 @@ describe Heucristic::Resolve::Receiver, "a variable assigned around a rescue" do
       ["Char | Int32 | String"]
     ),
     SizedAs.new(%(d = 1; begin; d = "s"; rescue; return; end; d.size), ["String"]),
+    SizedAs.new(
+      %(d = 1; begin; d = 'c'; puts; d = "s"; rescue; d.size; else; d.size; end),
+      ["Char | Int32 | String", "String"]
+    ),
+    SizedAs.new(
+      %(d = 1; begin; d = "s"; rescue; return; else; d = 'c'; end; d.size),
+      ["Char | Int32 | String"]
+    ),
+    SizedAs.new(
+      %(d = 1; begin; d = "s"; rescue; d = 'c'; else; d.size; end; d.size),
+      ["String", "Char | Int32 | String"]
+    ),
   ].each do |row|
     it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
       size_receivers(PRELUDE, row.body).should eq(row.types)

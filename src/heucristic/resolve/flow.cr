@@ -437,6 +437,7 @@ module Heucristic
 
       private def handler_branch(parent : Crystal::ExceptionHandler, child : Crystal::ASTNode) : Nil
         return if parent.body.same?(child)
+        return walk_within(parent.body) if parent.else.same?(child)
 
         nested(parent.body)
         return unless parent.ensure.same?(child)
