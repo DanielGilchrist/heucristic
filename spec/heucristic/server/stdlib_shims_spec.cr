@@ -8,6 +8,8 @@ private TYPED = {
   {"pp(\"text\")", "String"},
   {"File.tempname(\"prefix\", \"suffix\")", "String"},
   {"\"text\".colorize(:red).toggle(true)", "Colorize::Object(String)"},
+  {"ARGV", "Array(String)"},
+  {"PROGRAM_NAME", "String"},
   {"STDOUT.as(IO).flush", "Nil | IO"},
   {"HTTP::Server.new([] of HTTP::Handler).listen(\"localhost\", 80)", "Nil"},
   {"Crystal::Loader::LoadError.new(\"text\").message", "String"},

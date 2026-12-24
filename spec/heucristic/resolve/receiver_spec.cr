@@ -3196,9 +3196,16 @@ describe Heucristic::Resolve::Receiver, "constants the compiler defines" do
         Crystal::DESCRIPTION.size
         Crystal::BUILD_COMMIT.size
         Crystal::USER_FLAGS.size
+        ARGC_UNSAFE.size
+        ARGV_UNSAFE.size
       end
     end
     CR
+
+  it "types the program's own arguments (program.cr: argc and argv)" do
+    receiver_of_size(source, "ARGC_UNSAFE.size").should eq("Int32")
+    receiver_of_size(source, "ARGV_UNSAFE.size").should eq("Pointer(Pointer(UInt8))")
+  end
 
   it "types a compiler-defined string constant (program.cr: define_crystal_string_constant)" do
     receiver_of_size(source, "Crystal::DESCRIPTION.size").should eq("String")
@@ -3210,6 +3217,46 @@ describe Heucristic::Resolve::Receiver, "constants the compiler defines" do
 
   it "types the flag constants as string arrays (program.cr: define_string_array_constant)" do
     receiver_of_size(source, "Crystal::USER_FLAGS.size").should eq("Array(String)")
+  end
+end
+
+describe Heucristic::Resolve::Receiver, "variables the compiler sets" do
+  source = <<-CR
+    class Regex
+      struct MatchData
+        def [](index : Int) : String
+        end
+        def []?(index : Int) : String?
+        end
+      end
+    end
+    class Process
+      struct Status
+      end
+    end
+    struct Int32 < Int
+    end
+    class Report
+      class Regex
+      end
+      def run : Nil
+        $~.size
+        $1.size
+        $2?.size
+        $?.size
+      end
+    end
+    CR
+
+  {
+    {"$~.size", "Regex::MatchData"},
+    {"$1.size", "String"},
+    {"$2?.size", "String | Nil"},
+    {"$?.size", "Process::Status"},
+  }.each do |call, type|
+    it "types the receiver of #{call} as #{type} (crystal run)" do
+      receiver_of_size(source, call).should eq(type)
+    end
   end
 end
 

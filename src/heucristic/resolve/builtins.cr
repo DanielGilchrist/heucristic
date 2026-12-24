@@ -53,7 +53,12 @@ module Heucristic
         "Crystal::DEFAULT_PATH", "Crystal::DESCRIPTION", "Crystal::PATH", "Crystal::VERSION",
         "Crystal::LLVM_VERSION", "Crystal::HOST_TRIPLE", "Crystal::TARGET_TRIPLE",
         "Crystal::LIBRARY_PATH", "Crystal::LIBRARY_RPATH", "Crystal::USER_FLAGS",
-        "Crystal::ALL_FLAGS",
+        "Crystal::ALL_FLAGS", "ARGC_UNSAFE", "ARGV_UNSAFE",
+      }
+
+      SPECIAL_VARIABLES = {
+        {"$~", {"Regex", "MatchData"}},
+        {"$?", {"Process", "Status"}},
       }
 
       NILABLE_STRING_CONSTANTS = {"Crystal::BUILD_COMMIT"}
@@ -91,14 +96,19 @@ module Heucristic
 
       def self.constant_type(name : String) : Syntax::Type?
         return unless constant?(name)
+        return Syntax::Named.of(:int32) if name == "ARGC_UNSAFE"
+        if name == "ARGV_UNSAFE"
+          return applied(:pointer, applied(:pointer, Syntax::Named.of(:u_int8)))
+        end
 
         string = Syntax::Named.of(:string)
         return Syntax::Nilable.new(string) if NILABLE_STRING_CONSTANTS.includes?(name)
-        return string unless STRING_ARRAY_CONSTANTS.includes?(name)
+        STRING_ARRAY_CONSTANTS.includes?(name) ? applied(:array, string) : string
+      end
 
-        arguments = [string] of Syntax::Type
-        named = Array(Syntax::Generic::NamedArgument).new
-        Syntax::Generic.new(Syntax::Named.of(:array), arguments, named)
+      def self.special_variable(name : String) : Syntax::Type?
+        entry = SPECIAL_VARIABLES.find { |known| known[0] == name }
+        entry ? Syntax::Named.new(entry[1].to_a, true) : nil
       end
 
       def self.instance_var(owner : Index::Identity, name : String) : Syntax::Type | NotBuiltin
@@ -121,6 +131,11 @@ module Heucristic
       def self.superclass(name : String) : String | NoSuperclass
         entry = SUPERCLASSES.find { |candidate| candidate[0] == name }
         entry ? entry[1] : NoSuperclass.new
+      end
+
+      private def self.applied(generic : CoreType, argument : Syntax::Type) : Syntax::Type
+        named = Array(Syntax::Generic::NamedArgument).new
+        Syntax::Generic.new(Syntax::Named.of(generic), [argument] of Syntax::Type, named)
       end
     end
   end

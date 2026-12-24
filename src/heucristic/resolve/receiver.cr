@@ -1327,9 +1327,17 @@ module Heucristic
         in Crystal::ProcLiteral then Unknown.new(:inference_needed, PROC_REASON)
         in Crystal::TypeOf      then typeof_value(node, frame)
         in Crystal::Expressions then expressions_value(node, frame)
+        in Crystal::Global      then special_variable(node)
         in Crystal::ASTNode
           Unknown.new(:inference_needed, "the type of `#{node}` is not written in the source")
         end
+      end
+
+      private def special_variable(node : Crystal::Global) : Resolution
+        type = Builtins.special_variable(node.name)
+        return @types.resolve(type, Scope::TOP) if type
+
+        Unknown.new(:unresolved_name, node.name)
       end
 
       private def variable(
