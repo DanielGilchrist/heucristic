@@ -640,9 +640,14 @@ module Heucristic
         of = receiver.of
         return false if of.is_a?(Resolve::TypeVar)
 
-        return false if @workspace.enum?(of.identity)
+        return false if @workspace.enum?(of.identity) || lib_member?(of.identity)
 
         @settled.generated_free?(of.identity)
+      end
+
+      private def lib_member?(identity : Index::Identity) : Bool
+        parent = identity.parent
+        parent.is_a?(Index::Identity) && @workspace.lib?(parent)
       end
     end
   end

@@ -635,6 +635,10 @@ describe Heucristic::Check::Calls, "code whose receiver only the compiler knows"
     "extend Extra\ngo\nnope" => 1,
     "alias Named = Shop\n\nclass Shop\n  def go : Nil\n  end\nend\n\n" \
     "class Named\n  def twice : Nil\n    go\n  end\nend" => 0,
+    "struct Value < Object\nend\n\n" \
+    "struct Struct < Value\nend\n\n" \
+    "lib C\n  struct Pair\n    left : Int32\n  end\nend\n\n" \
+    "C::Pair.new(left: 1)" => 0,
     "module Left\nend\n\nmodule Right\nend\n\nclass Shop\n  include Left\nend\n\n" \
     "def take(right : Right) : Nil\nend\n\n" \
     "def go(left : Left) : Nil\n  take(left)\nend" => 0,
