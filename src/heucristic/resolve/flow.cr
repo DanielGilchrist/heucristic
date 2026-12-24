@@ -618,9 +618,10 @@ module Heucristic
         prefix = here
         left.collect(cond.left, true, prefix)
         right.collect(cond.right, true, prefix)
-        first = left.steps[0]?
+        first = left.steps.last?
         second = right.steps[0]?
-        return unless left.steps.size == 1 && right.steps.size == 1
+        return unless left.steps.count { |step| !Narrowing.assigning?(step) } == 1
+        return unless right.steps.size == 1
         return unless first.is_a?(IsA) && second.is_a?(IsA) && first.positive && second.positive
 
         @steps << IsA.new(first.types + second.types, true)
