@@ -1761,12 +1761,20 @@ module Heucristic
       end
 
       private def loop_result(block : Crystal::Block, site : Site) : Resolution
-        values = break_values(block, site)
+        values = escape_values(Escapes.in(block).breaks, block, site.frame)
         values.empty? ? TypeRef.of(:no_return) : @unions.union(values)
       end
 
-      private def break_values(block : Crystal::Block, site : Site) : Array(Resolution)
-        escape_values(Escapes.in(block).breaks, block, site.frame)
+      private def break_values(
+        call : Crystal::Call,
+        block : Crystal::Block,
+        site : Site,
+      ) : Array(Resolution)
+        breaks = Escapes.in(block).breaks
+        return Array(Resolution).new if breaks.empty?
+
+        owned = site.frame.within(site.context.entering([call] of Crystal::ASTNode))
+        escape_values(breaks, block, owned)
       end
 
       private def escape_values(
@@ -1778,9 +1786,9 @@ module Heucristic
           exp = escape.node.exp
           next TypeRef.of(:nil).as(Resolution) unless exp
 
-          inside = frame.context.inside(block)
-          escape.ancestors.each { |ancestor| inside = inside.inside(ancestor) }
-          type_of(exp, frame.within(inside.inside(escape.node, exp)))
+          path = [block] of Crystal::ASTNode
+          path.concat(escape.ancestors) << escape.node << exp
+          type_of(exp, frame.within(frame.context.entering(path)))
         end
       end
 
@@ -2347,7 +2355,7 @@ module Heucristic
         block = call.block
         return outcome if block.nil?
 
-        escaped = break_values(block, site)
+        escaped = break_values(call, block, site)
         escaped.empty? ? outcome : @unions.union([outcome] + escaped)
       end
 

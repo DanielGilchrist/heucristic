@@ -129,6 +129,10 @@ describe Heucristic::Resolve::Receiver, "a variable a loop assigns" do
       ["Float64 | Int32", "Float64 | Int32"]
     ),
     SizedAs.new(%(x = 1; loop { x = "s"; break }; x.size), ["Int32 | String"]),
+    SizedAs.new("x = [1].each { |y| break y }; x.size", ["Int32 | Nil"]),
+    SizedAs.new("x = [1].each { |y| z = y; break z }; x.size", ["Int32 | Nil"]),
+    SizedAs.new("x = [1].each { [\"s\"].each { |y| break y }; break 'c' }; x.size", ["Char | Nil"]),
+    SizedAs.new("y = 's'; x = [1].each { |y| break y }; x.size", ["Int32 | Nil"]),
     SizedAs.new(%(x = 1; while true; x = "s"; break; end; x.size), ["String"]),
     SizedAs.new(%(x = 1; while n > 0; x = "s"; return if n > 3; x = 2; end; x.size), ["Int32"]),
     SizedAs.new(

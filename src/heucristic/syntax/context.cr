@@ -131,6 +131,12 @@ module Heucristic
         inside(parent).inside(child)
       end
 
+      def entering(nodes : Array(Crystal::ASTNode)) : Context
+        path = ancestors.dup
+        nodes.each { |node| path << node unless path.last?.try(&.same?(node)) }
+        at(path)
+      end
+
       private def same_nodes?(left : Array(T), right : Array(T)) : Bool forall T
         return false unless left.size == right.size
 
