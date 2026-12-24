@@ -101,6 +101,13 @@ module Heucristic
         path.nil? || private_path.nil? || private_path == path
       end
 
+      def takes_self? : Bool
+        parameters.any? do |parameter|
+          restriction = parameter.restriction
+          restriction.is_a?(Syntax::Type) && Syntax::SelfType.within?(restriction)
+        end
+      end
+
       def qualified : String
         namespace = owner
         case namespace

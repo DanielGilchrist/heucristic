@@ -1122,13 +1122,19 @@ module Heucristic
         found.empty? ? includer_methods(type, call) : found
       end
 
+      private def unapplied(type : Index::Identity) : TypeRef
+        TypeRef.new(type, Array(Resolution).new)
+      end
+
       private def includer_methods(type : Index::Identity, call : CallShape) : Array(Index::Def)
         return Array(Index::Def).new if @including.includes?(type)
         return Array(Index::Def).new unless @workspace.module?(type)
 
         @including << type
         found = Array(Index::Def).new
-        includers_of(type).each { |includer| found.concat(instance_methods(includer, call)) }
+        includers_of(type).each do |includer|
+          found.concat(instance_methods(includer, call, unapplied(includer)))
+        end
         @including.pop
         found.uniq!
       end
@@ -1164,17 +1170,21 @@ module Heucristic
         names.uniq!
       end
 
-      private def class_methods(type : Index::Identity, call : CallShape) : Array(Index::Def)
+      private def class_methods(
+        type : Index::Identity,
+        call : CallShape,
+        receiver : MetaRef? = nil,
+      ) : Array(Index::Def)
         return own_allocate(type, call) if primitive_allocate?(type, call)
 
         found = first_level(type, call) do |entry|
-          entry.receiver.metaclass? && call.accepts?(entry) && compatible?(entry, call)
+          entry.receiver.metaclass? && call.accepts?(entry) && compatible?(entry, call, receiver)
         end
         return alongside_initialize(type, call, found) unless found.empty?
 
         if Syntax::WellKnown::New.named?(call.name)
           constructor = initializer_call(call)
-          constructed = instance_methods(type, constructor)
+          constructed = instance_methods(type, constructor, unapplied(type))
           return constructed unless constructed.empty?
 
           implicit = default_constructor(type, call)
@@ -1263,7 +1273,7 @@ module Heucristic
         of = receiver.owner
         return class_methods(CoreType::Object.identity, call) unless of
 
-        found = class_methods(of, call)
+        found = class_methods(of, call, receiver)
         found.empty? ? instance_methods(CoreType::Class.identity, call) : found
       end
 
@@ -1339,7 +1349,7 @@ module Heucristic
         return explicit unless Syntax::WellKnown::New.named?(call.name)
 
         constructor = initializer_call(call)
-        constructed = instance_methods(type, constructor)
+        constructed = instance_methods(type, constructor, unapplied(type))
         return explicit if constructed.empty?
 
         searched = levels(type)
@@ -1576,6 +1586,9 @@ module Heucristic
         owner = entry.owner
         owner_vars = owner.is_a?(Index::Identity) ? @types.type_vars_of(owner) : Array(String).new
         bindings = receiver_bindings(receiver, owner)
+        if receiver && entry.takes_self?
+          bindings += [Binding.new("self", instance_of(receiver))]
+        end
         Scope.new(owner, entry.free_vars + owner_vars, bindings, entry.path)
       end
 
