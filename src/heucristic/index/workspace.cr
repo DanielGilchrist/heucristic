@@ -89,7 +89,7 @@ module Heucristic
           @call_uses.add(site.call.name, CallUse.new(sites, site.call, site.context))
         end
         sites.paths.each do |site|
-          @path_uses.add(site.path.names.last, PathUse.new(sites, site.path, site.context))
+          PathUse.each_of(sites, site) { |use| @path_uses.add(use.name, use) }
         end
       end
 
@@ -105,7 +105,7 @@ module Heucristic
           @call_uses.drop(site.call.name, &.sites.path.==(path))
         end
         previous.paths.each do |site|
-          @path_uses.drop(site.path.names.last, &.sites.path.==(path))
+          site.path.names.each { |name| @path_uses.drop(name, &.sites.path.==(path)) }
         end
       end
 
@@ -129,8 +129,8 @@ module Heucristic
         @call_uses.entries(name)
       end
 
-      def path_uses(last : String) : Array(PathUse)
-        @path_uses.entries(last)
+      def path_uses(name : String) : Array(PathUse)
+        @path_uses.entries(name)
       end
 
       def remove(path : String) : Nil

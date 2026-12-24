@@ -131,9 +131,29 @@ module Heucristic
         super
       end
 
+      def visit(
+        node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::EnumDef | Crystal::LibDef,
+      ) : Bool
+        namespace_of(node.name)
+        super
+      end
+
+      def visit(node : Crystal::Alias | Crystal::AnnotationDef) : Bool
+        namespace_of(node.name)
+        super
+      end
+
       def visit(node : Crystal::Path) : Bool
         @paths << PathSite.new(node, context) if node.location
         true
+      end
+
+      private def namespace_of(name : Crystal::Path) : Nil
+        location = name.location
+        return unless location && name.names.size > 1
+
+        namespace = Crystal::Path.new(name.names[...-1], name.global?).at(location)
+        @paths << PathSite.new(namespace, context)
       end
     end
   end

@@ -67,7 +67,7 @@ module Heucristic
           @workspace.path_uses(last).each do |use|
             next unless names?(use, identity)
 
-            add(found, use.sites, use.path.location, use.path.to_s.size)
+            add(found, use.sites, use.location, use.name.size)
           end
         end
         found
@@ -146,7 +146,7 @@ module Heucristic
 
       private def names?(use : Index::PathUse, identity : Index::Identity) : Bool
         scope = Resolve::Scope.of(use.context)
-        located = @types.locate_any(Syntax::Named.new(use.path.names, use.path.global?), scope)
+        located = @types.locate_any(Syntax::Named.new(use.named, use.path.global?), scope)
         located == identity
       end
 
