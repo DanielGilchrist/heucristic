@@ -57,6 +57,10 @@ describe "the semantic helper's site table" do
       end
     end
 
+    it "keeps its output apart from what a macro prints" do
+      expanded.source.should_not be_nil
+    end
+
     it "leaves a module's guess at an instance variable to the types that include it" do
       output = expanded
       owners = output.sites.select { |site| site.name == "@held" }.map(&.owner)

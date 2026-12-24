@@ -17,6 +17,7 @@ module CompilerTypes
       program.define_crystal_constants
       program.filename = @entry
       program.color = false
+      program.stdout = STDERR
       node = program.normalize(EntryProgram.parse(@entry))
       @calls.walk(program.semantic(node, cleanup: false))
       types_in(program) { |type| collect(type) }

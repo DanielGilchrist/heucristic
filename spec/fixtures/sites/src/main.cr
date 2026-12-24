@@ -131,3 +131,9 @@ require "./hidden_two"
 {% end %}
 
 Holding.new.hold
+
+macro printing
+  {% puts "printed while compiling" %}
+end
+
+printing

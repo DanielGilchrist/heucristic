@@ -30,6 +30,7 @@ module Semantic
       program.define_crystal_constants
       program.filename = @entry
       program.color = false
+      program.stdout = STDERR
       program.wants_doc = false
       node, _ = program.top_level_semantic(EntryProgram.parse(@entry))
       declared = MacroDeclarations.new(program)
