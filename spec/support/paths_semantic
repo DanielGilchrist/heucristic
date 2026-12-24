@@ -1,0 +1,3 @@
+#!/bin/sh
+files=$(printf '%s' "$CRYSTAL_PATH" | tr ':' '\n' | sed 's/.*/"&"/' | paste -sd, -)
+printf '{"crystal":"test","elapsed_ms":1.0,"source":"","sites":[],"files":[%s]}\n' "$files"

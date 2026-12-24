@@ -69,9 +69,9 @@ module Heucristic
           return Index::MacrosUnavailable.new(target, helper.reason)
         end
 
-        crystal_path = CrystalEnv.crystal_path
-        if crystal_path.is_a?(CrystalEnv::Unavailable)
-          return Index::MacrosUnavailable.new(target, crystal_path.reason)
+        source_paths = CrystalEnv.source_paths(root)
+        if source_paths.is_a?(CrystalEnv::Unavailable)
+          return Index::MacrosUnavailable.new(target, source_paths.reason)
         end
 
         library_path = CrystalEnv.library_path
@@ -79,7 +79,9 @@ module Heucristic
           return Index::MacrosUnavailable.new(target, library_path.reason)
         end
 
-        environment = {"CRYSTAL_PATH" => crystal_path, "CRYSTAL_LIBRARY_PATH" => library_path}
+        environment = {
+          "CRYSTAL_PATH" => source_paths.join(':'), "CRYSTAL_LIBRARY_PATH" => library_path,
+        }
         loop do
           entry = entry_for(root, target)
           return Index::MacrosUnavailable.new(target, entry.reason) unless entry.is_a?(String)

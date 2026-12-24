@@ -1,6 +1,6 @@
 #!/bin/sh
 root="$2"
-stdlib=$(crystal env CRYSTAL_PATH | tr ':' '\n' | grep -v '^lib$' | head -1)
+stdlib=$(crystal env CRYSTAL_PATH | tr ':' '\n' | grep -v '\(^\|/\)lib$' | head -1)
 library=$(find "$stdlib" -name '*.cr' -not -path '*/spec/*' -not -name 'spec.cr')
 application=$(find "$root/app" -name '*.cr')
 files=$(printf '%s\n%s\n' "$library" "$application" | sed 's/.*/"&"/' | paste -sd, -)
