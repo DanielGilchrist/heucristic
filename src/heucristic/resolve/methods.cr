@@ -1513,20 +1513,45 @@ module Heucristic
         other : Index::Def,
         theirs : Index::Parameter,
       ) : Bool
-        narrow = plain_type(candidate, mine)
-        wide = plain_type(other, theirs)
+        narrow = parameter_type(candidate, mine)
+        wide = parameter_type(other, theirs)
         return false unless narrow && wide && narrow != wide
 
-        chain = @types.ancestors(narrow)
-        !chain.is_a?(Unknown) && chain.includes?(wide)
+        narrower?(narrow, wide)
       end
 
-      private def plain_type(entry : Index::Def, parameter : Index::Parameter) : Index::Identity?
-        restriction = parameter.restriction
-        return unless restriction.is_a?(Syntax::Named)
+      private def narrower?(narrow : Resolution, wide : Resolution) : Bool
+        return false if narrow.is_a?(TypeVar) || narrow.is_a?(Unknown)
+        return true if wide.is_a?(TypeVar)
+        return narrow.members.all? { |member| within?(member, wide) } if narrow.is_a?(UnionRef)
 
-        resolved = @types.resolve(restriction, parameter_scope(entry, nil))
-        resolved.identity if resolved.is_a?(TypeRef)
+        case wide
+        in UnionRef                     then within?(narrow, wide)
+        in Unknown, TypeVar, ProgramRef then false
+        in MetaRef                      then narrow.is_a?(MetaRef) && narrower?(narrow.of, wide.of)
+        in TypeRef
+          case narrow
+          in MetaRef    then wide.is?(:class)
+          in TypeRef    then inherits?(narrow.identity, wide.identity)
+          in ProgramRef then false
+          end
+        end
+      end
+
+      private def inherits?(type : Index::Identity, candidate : Index::Identity) : Bool
+        chain = @types.ancestors(type)
+        !chain.is_a?(Unknown) && chain.includes?(candidate)
+      end
+
+      private def within?(member : Resolution, wide : Resolution) : Bool
+        UnionRef.members_of(wide).any? { |other| member == other || narrower?(member, other) }
+      end
+
+      private def parameter_type(entry : Index::Def, parameter : Index::Parameter) : Resolution?
+        restriction = parameter.restriction
+        return unless restriction.is_a?(Syntax::Type)
+
+        @types.resolve(restriction, parameter_scope(entry, nil))
       end
 
       private def settled?(argument : Resolution?) : Bool
