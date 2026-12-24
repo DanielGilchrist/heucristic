@@ -147,7 +147,9 @@ module Heucristic
           plain = read_of(name, receiver, false)
           if accessor.bang?
             add_def("#{name}?", receiver, span, none, nilable(type), :accessor, plain)
-            add_def(reader, receiver, span, none, type, :accessor, read_of(name, receiver, true))
+            add_def(
+              reader, receiver, span, none, present(type), :accessor, read_of(name, receiver, true)
+            )
           else
             add_def(reader, receiver, span, none, type, :accessor, plain)
           end
@@ -279,6 +281,23 @@ module Heucristic
 
       private def read_of(name : String, receiver : Receiver, asserted : Bool) : InstanceVarRead?
         InstanceVarRead.new("@#{name}", asserted) if receiver.instance?
+      end
+
+      private def present(type : Restriction) : Restriction
+        case type
+        in Syntax::Nilable                                             then type.inner
+        in Syntax::Union                                               then without_nil(type)
+        in Syntax::Type, Syntax::TypeReader::Unsupported, Unrestricted then type
+        end
+      end
+
+      private def without_nil(union : Syntax::Union) : Syntax::Type
+        kept = union.members.reject do |member|
+          member.is_a?(Syntax::Named) && member.names == [CoreType::Nil.type_name]
+        end
+        return union if kept.empty?
+
+        kept.size == 1 ? kept[0] : Syntax::Union.new(kept)
       end
 
       private def nilable(type : Restriction) : Restriction

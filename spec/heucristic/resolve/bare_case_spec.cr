@@ -47,3 +47,16 @@ describe Heucristic::Resolve::Receiver, "a variable set by the receiver of a con
     end
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a property! declared with a nilable type" do
+  [
+    SizedAs.new("Kept.new.one.size", ["Int32"]),
+    SizedAs.new("Kept.new.two.size", ["Char | Int32"]),
+    SizedAs.new("d = Kept.new.one?\nd.size", ["Int32 | Nil"]),
+    SizedAs.new("d = Kept.new.two?\nd.size", ["Char | Int32 | Nil"]),
+  ].each do |row|
+    it "types `#{row.body}` (crystal run: #{row.types.join(", ")})" do
+      top_level_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
