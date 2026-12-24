@@ -48,6 +48,21 @@ module Heucristic
         found
       end
 
+      def untyped_calls(
+        entries : Array(Index::Def),
+        & : String -> Bool
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        entries.map(&.name).uniq!.each do |name|
+          @workspace.call_uses(name).each do |use|
+            next unless yield(use.sites.path) && reach(use, entries).untyped?
+
+            add(found, use.sites, use.call.name_location, name.size)
+          end
+        end
+        found
+      end
+
       def callers(entries : Array(Index::Def), limit : Int32) : Callers
         found = Array(Index::CallUse).new
         untyped = 0

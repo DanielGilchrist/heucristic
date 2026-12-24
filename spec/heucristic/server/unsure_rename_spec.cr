@@ -1,0 +1,47 @@
+require "../../spec_helper"
+
+private ROOT = "/tmp/heucristic-spec-empty"
+
+private DRINK = "class Drink\n  def price : Int32\n    1\n  end\nend\n\nDrink.new.price\n"
+
+private def warnings(files : Hash(String, String)) : Array(String)
+  client = LspClient.in_process
+  client.initialize!(ROOT)
+  client.await_notification(Heucristic::Server::Notice::Indexed)
+  files.each { |path, text| client.open("file://#{ROOT}/#{path}", text) }
+  drink = "file://#{ROOT}/src/drink.cr"
+  client.open(drink, DRINK)
+  client.prepare_rename(drink, 1, 6)
+  client.rename(drink, 1, 6, "cost").error.should be_nil
+  client.open("file://#{ROOT}/src/marker.cr", "1")
+  sent = client.notifications_until_diagnostics("file://#{ROOT}/src/marker.cr")
+  client.shutdown
+  shown = sent.select(&.method.==("window/showMessage"))
+  shown.map { |notification| notification.params.try(&.["message"].as_s) || "" }
+end
+
+describe Heucristic::Server::Unsure do
+  it "says nothing when every call has a type" do
+    warnings({"src/a.cr" => "def f(drink : Drink)\n  drink.price\nend\n"}).should be_empty
+  end
+
+  it "warns once about a call it cannot place, whatever the project calls it on" do
+    found = warnings({"src/a.cr" => "def f(drink)\n  drink.price\n  drink.price(1)\nend\n"})
+    found.should eq([
+      "1 call was left alone because the receiver has no known type: src/a.cr:2",
+    ])
+  end
+
+  it "lists three and counts the rest" do
+    calls = "  drink.price\n" * 5
+    found = warnings({"src/a.cr" => "def f(drink)\n#{calls}end\n"})
+    found.should eq([
+      "5 calls were left alone because the receiver has no known type: " \
+      "src/a.cr:2, src/a.cr:3, src/a.cr:4, 2 more",
+    ])
+  end
+
+  it "does not count a shard's calls" do
+    warnings({"lib/shard/a.cr" => "def f(drink)\n  drink.price\nend\n"}).should be_empty
+  end
+end

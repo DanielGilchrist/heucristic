@@ -42,6 +42,7 @@ require "./completion"
 require "./signatures"
 require "./rename"
 require "./renaming"
+require "./unsure"
 require "../index/sites"
 require "./compiler_state"
 require "./linter"
@@ -152,7 +153,7 @@ module Heucristic
         in .document_formatting? then formatting(request)
         in .code_action?         then code_action(request)
         in .initialized?, .exit?, .did_open?, .did_change?, .did_close?, .did_save?,
-           .did_change_watched_files?, .publish_diagnostics?, .progress?,
+           .did_change_watched_files?, .publish_diagnostics?, .progress?, .show_message?,
            .work_done_progress_create?, .register_capability?, .inlay_hint_refresh?
           error(
             request.id,
@@ -178,7 +179,8 @@ module Heucristic
            .type_definition?, .references?, .document_symbol?,
            .completion?, .signature_help?, .rename?, .prepare_rename?,
            .document_highlight?, .workspace_symbol?, .document_formatting?,
-           .code_action?, .publish_diagnostics?, .progress?, .work_done_progress_create?,
+           .code_action?, .publish_diagnostics?, .progress?, .show_message?,
+           .work_done_progress_create?,
            .register_capability?, .inlay_hint?, .inlay_hint_refresh?
           Log.info("#{notification.method} arrived as a notification and was ignored")
           Silence.new
@@ -533,18 +535,30 @@ module Heucristic
         params : LSProtocol::RenameParams,
         located : Located,
       ) : Outcome
-        spots = rename_spots(located, Everywhere.new)
-        if spots.is_a?(Rename::Refused)
-          return error(id, Protocol::Encoder::INVALID_REQUEST, spots.reason)
+        plan = rename_plan(located, Everywhere.new)
+        if plan.is_a?(Rename::Refused)
+          return error(id, Protocol::Encoder::INVALID_REQUEST, plan.reason)
         end
-        return reply(id, nil) if spots.empty?
+        return reply(id, nil) if plan.spots.empty?
 
-        edit = Rename.edits(spots, params.new_name)
+        edit = Rename.edits(plan.spots, params.new_name)
         if edit.is_a?(Rename::Refused)
           return error(id, Protocol::Encoder::INVALID_REQUEST, edit.reason)
         end
 
+        warn(Unsure.message(plan.unsure, @root))
         reply(id, edit)
+      end
+
+      private def warn(message : String?) : Nil
+        return unless message
+
+        @transport.send(Protocol::Encoder.notification(
+          :show_message,
+          LSProtocol::ShowMessageParams.new(
+            message: message, type: LSProtocol::MessageType::Warning
+          )
+        ))
       end
 
       private def prepare_rename(request : Protocol::Request) : Outcome
@@ -554,12 +568,12 @@ module Heucristic
         located = locate_name(params.text_document.uri.to_s, params.position)
         return reply(request.id, nil) unless located.is_a?(Located)
 
-        spots = rename_spots(located, InFile.new(located.path))
-        if spots.is_a?(Rename::Refused)
-          return error(request.id, Protocol::Encoder::INVALID_REQUEST, spots.reason)
+        plan = rename_plan(located, InFile.new(located.path))
+        if plan.is_a?(Rename::Refused)
+          return error(request.id, Protocol::Encoder::INVALID_REQUEST, plan.reason)
         end
 
-        range = RenameSpot.range_at(spots, params.position)
+        range = RenameSpot.range_at(plan.spots, params.position)
         name = range.try { |found| written(located.text, found) }
         return reply(request.id, nil) unless range && name
 
@@ -586,16 +600,13 @@ module Heucristic
         reply(request.id, highlights.empty? ? nil : highlights)
       end
 
-      private def rename_spots(
-        located : Located,
-        extent : Extent,
-      ) : Array(RenameSpot) | Rename::Refused
+      private def rename_plan(located : Located, extent : Extent) : Renaming::Plan | Rename::Refused
         entries = answer_of(located).entries
-        spots = @renaming.of(located, entries, @root, extent) { |file| @documents.text(file) }
-        return spots if spots.is_a?(Rename::Refused)
+        plan = @renaming.of(located, entries, @root, extent) { |file| @documents.text(file) }
+        return plan if plan.is_a?(Rename::Refused)
 
-        broken = broken_among(spots)
-        return spots unless broken
+        broken = broken_among(plan.spots)
+        return plan unless broken
 
         Rename::Refused.new("#{File.basename(broken)} does not parse, fix the syntax error first")
       end

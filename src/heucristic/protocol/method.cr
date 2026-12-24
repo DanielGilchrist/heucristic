@@ -14,6 +14,7 @@ module Heucristic
       DidSave
       DidChangeWatchedFiles
       PublishDiagnostics
+      ShowMessage
       Hover
       Definition
       Implementation
@@ -51,6 +52,7 @@ module Heucristic
         in .did_save?                  then LSProtocol::TEXT_DOCUMENT_DID_SAVE
         in .did_change_watched_files?  then LSProtocol::WORKSPACE_DID_CHANGE_WATCHED_FILES
         in .publish_diagnostics?       then LSProtocol::TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS
+        in .show_message?              then LSProtocol::WINDOW_SHOW_MESSAGE
         in .hover?                     then LSProtocol::TEXT_DOCUMENT_HOVER
         in .definition?                then LSProtocol::TEXT_DOCUMENT_DEFINITION
         in .implementation?            then LSProtocol::TEXT_DOCUMENT_IMPLEMENTATION

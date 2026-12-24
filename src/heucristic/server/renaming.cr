@@ -20,6 +20,12 @@ module Heucristic
     class Renaming
       alias Form = RenameSpot::Form
 
+      record Plan, spots : Array(RenameSpot), unsure : Array(LSProtocol::Location) do
+        def self.certain(spots : Array(RenameSpot)) : Plan
+          new(spots, Array(LSProtocol::Location).new)
+        end
+      end
+
       WORD         = /\A\w/
       CONSTRUCTORS = {"initialize", "copy_with"}
 
@@ -39,13 +45,13 @@ module Heucristic
         root : String,
         extent : Extent,
         & : String -> Document::Text?
-      ) : Array(RenameSpot) | Rename::Refused
+      ) : Plan | Rename::Refused
         target = located.target
         case target
         in Syntax::OnLiteral, Syntax::OnRequire
-          return Array(RenameSpot).new
+          return Plan.certain(Array(RenameSpot).new)
         in Syntax::OnAutocast
-          return Array(RenameSpot).new if entries.empty?
+          return Plan.certain(Array(RenameSpot).new) if entries.empty?
         in Syntax::OnVar
           return local(target, located, extent) if entries.empty?
         in Syntax::OnInstanceVar, Syntax::OnDef, Syntax::OnCall, Syntax::OnPath
@@ -65,18 +71,31 @@ module Heucristic
         methods(family, extent, spots)
         types(family, extent, spots) { |path| yield path }
         family.variables.each { |variable| spots.concat(variable(variable, extent)) }
-        spots
+        Plan.new(spots, unsure(family, extent, root))
       end
 
       private def unwritten?(entry : Index::Entry, target : Syntax::Target) : Bool
         target.is_a?(Syntax::OnInstanceVar) && Index::MacroTarget.generated?(entry.path)
       end
 
+      private def unsure(
+        family : RenameFamily,
+        extent : Extent,
+        root : String,
+      ) : Array(LSProtocol::Location)
+        case extent
+        in InFile then Array(LSProtocol::Location).new
+        in Everywhere
+          roots = Untyped::Roots.new(root, Array(String).new)
+          @references.untyped_calls(family.defs) { |path| roots.owns?(path) }
+        end
+      end
+
       private def local(
         target : Syntax::OnVar,
         located : Located,
         extent : Extent,
-      ) : Array(RenameSpot) | Rename::Refused
+      ) : Plan | Rename::Refused
         if Syntax::WellKnown::SelfName.named?(target.name)
           return Rename::Refused.new("self cannot be renamed")
         end
@@ -86,14 +105,14 @@ module Heucristic
           spots << RenameSpot.new(use.location, :plain)
         end
         definition = target.context.def_node
-        return spots unless definition
+        return Plan.certain(spots) unless definition
 
         @references.declared_parameters(target, located).each do |declared|
           @references.of_argument(
             definition, located.path, target.name, declared, extent
           ).each { |location| spots << RenameSpot.new(location, :plain) }
         end
-        spots
+        Plan.certain(spots)
       end
 
       private def variable(

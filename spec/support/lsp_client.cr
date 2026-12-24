@@ -254,6 +254,17 @@ class LspClient
     end
   end
 
+  def notifications_until_diagnostics(uri : String) : Array(Heucristic::Protocol::Notification)
+    earlier = Array(Heucristic::Protocol::Notification).new
+    loop do
+      notification = @notifications.receive
+      earlier << notification
+      next unless notification.method == LSProtocol::TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS
+
+      return earlier if notification.params.try(&.["uri"].as_s) == uri
+    end
+  end
+
   private def await_notification(
     method : String,
     timeout : Time::Span = DEFAULT_TIMEOUT,
