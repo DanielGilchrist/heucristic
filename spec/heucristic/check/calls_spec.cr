@@ -1268,3 +1268,20 @@ describe Heucristic::Check::Calls, "a method a subclass overrides to return anot
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a local that macro code sets" do
+  branch = "{% if true %}\n    word = 1\n  {% end %}"
+  late = "{% begin %}\n    late\n  {% end %}\n  {% if true %}\n    late = 1\n  {% end %}"
+
+  {
+    "{% begin %}\n    word\n  {% end %}"                                              => 0,
+    "word"                                                                            => 1,
+    "{% begin %}\n    other\n  {% end %}"                                             => 1,
+    late                                                                              => 1,
+    "{% if true %}\n    late == 1\n  {% end %}\n  {% begin %}\n    late\n  {% end %}" => 2,
+  }.each do |reader, count|
+    it "finds #{count} when #{reader.inspect} reads it (crystal build)" do
+      found("def go : Nil\n  #{branch}\n  #{reader}\nend").size.should eq(count)
+    end
+  end
+end

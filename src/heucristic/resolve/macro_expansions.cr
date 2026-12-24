@@ -3,7 +3,7 @@ require "../index/macro_call"
 require "../index/workspace"
 require "../syntax"
 require "../syntax/broken"
-require "../syntax/defined_variables"
+require "../syntax/fragment_variables"
 require "../syntax/expansion_locals"
 require "./binding"
 require "./body_facts"
@@ -148,15 +148,8 @@ module Heucristic
         path : String,
       ) : Expanded | Syntax::Broken
         definition = context.def_node
-        root = context.ancestors.first?
-        variables = if definition
-                      Syntax::DefinedVariables.of(definition)
-                    elsif root
-                      Syntax::DefinedVariables.at_top_level(root)
-                    else
-                      Set(String).new
-                    end
         at = call.location || Crystal::Location.new(path, 1, 1)
+        variables = Syntax::FragmentVariables.before(at, definition, context.ancestors.first?)
         place = Syntax::FragmentPlace.of(definition)
         tree = Syntax.parse_fragment(found.source, path, at, place, variables)
         return tree if tree.is_a?(Syntax::Broken)

@@ -1,6 +1,6 @@
 require "compiler/crystal/syntax"
 require "./target"
-require "./defined_variables"
+require "./fragment_variables"
 require "../syntax"
 require "../index/macro_text"
 require "../crystal_version"
@@ -106,14 +106,7 @@ module Heucristic
         return false if expanded.is_a?(Index::MacroText::Undecidable)
 
         definition = @defs.last?
-        root = @nodes.first?
-        variables = if definition
-                      DefinedVariables.of(definition)
-                    elsif root
-                      DefinedVariables.at_top_level(root)
-                    else
-                      Set(String).new
-                    end
+        variables = FragmentVariables.before(node.location, definition, @nodes.first?)
         place = FragmentPlace.of(definition)
         fragment = Syntax.parse_fragment(expanded.text, "", expanded.at, place, variables)
         fragment.accept(self) unless fragment.is_a?(Syntax::Broken)
