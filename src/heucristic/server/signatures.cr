@@ -48,22 +48,23 @@ module Heucristic
           point = probe.point_at(cursor)
           next if point.is_a?(Document::OutOfRange)
 
-          tree = parsed(probe.source, path)
-          next unless tree
-
-          found = Syntax::OpenCall.find(tree, point, path, @workspace.crystal_version)
+          parsed = Syntax.recover(probe.source, path)
+          case parsed
+          in Syntax::Broken    then next
+          in Syntax::Recovered then found = find(parsed.tree, point, path)
+          in Crystal::ASTNode  then return find(parsed, point, path)
+          end
           return found if found.is_a?(Syntax::OpenCall)
         end
         Syntax::NoOpenCall.new
       end
 
-      private def parsed(source : String, path : String) : Crystal::ASTNode?
-        tree = Syntax.recover(source, path)
-        case tree
-        in Syntax::Broken    then nil
-        in Syntax::Recovered then tree.tree
-        in Crystal::ASTNode  then tree
-        end
+      private def find(
+        tree : Crystal::ASTNode,
+        point : Document::Point,
+        path : String,
+      ) : Syntax::OpenCall | Syntax::NoOpenCall
+        Syntax::OpenCall.find(tree, point, path, @workspace.crystal_version)
       end
 
       private def skip_spaces(source : String, offset : Int32) : Int32
