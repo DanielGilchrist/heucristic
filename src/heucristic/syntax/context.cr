@@ -106,6 +106,21 @@ module Heucristic
         end
       end
 
+      def scope_index : Int32?
+        method_index || ancestors.rindex do |node|
+          node.is_a?(Crystal::ClassDef) || node.is_a?(Crystal::ModuleDef)
+        end
+      end
+
+      def scope_body : Crystal::ASTNode?
+        index = scope_index
+        scope = index ? ancestors[index] : nil
+        case scope
+        in Crystal::Def, Crystal::ClassDef, Crystal::ModuleDef then scope.body
+        in Crystal::ASTNode, Nil                               then ancestors.first?
+        end
+      end
+
       def inside(node : Crystal::ASTNode) : Context
         return self if ancestors.last?.try(&.same?(node))
 

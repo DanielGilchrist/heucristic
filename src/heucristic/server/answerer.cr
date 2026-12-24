@@ -359,7 +359,7 @@ module Heucristic
         end
 
         definition = context.def_node
-        body = definition ? definition.body : context.ancestors.first?
+        body = definition ? definition.body : context.scope_body
         return unless body
         if definition && (parameter = parameter_named(definition, name))
           return Syntax::ParameterName.location(parameter, text)

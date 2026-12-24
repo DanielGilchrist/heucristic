@@ -150,6 +150,12 @@ module Heucristic
         true
       end
 
+      def visit(
+        node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::LibDef | Crystal::EnumDef,
+      ) : Bool
+        false
+      end
+
       def visit(node : Crystal::Def) : Bool
         @path[-2]?.is_a?(Crystal::ProcLiteral)
       end

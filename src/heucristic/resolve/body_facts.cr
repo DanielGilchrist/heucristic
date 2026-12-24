@@ -118,7 +118,10 @@ module Heucristic
         true
       end
 
-      def visit(node : Crystal::Def) : Bool
+      def visit(
+        node : Crystal::Def | Crystal::ClassDef | Crystal::ModuleDef | Crystal::LibDef |
+               Crystal::EnumDef,
+      ) : Bool
         false
       end
 

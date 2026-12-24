@@ -1307,9 +1307,9 @@ module Heucristic
 
       private def closured(name : String, key : VariableVisit, frame : Frame) : Resolution?
         ancestors = frame.context.ancestors
-        start = frame.context.method_index
+        start = frame.context.scope_index
         method = start ? ancestors[start] : nil
-        body = method.is_a?(Crystal::Def) ? method.body : ancestors.first?
+        body = frame.context.scope_body
         return unless body && facts_of(body).nests?
 
         parameters = method.is_a?(Crystal::Def) ? method.args.map(&.name) : Array(String).new
@@ -1433,7 +1433,7 @@ module Heucristic
 
       private def facts_for(context : Syntax::Context) : BodyFacts?
         definition = context.def_node
-        body = definition ? definition.body : context.ancestors.first?
+        body = definition ? definition.body : context.scope_body
         return unless body
 
         branches = MacroBranch.around(context.ancestors)
