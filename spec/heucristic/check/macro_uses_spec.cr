@@ -38,6 +38,12 @@ describe Heucristic::Check::MacroUses do
     unsettled?("def go\n  {% a = 1 %}\n  {{a}}\nend").should be_false
   end
 
+  it "counts a declaring macro called on the type that holds it, not a method of that name" do
+    library = "class Template\n  macro setup(type)\n    class {{type}}\n    end\n  end\nend"
+    unsettled?("Template.setup(Made)", library).should be_true
+    unsettled?("Other.setup(Made)", library).should be_false
+  end
+
   it "counts macro code after a method" do
     unsettled?("def go\nend\n{{1}}").should be_true
   end

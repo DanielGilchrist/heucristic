@@ -16,12 +16,13 @@ module Heucristic
       def self.any?(sites : Index::Sites, workspace : Index::Workspace) : Bool
         invoked = sites.calls.any? do |site|
           call = site.call
-          next false unless call.obj.nil?
+          receiver = call.obj
+          next false unless receiver.nil? || receiver.is_a?(Crystal::Path)
           next false if Index::Accessor.from_name(call.name)
           next false if Index::Synthesized.from_name(call.name)
 
           macros = Index::MacroCall.fitting(call, workspace)
-          next false if macros.empty?
+          next false if macros.empty? || !Index::MacroCall.like?(call, workspace)
           next true if macros.any?(&.effect.declaring?)
           next false if call.args.empty? && Index::MacroCall.splices_block?(call, workspace)
           next true if call.block || call.block_arg
