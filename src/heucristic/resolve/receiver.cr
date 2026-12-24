@@ -92,7 +92,8 @@ module Heucristic
         frame : Frame,
         named : Array(Binding) = Array(Binding).new,
         block_arg : Crystal::ASTNode? = nil,
-        class_reach : ClassReach = ClassReach::Exact do
+        class_reach : ClassReach = ClassReach::Exact,
+        precision : Precision = Precision::Exact do
         NONE = new(
           nil,
           Frame.of(Syntax::Context.new(Array(Index::Identity).new, Array(String).new, nil)),
@@ -138,6 +139,10 @@ module Heucristic
 
       def proven : Proven
         Proven.new(@workspace, @shims, @types, @methods)
+      end
+
+      def reaches_overrides?(site : Site) : Bool
+        true
       end
 
       def result_of(call : Crystal::Call, frame : Frame) : Resolution
@@ -2410,7 +2415,8 @@ module Heucristic
 
         shape = shape_of(call, frame)
         site = Site.new(
-          call.block, frame, shape.named, call.block_arg, ClassReach.of(call.obj)
+          call.block, frame, shape.named, call.block_arg, ClassReach.of(call.obj),
+          Precision.of(call.obj)
         )
         if call.obj.nil? && Syntax::WellKnown::Super.named?(call.name)
           return super_result(call, receiver, shape, site)

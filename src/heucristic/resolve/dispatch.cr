@@ -23,6 +23,8 @@ module Heucristic
           arguments : Array(Resolution),
           site : Receiver::Site,
         ) : Resolution
+
+        abstract def reaches_overrides?(site : Receiver::Site) : Bool
       end
 
       record Locus, path : String, line : UInt32
@@ -251,6 +253,8 @@ module Heucristic
                        else
                          defs.all?(&.abstract_def)
                        end
+        return direct unless virtual_only || @typer.reaches_overrides?(site)
+
         selfish = includes || defs.any? { |entry| self_typed?(entry) }
         results = Array(Resolution).new
         results << direct unless virtual_only

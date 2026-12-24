@@ -1190,3 +1190,81 @@ describe Heucristic::Check::Calls, "methods written under one macro branch" do
       CR
   end
 end
+
+describe Heucristic::Check::Calls, "a method a subclass overrides to return another type" do
+  prelude = <<-CR
+    class Object
+    end
+
+    class Good
+      def set : Nil
+      end
+    end
+
+    class Mock
+    end
+
+    class Store
+      def self.build : Store
+        new
+      end
+
+      def jar : Good
+        Good.new
+      end
+    end
+
+    class MockStore < Store
+      def jar : Mock
+        Mock.new
+      end
+    end
+
+    CR
+
+  plan = <<-CR
+    abstract class Plan
+      def self.build : Plan
+        MockPlan.new
+      end
+
+      abstract def jar : Good
+    end
+
+    class MockPlan < Plan
+      def jar : Mock
+        Mock.new
+      end
+    end
+
+    class GoodPlan < Plan
+      def jar : Good
+        Good.new
+      end
+    end
+
+    def go : Nil
+      Plan.build.jar.set
+    end
+    CR
+
+  held = <<-CR
+    class Held
+      @store : Store = Store.new
+
+      def go : Nil
+        @store.jar.set
+      end
+    end
+    CR
+
+  {
+    "a class method that builds its own class" => {"def go : Nil\n  Store.build.jar.set\nend", 0},
+    "an instance variable"                     => {held, 1},
+    "a value of an abstract class"             => {plan, 1},
+  }.each do |situation, (body, count)|
+    it "finds #{count} on #{situation} (crystal build)" do
+      found("#{prelude}\n#{body}").size.should eq(count)
+    end
+  end
+end

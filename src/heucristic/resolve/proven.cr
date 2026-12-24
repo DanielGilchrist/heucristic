@@ -35,6 +35,10 @@ module Heucristic
         end
       end
 
+      def reaches_overrides?(site : Site) : Bool
+        site.precision.exact?
+      end
+
       private def without_unpassed(
         entry : Index::Def,
         receiver : Resolved,
