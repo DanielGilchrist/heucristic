@@ -45,7 +45,7 @@ module Heucristic
         known = @top_level
         return known unless known.nil?
 
-        @top_level = @methods.top_level_modules.any? { |included| reached?(included) }
+        @top_level = @methods.top_level_modules.any? { |included| owned?(included) }
       end
 
       private def own(entry : Index::Def) : Nil

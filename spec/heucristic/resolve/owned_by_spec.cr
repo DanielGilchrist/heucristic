@@ -11,6 +11,10 @@ private SOURCE = <<-CR
   module M
     def self.make : Nil; end
   end
+  module Lent
+    def lend : Nil; end
+  end
+  include Lent
   CR
 
 private def type(name : String) : Heucristic::Resolve::TypeRef
@@ -45,5 +49,10 @@ describe Heucristic::Resolve::OwnedBy do
     {"M", "Apart"}.map do |name|
       owned.reachable?(written, Heucristic::Resolve::MetaRef.new(type(name)))
     end.should eq({true, false})
+
+    lent = workspace.defs_of(Heucristic::Index::Public.new("Lent"))
+    owned = Heucristic::Resolve::OwnedBy.new(methods, workspace, lent)
+    owned.reachable?(Crystal::Call.new(nil, "lend"), type("Apart")).should be_true
+    owned.reachable?(written, type("Apart")).should be_false
   end
 end

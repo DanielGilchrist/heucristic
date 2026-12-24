@@ -1171,13 +1171,21 @@ module Heucristic
         call : CallShape,
         receiver : TypeRef? = nil,
       ) : Array(Index::Def)
+        found = inherited_methods(type, call, receiver)
+        found.empty? ? includer_methods(type, call) : found
+      end
+
+      private def inherited_methods(
+        type : Index::Identity,
+        call : CallShape,
+        receiver : TypeRef? = nil,
+      ) : Array(Index::Def)
         found = first_level(type, call) do |entry|
           entry.receiver.instance? && call.accepts?(entry) && compatible?(entry, call, receiver)
         end
         return found unless found.empty?
 
-        found = first_level(type, call) { |entry| entry.receiver.instance? && call.accepts?(entry) }
-        found.empty? ? includer_methods(type, call) : found
+        first_level(type, call) { |entry| entry.receiver.instance? && call.accepts?(entry) }
       end
 
       private def unapplied(type : Index::Identity) : TypeRef
@@ -1357,7 +1365,7 @@ module Heucristic
       end
 
       private def mixed_in_at_top_level(call : CallShape) : Array(Index::Def)
-        top_level_modules.flat_map { |included| instance_methods(included, call) }.uniq!
+        top_level_modules.flat_map { |included| inherited_methods(included, call) }.uniq!
       end
 
       private def default_constructor(type : Index::Identity, call : CallShape) : Array(Index::Def)
