@@ -15,6 +15,10 @@ describe Heucristic::Server::Loop, "rename to a name that is taken" do
     {PAIR + "class B < A\n  def baz : Nil\n  end\nend\nA.new.foo‸", "baz", "B#baz already exists"},
     {"class A\n  @a = 1\n  @b = 2\n  def f\n    @a‸\n  end\nend", "b", "@b in A already exists"},
     {"class A\n  getter a = 1\n  getter b = 2\nend\nA.new.a‸", "b", "A#b already exists"},
+    {
+      "class A\n  def ‸a=(v : Int32)\n  end\n\n  def b=(v : Int32)\n  end\nend", "b",
+      "A#b= already exists",
+    },
     {"class A‸\nend\nclass B\nend", "B", "B already exists"},
     {"enum Light\n  Red‸\n  Blue\nend", "Blue", "Light::Blue already exists"},
     {"@[Flags]\nenum Perm\n  Read\nend\nPerm::None‸", "Zero", "Perm::None is not written anywhere"},
@@ -31,6 +35,14 @@ describe Heucristic::Server::Loop, "rename to a name that is taken" do
     {
       "class A\n  def foo : Nil\n  end\n  def bar(x) : Nil\n  end\nend\nA.new.foo‸", "bar",
       "class A\n  def bar : Nil\n  end\n  def bar(x) : Nil\n  end\nend\nA.new.bar",
+    },
+    {
+      "class A\n  def ‸foo : Nil\n  end\n\n  def self.bar : Nil\n  end\nend", "bar",
+      "class A\n  def bar : Nil\n  end\n\n  def self.bar : Nil\n  end\nend",
+    },
+    {
+      "class A\n  def ‸foo(x) : Nil\n  end\n\n  def foo=(x)\n  end\nend", "bar",
+      "class A\n  def bar(x) : Nil\n  end\n\n  def foo=(x)\n  end\nend",
     },
     {"def foo : Nil\nend\nbar = 2\nfoo‸()", "bar", "def bar : Nil\nend\nbar = 2\nbar()"},
     {"class A\n  @a = 1‸\n  @a‸\nend".sub("1‸", "1"), "a", "class A\n  @a = 1\n  @a\nend"},

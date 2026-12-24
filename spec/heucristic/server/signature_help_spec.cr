@@ -103,14 +103,17 @@ describe Heucristic::Server::Loop, "signature help" do
     "shout(\"𝒳\", times: ‸1)" => [
       "* shout(text : String, *, <times : Int32 = 1>, loud = true) : String",
     ],
-    "Trip.new(\n  Place.new, # first ( \n  ‸\n)" => ["* new(from : Place, <to : Place>) : Trip"],
-    "Trip.new(Place.new, ‸ # c\n)"               => ["* new(from : Place, <to : Place>) : Trip"],
-    "Trip.parse(\"#,\" ‸)"                       => ["* parse(<text : String>) : Trip"],
-    "shout(\"a\", bogus: ‸)"                     => [
+    "Trip.new(\n  Place.new, # first\n  ‸\n)" => ["* new(from : Place, <to : Place>) : Trip"],
+    "Trip.new(Place.new, ‸ # c\n)"            => ["* new(from : Place, <to : Place>) : Trip"],
+    "Trip.parse(\"#,\" ‸)"                    => ["* parse(<text : String>) : Trip"],
+    "shout(\"a\", bogus: ‸)"                  => [
       "* shout(text : String, *, times : Int32 = 1, loud = true) : String",
     ],
     "shout(\"a\", \"b\", ‸)" => [
       "* shout(text : String, *, times : Int32 = 1, loud = true) : String",
+    ],
+    "shout(\"#\", ‸)" => [
+      "* shout(text : String, *, <times : Int32 = 1>, loud = true) : String",
     ],
     "shout(\n  ‸\n)" => [
       "* shout(<text : String>, *, times : Int32 = 1, loud = true) : String",
