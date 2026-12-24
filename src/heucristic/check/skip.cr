@@ -18,6 +18,8 @@ module Heucristic
       PendingSpec
       FileNotCompiled
       ModuleNeverIncluded
+      ModuleExtendedElsewhere
+      AbstractNeverExtended
       AnyClass
       Unreachable
 

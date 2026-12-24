@@ -513,6 +513,17 @@ module Heucristic
         end
       end
 
+      def extended_elsewhere?(type : Index::Identity) : Bool
+        found = false
+        @workspace.each_mixin do |mixin|
+          owner = mixin.owner
+          next if found || !mixin.kind.extend? || owner == type || !owner.is_a?(Index::Identity)
+
+          found = extended_module(mixin, owner) == type
+        end
+        found
+      end
+
       def own?(entry : Index::Def, caller_path : String?) : Bool
         return true unless caller_path
 

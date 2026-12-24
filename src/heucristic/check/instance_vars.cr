@@ -48,7 +48,7 @@ module Heucristic
         owner = site.context.owner
         return unless owner.is_a?(Index::Identity)
         return unless closed?(owner)
-        return if @workspace.module?(owner)
+        return if @workspace.module?(owner) || @methods.abstract_class?(owner)
         return if MacroArguments.within?(site.context.ancestors, site.context, @environment)
         location = site.node.location
         return unless location

@@ -444,10 +444,15 @@ module Heucristic
         end
         return virtual_definitions(receiver, type, call, context) if @settled.extended?(type)
         if receiver.is_a?(Resolve::TypeRef)
+          return Skip::AbstractNeverExtended if @methods.abstract_class?(type)
           if @methods.never_included?(type)
             return Skip::ModuleNeverIncluded unless @methods.extends_itself?(type)
 
             receiver = Resolve::MetaRef.new(receiver)
+            if @methods.named_on(receiver, call.name, context.path).empty? &&
+               @methods.extended_elsewhere?(type)
+              return Skip::ModuleExtendedElsewhere
+            end
           end
           return Skip::AnyClass if receiver.is_a?(Resolve::TypeRef) && receiver.is?(:class)
         end

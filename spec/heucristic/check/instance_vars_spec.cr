@@ -230,3 +230,13 @@ describe Heucristic::Check::InstanceVars, "a constructor a later one replaces" d
     instance_var_findings(source).size.should eq(1)
   end
 end
+
+describe Heucristic::Check::InstanceVars, "a variable nothing assigns, read in an abstract class" do
+  base = "abstract class Base\n  def go : Nil\n    @nope\n  end\nend\n"
+
+  {base => 0, base.lchop("abstract ") => 1}.each do |source, count|
+    it "finds #{count} in #{source.inspect} (crystal build)" do
+      instance_var_findings(source).size.should eq(count)
+    end
+  end
+end

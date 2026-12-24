@@ -1139,3 +1139,23 @@ describe Heucristic::Check::Calls, "a union of a module that extends itself" do
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a method the compiler only types for another type" do
+  prelude = "class Object\nend\n\nclass Reference < Object\nend\n\n"
+  base = "abstract class Base\n  def go : Nil\n    self.nope\n  end\nend\n\n"
+  loader = "module Loader\n  extend self\n\n  def go : Nil\n    nope\n  end\nend\n\n"
+  value = "def go(base : Base) : Nil\n  base.nope\nend"
+
+  {
+    "an abstract class nothing extends"     => {base, 0},
+    "an abstract class with a subclass"     => {"#{base}class Below < Base\nend", 1},
+    "a value of a class nothing extends"    => {base + value, 0},
+    "a class method of an abstract class"   => {base.sub("def go", "def self.go"), 1},
+    "a module that extends itself"          => {loader, 1},
+    "one that another type extends as well" => {"#{loader}class Conf\n  extend Loader\nend", 0},
+  }.each do |situation, (source, count)|
+    it "finds #{count} in #{situation} (crystal build)" do
+      found(prelude + source).size.should eq(count)
+    end
+  end
+end
