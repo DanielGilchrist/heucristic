@@ -412,7 +412,7 @@ module Heucristic
           restriction = parameter.try(&.restriction)
           next if argument.is_a?(Unknown) || !restriction.is_a?(Syntax::Type)
 
-          expected = @types.resolve_lexically(restriction, scope)
+          expected = @types.resolve(restriction, scope)
           next if admits?(expected, argument, admission)
           next if admission.check? && argument.is_a?(UnionRef) && call.bound?(index) &&
                   admits_any?(expected, argument, admission)
@@ -610,9 +610,7 @@ module Heucristic
         owner_vars = owner.is_a?(Index::Identity) ? @types.type_vars_of(owner) : Array(String).new
         bindings = receiver_bindings(instance_of(receiver), owner)
         scope = Scope.new(owner, entry.free_vars + owner_vars, bindings, entry.path)
-        return @types.resolve(restriction, scope) unless restriction.is_a?(Syntax::Type)
-
-        @types.resolve_lexically(restriction, scope)
+        @types.resolve(restriction, scope)
       end
 
       def instance_of(receiver : Resolution) : Resolution
@@ -1456,7 +1454,7 @@ module Heucristic
           restriction = parameter.try(&.restriction)
           next true unless restriction.is_a?(Syntax::Type)
 
-          expected = @types.resolve_lexically(restriction, scope)
+          expected = @types.resolve(restriction, scope)
           UnionRef.members_of(given.value).any? do |member|
             next true if member.is_a?(Unknown)
 
@@ -1506,7 +1504,7 @@ module Heucristic
         restriction = parameter.restriction
         return unless restriction.is_a?(Syntax::Named)
 
-        resolved = @types.resolve_lexically(restriction, parameter_scope(entry, nil))
+        resolved = @types.resolve(restriction, parameter_scope(entry, nil))
         resolved.identity if resolved.is_a?(TypeRef)
       end
 

@@ -1007,3 +1007,36 @@ describe Heucristic::Check::Calls, "an instance variable set from a local in a m
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a restriction named like a type of an included module" do
+  {
+    "include Helpers" => {0, 1},
+    "include Other"   => {1, 0},
+  }.each do |mixin, (number, columns)|
+    it "takes the included type first with #{mixin} (crystal build)" do
+      source = <<-CR
+        module Mig
+          class Columns
+          end
+
+          module Helpers
+            alias Columns = Int32
+          end
+
+          module Other
+          end
+
+          class Index
+            #{mixin}
+
+            def self.make(columns : Columns) : Nil
+            end
+          end
+        end
+
+        CR
+      found("#{source}Mig::Index.make(1)").size.should eq(number)
+      found("#{source}Mig::Index.make(Mig::Columns.new)").size.should eq(columns)
+    end
+  end
+end

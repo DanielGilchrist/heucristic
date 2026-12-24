@@ -153,7 +153,7 @@ module Heucristic
         return unless type.is_a?(Syntax::Type)
 
         scope = scope_of(entry.owner, entry.path)
-        resolved = @types.resolve_lexically(type, scope)
+        resolved = @types.resolve(type, scope)
         @fit.checkable?(resolved) ? resolved : nil
       end
 
@@ -163,7 +163,7 @@ module Heucristic
         return true if type.is_a?(Syntax::Nilable)
 
         scope = scope_of(owner, entry.path)
-        @fit.nilable?(@types.resolve_lexically(type, scope))
+        @fit.nilable?(@types.resolve(type, scope))
       end
 
       private def widened?(entry : Index::InstanceVar, site : Syntax::Uses::DefSite) : Bool

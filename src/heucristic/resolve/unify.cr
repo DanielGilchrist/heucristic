@@ -34,7 +34,7 @@ module Heucristic
           end
         in Syntax::Generic
           return unless argument.is_a?(TypeRef)
-          base = types.resolve_lexically(restriction.base, scope)
+          base = types.resolve(restriction.base, scope)
           return unless base.is_a?(TypeRef) && base.identity == argument.identity
 
           restriction.arguments.zip?(argument.arguments) do |inner, value|
@@ -104,7 +104,7 @@ module Heucristic
         return unless argument.is_a?(TypeRef) || argument.is_a?(ProgramRef)
 
         shaped = restriction.members.select(Syntax::Generic).find do |member|
-          base = types.resolve_lexically(member.base, scope)
+          base = types.resolve(member.base, scope)
           base.is_a?(TypeRef) && base.identity == argument.identity
         end
         return bind(shaped, argument, free_vars, bindings, types, scope) if shaped

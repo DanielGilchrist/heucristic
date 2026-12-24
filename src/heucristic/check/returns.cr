@@ -54,7 +54,7 @@ module Heucristic
 
         context = site.context
         scope = Resolve::Scope.of(context)
-        expected = @types.resolve_lexically(read, scope)
+        expected = @types.resolve(read, scope)
         return unless @fit.checkable?(expected)
 
         @values.of(site, sites).each do |value|

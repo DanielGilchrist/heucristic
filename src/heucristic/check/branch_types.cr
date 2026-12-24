@@ -17,7 +17,7 @@ module Heucristic
         read = Syntax::TypeReader.read(cond)
         return unless read.is_a?(Syntax::Type)
 
-        resolved = @types.resolve_lexically(read, @scope)
+        resolved = @types.resolve(read, @scope)
         resolved.is_a?(Resolve::TypeRef) ? resolved.identity : nil
       end
 

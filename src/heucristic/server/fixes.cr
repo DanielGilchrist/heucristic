@@ -202,7 +202,7 @@ module Heucristic
         read = Syntax::TypeReader.read(parsed.declared_type)
         return false unless read.is_a?(Syntax::Type)
 
-        resolved = @types.resolve_lexically(read, scope)
+        resolved = @types.resolve(read, scope)
         Resolve::UnionRef.members_of(resolved).to_set == Resolve::UnionRef.members_of(type).to_set
       end
 

@@ -46,7 +46,7 @@ module Heucristic
         named = Syntax::Named.new(path.names, path.global?)
         located = @types.locate_any(named, scope)
         return unless located.is_a?(Resolve::Unknown) && located.reason.unresolved_name?
-        resolved = @types.resolve_lexically(named, scope)
+        resolved = @types.resolve(named, scope)
         return unless resolved.is_a?(Resolve::Unknown) && resolved.reason.unresolved_name?
         return unless provable?(path, scope)
 
