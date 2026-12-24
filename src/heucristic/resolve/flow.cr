@@ -265,6 +265,8 @@ module Heucristic
           repeated(Repeated.of(statement, here), Tested.new(statement.cond, true))
         in Crystal::Call
           evaluated(statement)
+        in Crystal::Expressions
+          statement.expressions.each { |expression| guard(expression) }
         in Crystal::ArrayLiteral, Crystal::TupleLiteral
           statement.elements.each { |element| guard(element) }
         in Crystal::ASTNode
@@ -639,26 +641,13 @@ module Heucristic
       end
 
       private def evaluated(call : Crystal::Call) : Nil
+        call.obj.try { |obj| guard(obj) if assigns?(obj) }
+        call.args.each { |argument| guard(argument) if assigns?(argument) }
+        call.named_args.try &.each { |argument| guard(argument.value) if assigns?(argument.value) }
         block = call.block
-        yielded, direct = reassignments_within(call).partition do |item|
-          !block.nil? && item.path.first?.same?(block)
-        end
-        values, rest = direct.partition do |item|
-          item.path.all? do |node|
-            node.is_a?(Crystal::Call) || node.is_a?(Crystal::Expressions) ||
-              node.is_a?(Crystal::Assign) || node.is_a?(Crystal::ArrayLiteral) ||
-              node.is_a?(Crystal::TupleLiteral) || always_assigns?(node)
-          end
-        end
-        @steps << Reassigned.new(rest, here(call)) unless rest.empty?
-        @steps << Reassigned.new(values, here(call), true) unless values.empty?
-        return if block.nil? || yielded.empty?
+        return unless block && reassignments_within(call).any?(&.path.first?.same?(block))
 
-        @steps << Looped.new(Repeated.of(block, here(call, block)), :after)
-      end
-
-      private def always_assigns?(node : Crystal::ASTNode) : Bool
-        node.is_a?(Crystal::OpAssign) && node.op != "||" && node.op != "&&"
+        @steps << Looped.new(Repeated.of(block, here(block)), :after)
       end
 
       private def inside(node : Crystal::ASTNode, & : ->) : Nil

@@ -34,3 +34,16 @@ describe Heucristic::Resolve::Receiver, "a case without a subject" do
     end
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a variable set by the receiver of a condition" do
+  [
+    SizedAs.new(
+      "ran = nil\nif (ran ||= [1]).includes?(1)\n  ran.size\nend\nran.size",
+      ["Array(Int32)", "Array(Int32)"]
+    ),
+  ].each do |row|
+    it "types `#{row.body}` (crystal run: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end
