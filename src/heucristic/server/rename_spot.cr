@@ -13,6 +13,7 @@ module Heucristic
         Constant
         Member
         Predicate
+        Symbol
 
         def self.of_variable(name : String) : Form
           name.starts_with?("@@") ? ClassVar : InstanceVar
@@ -27,13 +28,14 @@ module Heucristic
           in .class_var?         then "@@#{bare(name)}"
           in .member?            then member(name)
           in .predicate?         then "#{member(name).underscore}?"
+          in .symbol?            then member(name).underscore
           end
         end
 
         def valid?(written : String) : Bool
           case self
           in .plain?, .query?, .predicate? then Rename::METHOD_NAME.matches?(written)
-          in .bare?                        then Rename::BARE_NAME.matches?(written)
+          in .bare?, .symbol?              then Rename::BARE_NAME.matches?(written)
           in .instance_var?, .class_var?   then Rename::VARIABLE_NAME.matches?(written)
           in .constant?, .member?          then Rename::TYPE_NAME.matches?(written)
           end

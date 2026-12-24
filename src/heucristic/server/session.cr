@@ -107,7 +107,8 @@ module Heucristic
         @sources = SourcePaths.new
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
         @renaming = Renaming.new(
-          @workspace, @types, @methods, @references, @answerer, @sources
+          @workspace, @types, @methods, @references, @answerer, @sources,
+          MemberSymbols.new(@workspace, Resolve::Autocasts.new(@types, @methods, @receiver))
         )
         @highlights = Highlights.new(@references, @answerer)
         @implementations = Implementations.new(@workspace, @methods)

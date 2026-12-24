@@ -131,6 +131,31 @@ describe Heucristic::Server::Loop, "renaming a property" do
     every_way(LIGHT, "light_blue?", blue, [".‸dark_blue?"])
   end
 
+  it "renames the symbols that stand for an enum member, and no other symbol" do
+    source = <<-CR_
+      enum Light
+        Red
+        DarkBlue
+      end
+
+      record Lamp, light : Light = :red
+
+      def shine(light : Light, mood : Symbol) : Light
+        @light : Light = :red
+        shine(:red, :red)
+        shine(:dark_blue, mood: :red)
+        [:red]
+        Lamp.new(:red)
+      end
+      CR_
+    expected = source.gsub("Red", "WarmRed").gsub(":red", ":warm_red")
+      .sub(":warm_red)\n  shine(:dark", ":red)\n  shine(:dark")
+      .sub("mood: :warm_red", "mood: :red").sub("[:warm_red]", "[:red]")
+    ways = ["  ‸Red", "shine(:‸red", "Lamp.new(:‸red"]
+    every_way(source, "WarmRed", expected, ways)
+    every_way(source, "warm_red", expected, ways)
+  end
+
   {
     "class A\n  delegate x, to: @a\nend\nA.new.‸x" => "x is delegated to @a",
     "record P, x : Int32\nP.new(1).‸clone"         => "a macro-generated def cannot be renamed",

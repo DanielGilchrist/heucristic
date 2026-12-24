@@ -28,7 +28,7 @@ describe Heucristic::Server::Unsure do
   it "warns once about a call it cannot place, whatever the project calls it on" do
     found = warnings({"src/a.cr" => "def f(drink)\n  drink.price\n  drink.price(1)\nend\n"})
     found.should eq([
-      "1 call was left alone because the receiver has no known type: src/a.cr:2",
+      "1 place was left alone because the type there is not known: src/a.cr:2",
     ])
   end
 
@@ -36,7 +36,7 @@ describe Heucristic::Server::Unsure do
     calls = "  drink.price\n" * 5
     found = warnings({"src/a.cr" => "def f(drink)\n#{calls}end\n"})
     found.should eq([
-      "5 calls were left alone because the receiver has no known type: " \
+      "5 places were left alone because the type there is not known: " \
       "src/a.cr:2, src/a.cr:3, src/a.cr:4, 2 more",
     ])
   end

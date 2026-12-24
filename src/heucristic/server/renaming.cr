@@ -9,6 +9,7 @@ require "../untyped/roots"
 require "./answerer"
 require "./extent"
 require "./located"
+require "./member_symbols"
 require "./references"
 require "./rename"
 require "./rename_family"
@@ -36,6 +37,7 @@ module Heucristic
         @references : References,
         @answerer : Answerer,
         @sources : SourcePaths,
+        @symbols : MemberSymbols,
       ) : Nil
       end
 
@@ -51,7 +53,12 @@ module Heucristic
         in Syntax::OnLiteral, Syntax::OnRequire
           return Plan.certain(Array(RenameSpot).new)
         in Syntax::OnAutocast
-          return Plan.certain(Array(RenameSpot).new) if entries.empty?
+          if entries.empty?
+            member = @symbols.member_of(target)
+            return Plan.certain(Array(RenameSpot).new) unless member
+
+            entries = [member] of Index::Entry
+          end
         in Syntax::OnVar
           return local(target, located, extent) if entries.empty?
         in Syntax::OnInstanceVar, Syntax::OnDef, Syntax::OnCall, Syntax::OnPath
@@ -71,11 +78,33 @@ module Heucristic
         methods(family, extent, spots)
         types(family, extent, spots) { |path| yield path }
         family.variables.each { |variable| spots.concat(variable(variable, extent)) }
-        Plan.new(spots, unsure(family, extent, root))
+        unsure = unsure(family, extent, root)
+        symbols(family, extent, root, spots, unsure)
+        Plan.new(spots, unsure)
       end
 
       private def unwritten?(entry : Index::Entry, target : Syntax::Target) : Bool
         target.is_a?(Syntax::OnInstanceVar) && Index::MacroTarget.generated?(entry.path)
+      end
+
+      private def symbols(
+        family : RenameFamily,
+        extent : Extent,
+        root : String,
+        spots : Array(RenameSpot),
+        unsure : Array(LSProtocol::Location),
+      ) : Nil
+        return unless family.defs.any?(&.origin.enum_predicate?)
+
+        roots = Untyped::Roots.new(root, Array(String).new)
+        family.types.select(Index::Constant).each do |member|
+          found = @symbols.of(member, extent)
+          found.members.each { |location| spots << RenameSpot.new(location, :symbol) }
+          found.unsure.each do |location|
+            path = Uri.to_path(location.uri.to_s)
+            unsure << location if path.is_a?(String) && roots.owns?(path)
+          end
+        end
       end
 
       private def unsure(
