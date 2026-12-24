@@ -752,13 +752,30 @@ module Heucristic
         return unless call.name.in?("[]", "[]?") && call.args.size == 1
 
         key = call.args[0]
-        return unless key.is_a?(Crystal::SymbolLiteral)
+        case key
+        when Crystal::SymbolLiteral, Crystal::StringLiteral
+          labelled_element(receiver, call, key.value)
+        when Crystal::Path, Crystal::Splat then nil
+        else                                    any_labelled_element(receiver, call)
+        end
+      end
 
-        index = receiver.labels.index(key.value)
+      private def labelled_element(
+        receiver : TypeRef,
+        call : Crystal::Call,
+        key : String,
+      ) : Resolution
+        index = receiver.labels.index(key)
         member = index ? receiver.arguments[index]? : nil
         return member || TypeRef.of(:nil) if call.name == "[]?"
 
-        member || Unknown.new(:unresolved_name, "no key #{key.value.inspect} in #{receiver}")
+        member || Unknown.new(:unresolved_name, "no key #{key.inspect} in #{receiver}")
+      end
+
+      private def any_labelled_element(receiver : TypeRef, call : Crystal::Call) : Resolution
+        return @unions.union(receiver.arguments) unless call.name == "[]?"
+
+        @unions.union(receiver.arguments + [TypeRef.of(:nil)])
       end
 
       private def tuple_element_at(receiver : TypeRef, call : Crystal::Call) : Resolution?

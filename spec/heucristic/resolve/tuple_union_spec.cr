@@ -16,6 +16,48 @@ private WRITTEN = {
   {"NamedTuple(k: Int32) | Nil | NamedTuple(k: Char)", "NamedTuple(k: Int32 | Char) | Nil"},
 }
 
+private KEYS = {
+  {"value[:a]", "Int32"},
+  {"value[\"a\"]", "Int32"},
+  {"value[\"b\"]?", "String"},
+  {"value[:c]?", "Nil"},
+  {"value[\"c\"]?", "Nil"},
+  {"value[key]", "Int32 | String"},
+  {"value[key]?", "Int32 | String | Nil"},
+  {"value[\"\#{key}\"]", "Int32 | String"},
+}
+
+private def read_by_key(call : String) : String
+  source = <<-CR
+    struct NamedTuple
+      def [](key : Symbol | String)
+      end
+
+      def []?(key : Symbol | String)
+      end
+    end
+
+    KEY = :a
+
+    def go(value : NamedTuple(a: Int32, b: String), key : String) : Nil
+      #{call}.size
+    end
+    CR
+  receiver_of_size(source, "#{call}.size")
+end
+
+describe Heucristic::Resolve::Receiver, "a named tuple read by key" do
+  KEYS.each do |(call, type)|
+    it "types #{call} (crystal run): #{type}" do
+      read_by_key(call).should eq(type)
+    end
+  end
+
+  it "leaves a constant key unknown, because its value decides the type" do
+    read_by_key("value[KEY]").should start_with("unknown (")
+  end
+end
+
 describe Heucristic::Resolve::UnionRef do
   UNIONS.each do |(left, right, type)|
     it "types #{left} or #{right} as the compiler does: #{type}" do
