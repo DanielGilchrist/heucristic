@@ -97,6 +97,7 @@ module Heucristic
         entries = @workspace.namespaces(identity)
         return false if entries.empty?
         return false unless entries.any? { |entry| compiled?(entry.path) }
+        return false unless @workspace.aliases(identity).empty?
 
         chain = @types.ancestors(identity)
         return false if chain.is_a?(Resolve::Unknown)
