@@ -143,6 +143,32 @@ module Heucristic
         found
       end
 
+      def hidden_by(
+        old : Index::Identity,
+        renamed : Index::Identity,
+      ) : Index::Identity?
+        @workspace.path_uses(old.last).each do |use|
+          next unless names?(use, old)
+
+          scope = Resolve::Scope.of(use.context)
+          names = use.named[...-1] << renamed.last
+          if names.size == 1 && scope.type_vars.includes?(renamed.last)
+            return renamed
+          end
+
+          nearer = nearest(names, use, scope, renamed)
+          return nearer if nearer && nearer != renamed
+        end
+        @workspace.path_uses(renamed.last).each do |use|
+          scope = Resolve::Scope.of(use.context)
+          current = @types.locate_any(Syntax::Named.new(use.named, use.path.global?), scope)
+          next if current.is_a?(Resolve::Unknown)
+
+          return current if nearest(use.named, use, scope, renamed) == renamed
+        end
+        nil
+      end
+
       def of_local(target : Syntax::OnVar, located : Located) : Array(PlacedUse)
         local_uses(target, located).compact_map do |use|
           sigils = sigils_at(use.location, located.text).size
@@ -273,6 +299,16 @@ module Heucristic
 
       def owners_sharing(name : String, owner : Index::Identity) : Set(Index::Identity)
         sharing(name, owner, mentions(name, Everywhere.new))
+      end
+
+      private def nearest(
+        names : Array(String),
+        use : Index::PathUse,
+        scope : Resolve::Scope,
+        renamed : Index::Identity,
+      ) : Index::Identity?
+        candidates = @types.candidates(Syntax::Named.new(names, use.path.global?), scope)
+        candidates.find { |candidate| candidate == renamed || @types.declared?(candidate) }
       end
 
       private def each_shared(

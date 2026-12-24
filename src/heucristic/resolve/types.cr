@@ -90,6 +90,27 @@ module Heucristic
         locate(path, scope, :any)
       end
 
+      def declared?(identity : Index::Identity) : Bool
+        declared?(identity, :any)
+      end
+
+      def candidates(path : Syntax::Named, scope : Scope) : Array(Index::Identity)
+        found = Array(Index::Identity).new
+        last = path.names[-1]
+        if path.names.size == 1
+          each_candidate(last, path.global?, scope, :any) { |head| found << head }
+          return found
+        end
+
+        parent = locate_any(Syntax::Named.new(path.names[...-1], path.global?), scope)
+        return found if parent.is_a?(Unknown)
+
+        search_in(through_alias(parent, scope), :any) do |namespace|
+          each_head(namespace, last, scope.path) { |head| found << head }
+        end
+        found
+      end
+
       def misplaced(identity : Index::Identity) : Unknown?
         name = @workspace.wrapping_macro(identity)
         return unless name
@@ -142,21 +163,31 @@ module Heucristic
           return Unknown.new(:free_variable, first)
         end
 
-        scopes = path.global? ? [Index::TopLevel.new] of Index::Owner : scope.chain
-        scopes.concat(top_level_includes(scope)) unless path.global?
-        scopes.each do |prefix|
-          search_in(prefix, lookup) do |namespace|
-            each_head(namespace, first, scope.path) do |head|
-              next unless declared?(head, lookup)
+        each_candidate(first, path.global?, scope, lookup) do |head|
+          next unless declared?(head, lookup)
 
-              return head if rest.empty?
+          return head if rest.empty?
 
-              return descend(through_alias(head, scope), rest, lookup, scope)
-            end
-          end
+          return descend(through_alias(head, scope), rest, lookup, scope)
         end
 
         Unknown.new(:unresolved_name, path.to_s)
+      end
+
+      private def each_candidate(
+        name : String,
+        global : Bool,
+        scope : Scope,
+        lookup : Lookup,
+        & : Index::Identity ->
+      ) : Nil
+        scopes = global ? [Index::TopLevel.new] of Index::Owner : scope.chain
+        scopes.concat(top_level_includes(scope)) unless global
+        scopes.each do |prefix|
+          search_in(prefix, lookup) do |namespace|
+            each_head(namespace, name, scope.path) { |head| yield head }
+          end
+        end
       end
 
       private def descend(

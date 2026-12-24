@@ -68,7 +68,17 @@ module Heucristic
         end
         family.types.each do |entry|
           identity = renamed(entry.identity, family.type_form.written(new_name))
-          return already(identity.name) if identity != entry.identity && declared?(identity)
+          next if identity == entry.identity
+          return already(identity.name) if declared?(identity)
+
+          other = @references.hidden_by(entry.identity, identity)
+          next unless other
+
+          if other == identity
+            return Rename::Refused.new("#{identity.name} is a type variable where it is used")
+          end
+
+          return Rename::Refused.new("#{identity.name} would be confused with #{other.name}")
         end
         nil
       end

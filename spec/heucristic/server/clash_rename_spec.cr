@@ -16,6 +16,22 @@ describe Heucristic::Server::Loop, "rename to a name that is taken" do
     {"class A\n  @a = 1\n  @b = 2\n  def f\n    @a‸\n  end\nend", "b", "@b in A already exists"},
     {"class A\n  getter a = 1\n  getter b = 2\nend\nA.new.a‸", "b", "A#b already exists"},
     {
+      "class Foo‸\nend\nmodule M\n  class Bar\n  end\n  Foo.new\nend", "Bar",
+      "Bar would be confused with M::Bar",
+    },
+    {
+      "class Bar\nend\nmodule M\n  class Foo‸\n  end\n  Bar.new\nend", "Bar",
+      "M::Bar would be confused with Bar",
+    },
+    {
+      "class P\n  class Bar\n  end\nend\nclass Q < P\n  class Foo‸\n  end\nend\nQ::Bar.new", "Bar",
+      "Q::Bar would be confused with P::Bar",
+    },
+    {
+      "class Foo‸\nend\nclass Box(T)\n  def f : Foo\n    Foo.new\n  end\nend", "T",
+      "T is a type variable where it is used",
+    },
+    {
       "class A\n  def ‸a=(v : Int32)\n  end\n\n  def b=(v : Int32)\n  end\nend", "b",
       "A#b= already exists",
     },
@@ -43,6 +59,14 @@ describe Heucristic::Server::Loop, "rename to a name that is taken" do
     {
       "class A\n  def ‸foo(x) : Nil\n  end\n\n  def foo=(x)\n  end\nend", "bar",
       "class A\n  def bar(x) : Nil\n  end\n\n  def foo=(x)\n  end\nend",
+    },
+    {
+      "class Bar\nend\nmodule M\n  class Foo‸\n  end\n  Foo.new\nend\nBar.new", "Bar",
+      "class Bar\nend\nmodule M\n  class Bar\n  end\n  Bar.new\nend\nBar.new",
+    },
+    {
+      "class Foo‸\nend\nmodule M\n  class Bar\n  end\n  ::Foo.new\nend\nM::Bar.new", "Bar",
+      "class Bar\nend\nmodule M\n  class Bar\n  end\n  ::Bar.new\nend\nM::Bar.new",
     },
     {"def foo : Nil\nend\nbar = 2\nfoo‸()", "bar", "def bar : Nil\nend\nbar = 2\nbar()"},
     {"class A\n  @a = 1‸\n  @a‸\nend".sub("1‸", "1"), "a", "class A\n  @a = 1\n  @a\nend"},
