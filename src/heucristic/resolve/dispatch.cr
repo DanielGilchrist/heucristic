@@ -63,7 +63,10 @@ module Heucristic
         return receiver if receiver.is_a?(TypeRef) && receiver.is?(:no_return)
         if receiver.is_a?(MetaRef) && call.name == "|"
           other = call.types[0]?
-          return UnionRef.new([receiver, other] of Resolution) if other.is_a?(MetaRef)
+          if other.is_a?(MetaRef)
+            joined = @unions.union([receiver.of, other.of] of Resolution)
+            return @unions.metaclass_of(joined)
+          end
         end
 
         defs = @methods.lookup(receiver, call)

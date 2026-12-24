@@ -27,10 +27,10 @@ module Heucristic
         in TypeRef
           walk(scope.identity, Index::Receiver::Instance, macros, call, undecidable, path)
         in MetaRef
-          of = scope.of
-          return Verdict::Def if of.is_a?(TypeVar)
+          owner = scope.owner
+          return Verdict::Def unless owner
 
-          walk(of.identity, Index::Receiver::Metaclass, macros, call, undecidable, path)
+          walk(owner, Index::Receiver::Metaclass, macros, call, undecidable, path)
         in UnionRef, TypeVar, Unknown then Verdict::Def
         end
       end

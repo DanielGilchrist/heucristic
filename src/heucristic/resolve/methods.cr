@@ -444,7 +444,7 @@ module Heucristic
         found = case receiver
                 in TypeRef          then instance_methods(receiver.identity, call, receiver)
                 in ProgramRef       then instance_methods(receiver.identity, call)
-                in MetaRef          then metaclass_methods(receiver.of, call)
+                in MetaRef          then metaclass_methods(receiver, call)
                 in UnionRef         then union_methods(receiver, call)
                 in TypeVar, Unknown then Array(Index::Def).new
                 end
@@ -478,7 +478,7 @@ module Heucristic
       def candidates(receiver : Resolved) : Array(Index::Def)
         case receiver
         in TypeRef, ProgramRef then instance_candidates(receiver.identity)
-        in MetaRef             then metaclass_candidates(receiver.of)
+        in MetaRef             then metaclass_candidates(receiver)
         in UnionRef            then union_candidates(receiver)
         in TypeVar             then instance_candidates(CoreType::Object.identity)
         end
@@ -492,12 +492,8 @@ module Heucristic
         found = case receiver
                 in TypeRef, ProgramRef then instance_named(receiver.identity, name)
                 in MetaRef
-                  of = receiver.of
-                  if of.is_a?(TypeVar)
-                    Array(Index::Def).new
-                  else
-                    metaclass_named(of.identity, name, caller_path)
-                  end
+                  of = receiver.owner
+                  of ? metaclass_named(of, name, caller_path) : Array(Index::Def).new
                 in UnionRef, TypeVar then Array(Index::Def).new
                 end
         found.reject! { |entry| !own?(entry, caller_path) }
@@ -647,10 +643,10 @@ module Heucristic
             entry.receiver.instance? && call.accepts?(entry) && compatible?(entry, call)
           end
         in MetaRef
-          of = receiver.of
-          return Array(Index::Def).new if of.is_a?(TypeVar)
+          of = receiver.owner
+          return Array(Index::Def).new unless of
 
-          first_level(of.identity, call, after: owner) do |entry|
+          first_level(of, call, after: owner) do |entry|
             entry.receiver.metaclass? && call.accepts?(entry) && compatible?(entry, call)
           end
         in UnionRef, TypeVar then Array(Index::Def).new
@@ -998,14 +994,26 @@ module Heucristic
       private def admits_metaclass?(restriction : MetaRef, argument : Resolved) : Bool
         case argument
         in MetaRef
-          wanted = restriction.of
-          given = argument.of
-          return true if wanted.is_a?(TypeVar) || given.is_a?(TypeVar)
-
-          wanted.identity == given.identity || ancestor?(given.identity, wanted.identity)
+          holds_class?(restriction.of, argument.of)
         in TypeVar              then true
         in TypeRef              then never_included?(argument.identity)
         in ProgramRef, UnionRef then false
+        end
+      end
+
+      private def holds_class?(wanted : Resolution, given : Resolution) : Bool
+        if given.is_a?(UnionRef)
+          return given.members.all? { |member| holds_class?(wanted, member) }
+        end
+
+        case wanted
+        in UnionRef            then wanted.members.any? { |member| holds_class?(member, given) }
+        in TypeVar, Unknown    then true
+        in MetaRef, ProgramRef then false
+        in TypeRef
+          return given.is_a?(TypeVar) || given.is_a?(Unknown) unless given.is_a?(TypeRef)
+
+          wanted.identity == given.identity || ancestor?(given.identity, wanted.identity)
         end
       end
 
@@ -1133,16 +1141,17 @@ module Heucristic
         includers_of(type).flat_map { |includer| instance_candidates(includer) }
       end
 
-      private def metaclass_candidates(of : TypeRef | TypeVar) : Array(Index::Def)
-        return instance_candidates(CoreType::Class.identity) if of.is_a?(TypeVar)
+      private def metaclass_candidates(receiver : MetaRef) : Array(Index::Def)
+        of = receiver.owner
+        return instance_candidates(CoreType::Class.identity) unless of
 
         found = Array(Index::Def).new
-        extending = extending_levels(of.identity)
-        levels(of.identity).each do |level|
+        extending = extending_levels(of)
+        levels(of).each do |level|
           @workspace.defs_of(level).each { |entry| found << entry if entry.receiver.metaclass? }
           found.concat(extended_candidates(level)) if extending.includes?(level)
         end
-        constructible(of.identity, found) + found + instance_candidates(CoreType::Class.identity)
+        constructible(of, found) + found + instance_candidates(CoreType::Class.identity)
       end
 
       private def constructible(
@@ -1170,10 +1179,11 @@ module Heucristic
           left.parameters.zip(right.parameters).all? { |one, other| one.same_identity?(other) }
       end
 
-      private def metaclass_methods(of : TypeRef | TypeVar, call : CallShape) : Array(Index::Def)
-        return class_methods(CoreType::Object.identity, call) if of.is_a?(TypeVar)
+      private def metaclass_methods(receiver : MetaRef, call : CallShape) : Array(Index::Def)
+        of = receiver.owner
+        return class_methods(CoreType::Object.identity, call) unless of
 
-        found = class_methods(of.identity, call)
+        found = class_methods(of, call)
         found.empty? ? instance_methods(CoreType::Class.identity, call) : found
       end
 

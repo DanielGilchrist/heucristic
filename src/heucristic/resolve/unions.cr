@@ -51,12 +51,8 @@ module Heucristic
 
       def metaclass_of(resolved : Resolution) : Resolution
         case resolved
-        in TypeRef, TypeVar then MetaRef.new(resolved)
-        in UnionRef
-          members = Array(Resolution).new(resolved.members.size)
-          resolved.members.each { |member| members << metaclass_of(member) }
-          UnionRef.new(members)
-        in MetaRef, Unknown then resolved
+        in TypeRef, TypeVar, UnionRef then MetaRef.new(resolved)
+        in MetaRef, Unknown           then resolved
         in ProgramRef
           Unknown.new(:unsupported, "the metaclass of the top-level program")
         end
@@ -75,7 +71,10 @@ module Heucristic
         in UnionRef then union(resolution.members.map { |member| rebind(member, scope) })
         in MetaRef
           inner = rebind(resolution.of, scope)
-          inner.is_a?(TypeRef) || inner.is_a?(TypeVar) ? MetaRef.new(inner) : resolution
+          case inner
+          in TypeRef, TypeVar, UnionRef   then MetaRef.new(inner)
+          in MetaRef, Unknown, ProgramRef then resolution
+          end
         in Unknown, ProgramRef then resolution
         end
       end

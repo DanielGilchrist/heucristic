@@ -88,9 +88,19 @@ module Heucristic
       end
     end
 
-    record MetaRef, of : TypeRef | TypeVar do
+    record MetaRef, of : TypeRef | UnionRef | TypeVar do
+      def owner : Index::Identity?
+        type = of
+        case type
+        in TypeRef  then type.identity
+        in UnionRef then CoreType::Union.identity
+        in TypeVar  then nil
+        end
+      end
+
       def to_s(io : IO) : Nil
-        io << of << ".class"
+        of.is_a?(UnionRef) ? io << '(' << of << ')' : io << of
+        io << ".class"
       end
     end
 

@@ -2241,9 +2241,9 @@ describe Heucristic::Resolve::Receiver, "branch joins" do
     receiver_of_size(source, "Site::NONE.size").should eq("Site")
   end
 
-  it "types a union of metaclasses" do
+  it "types a union written as a value as its one class (crystal run)" do
     receiver_of_size(source, "(Organisation | Login).size").should eq(
-      "Organisation.class | Login.class"
+      "(Organisation | Login).class"
     )
   end
 end
@@ -3290,7 +3290,7 @@ describe Heucristic::Resolve::Receiver, "typeof as a value" do
   end
 
   it "types typeof of several expressions as the metaclass of their union" do
-    receiver_of_size(source, "typeof(text, number).size").should eq("String.class | Int32.class")
+    receiver_of_size(source, "typeof(text, number).size").should eq("(String | Int32).class")
   end
 end
 

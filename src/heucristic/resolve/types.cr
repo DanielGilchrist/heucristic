@@ -592,10 +592,11 @@ module Heucristic
         lookup : Lookup,
       ) : Resolution
         inner = resolve(type.of, scope, lookup)
-        return inner if inner.is_a?(Unknown)
-        return MetaRef.new(inner) if inner.is_a?(TypeRef) || inner.is_a?(TypeVar)
-
-        Unknown.new(:unsupported, "metaclass of #{inner}")
+        case inner
+        in Unknown                    then inner
+        in TypeRef, TypeVar, UnionRef then MetaRef.new(inner)
+        in MetaRef, ProgramRef        then Unknown.new(:unsupported, "metaclass of #{inner}")
+        end
       end
 
       private def resolve_self(scope : Scope) : Resolution

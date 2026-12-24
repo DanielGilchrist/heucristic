@@ -306,7 +306,7 @@ module Heucristic
         return false unless known.try(&.new?) && call.obj.is_a?(Crystal::Path)
         return false unless receiver.is_a?(Resolve::MetaRef)
         of = receiver.of
-        return false if of.is_a?(Resolve::TypeVar)
+        return false unless of.is_a?(Resolve::TypeRef)
         return false unless @settled.type?(of.identity)
 
         entry = @workspace.namespaces(of.identity).select(Index::ClassNamespace).first?
@@ -394,9 +394,11 @@ module Heucristic
           typed_definitions(receiver, receiver.identity, call, context)
         in Resolve::MetaRef
           of = receiver.of
-          return Skip::ReceiverTypeVar if of.is_a?(Resolve::TypeVar)
-
-          typed_definitions(receiver, of.identity, call, context)
+          case of
+          in Resolve::TypeVar  then Skip::ReceiverTypeVar
+          in Resolve::UnionRef then Skip::UnionMemberNotType
+          in Resolve::TypeRef  then typed_definitions(receiver, of.identity, call, context)
+          end
         end
       end
 
@@ -562,8 +564,9 @@ module Heucristic
       end
 
       private def described(receiver : Resolve::Resolution) : String
-        return "#{receiver.of}.class" if receiver.is_a?(Resolve::MetaRef)
-        return receiver.to_s if receiver.is_a?(Resolve::ProgramRef)
+        if receiver.is_a?(Resolve::MetaRef) || receiver.is_a?(Resolve::ProgramRef)
+          return receiver.to_s
+        end
         virtual = receiver.is_a?(Resolve::TypeRef) && @settled.extended?(receiver.identity)
         return "#{receiver}+" if virtual
 
@@ -688,7 +691,7 @@ module Heucristic
       private def constructor_known?(receiver : Resolve::Resolution) : Bool
         return false unless receiver.is_a?(Resolve::MetaRef)
         of = receiver.of
-        return false if of.is_a?(Resolve::TypeVar)
+        return false unless of.is_a?(Resolve::TypeRef)
 
         return false if @workspace.enum?(of.identity) || lib_member?(of.identity)
 
