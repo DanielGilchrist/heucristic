@@ -1365,6 +1365,116 @@ describe Heucristic::Check::Calls, "a class with many subclasses" do
 
     many.should be < few * 2
   end
+
+  {
+    "Base.new(1)"        => 0,
+    "Base.new(1, 2)"     => 1,
+    "Base.new"           => 1,
+    "kind.new"           => 1,
+    "kind.new(1, 2, 3)"  => 1,
+    "Base.shared"        => 0,
+    "Base.only_kid"      => 1,
+    "kind.only_kid"      => 0,
+    "kind.lent"          => 0,
+    "kind.nope"          => 1,
+    "base.kid_method"    => 0,
+    "base.only_kid"      => 1,
+    "base.nope"          => 1,
+    "base.shared_method" => 0,
+  }.each do |call, count|
+    it "finds #{count} problems in #{call}" do
+      found(<<-CR).size.should eq(count)
+        module Lent
+          def lent : Nil
+          end
+        end
+        class Base
+          def initialize(a : Int32) : Nil
+          end
+          def self.shared : Nil
+          end
+          def shared_method : Nil
+          end
+        end
+        class Kid < Base
+          extend Lent
+          def initialize(a : Int32, b : Int32) : Nil
+          end
+          def self.only_kid : Nil
+          end
+          def kid_method : Nil
+          end
+        end
+        class Bare < Base
+        end
+        def go(base : Base, kind : Base.class) : Nil
+          #{call}
+        end
+        CR
+    end
+  end
+end
+
+describe Heucristic::Check::Calls, "calls that a subclass answers" do
+  {
+    "Crate(Int32).new(1)"       => 0,
+    "Crate(Int32).new(1, 2)"    => 1,
+    "SHAPE.area"                => 0,
+    "SHAPE.volume"              => 1,
+    "kind.new(1, 2)"            => 0,
+    "kind.new(1)"               => 1,
+    "empty.new"                 => 0,
+    "empty.new(1)"              => 1,
+    "empty.new; kind.new(1, 2)" => 0,
+    "open.missing"              => 0,
+    "open.go(1)"                => 0,
+    "open.go(1, 2)"             => 0,
+    "shape.go"                  => 1,
+    "empty.volume"              => 1,
+  }.each do |call, count|
+    it "finds #{count} problems in #{call}" do
+      found(<<-CR).size.should eq(count)
+        class Crate(T)
+          def initialize(a : T) : Nil
+          end
+        end
+        class Sealed < Crate(Int32)
+          def initialize(a : Int32, b : Int32) : Nil
+          end
+        end
+        abstract class Shape
+        end
+        class Square < Shape
+          def initialize(a : Int32, b : Int32) : Nil
+          end
+          def area : Int32
+            1
+          end
+        end
+        abstract class Empty
+        end
+        class Emptier < Empty
+        end
+        class Open
+          def go : Nil
+          end
+        end
+        class Opener < Open
+          def go(a : Int32) : Nil
+          end
+          macro method_missing(call)
+          end
+        end
+        def pick : Shape
+          Square.new(1, 2)
+        end
+        SHAPE = pick
+        def go(shape : Shape, kind : Shape.class, empty : Empty.class, open : Open) : Nil
+          #{call}
+        end
+        CR
+    end
+  end
 end
 
 private def called_with_subclasses(count : Int32) : String

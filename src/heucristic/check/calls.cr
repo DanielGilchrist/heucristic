@@ -446,7 +446,9 @@ module Heucristic
         if receiver.is_a?(Resolve::MetaRef) && @workspace.module?(type)
           return Skip::TypeHasSubclasses if Resolve::ClassReach.of(call.obj).subclasses?
         end
-        return virtual_definitions(receiver, type, call, context) if @settled.extended?(type)
+        if @settled.extended?(type) && !written_class?(receiver, call)
+          return virtual_definitions(receiver, type, call, context)
+        end
         if receiver.is_a?(Resolve::TypeRef)
           return Skip::AbstractNeverExtended if @methods.abstract_class?(type)
           if @methods.never_included?(type)
@@ -475,6 +477,10 @@ module Heucristic
 
         defs.concat(top_level(call.name, context))
         top_level_mixed_in(call.name, defs)
+      end
+
+      private def written_class?(receiver : Resolve::Resolved, call : Crystal::Call) : Bool
+        receiver.is_a?(Resolve::MetaRef) && call.obj.is_a?(Crystal::Path | Crystal::Generic)
       end
 
       private def included_somewhere?(
