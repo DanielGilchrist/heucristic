@@ -28,6 +28,10 @@ Types narrow as you check them. The first `note` here can be `Nil`, and after th
 
 <img width="900" alt="A case over a union of three types is marked as not exhaustive because Voucher is missing" src="docs/images/exhaustive.png">
 
+A quick fix adds the missing branches. The new branch is empty, so the method is marked until you fill it in
+
+<img width="900" alt="The case now has an empty in Voucher branch, and a warning says the method can return Nil" src="docs/images/fixed.png">
+
 Hover shows types
 
 <img width="900" alt="Hovering over a call shows the method and its return type, Drink or Nil" src="docs/images/hover.png">
@@ -48,9 +52,25 @@ Completion shows what each method takes and returns, and leaves out the ones you
 
 <img width="900" alt="Completing new on Order shows the parameters of its initialize" src="docs/images/constructor.png">
 
+Signature help shows the parameter you are on, even while the call is half typed
+
+<img width="900" alt="Typing the second argument of Drink.new, with size : Size marked in its signature" src="docs/images/signature.png">
+
+Inlay hints show the types of locals and block parameters. They are [off by default](#neovim)
+
+<img width="900" alt="The type of each local and block parameter shown beside its name" src="docs/images/hints.png">
+
 Find references looks across the whole project
 
 <img width="900" alt="A list of every use of Drink in two files" src="docs/images/references.png">
+
+Go to implementation lists what implements an abstract method
+
+<img width="900" alt="A list of the two methods that implement apply" src="docs/images/implementations.png">
+
+Every use of a variable is highlighted, with writes in a different colour, and a method or parameter with the same name is left alone
+
+<img width="900" alt="Two writes and two reads of name highlighted, while drink.name is not" src="docs/images/highlight.png">
 
 #### In detail
 

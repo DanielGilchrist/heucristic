@@ -40,6 +40,8 @@ vim.opt.fillchars = { eob = " " }
 vim.opt.shortmess:append("IcF")
 require("evergarden").setup({ theme = { variant = "winter", accent = "green" } })
 vim.cmd.colorscheme("evergarden")
+vim.api.nvim_set_hl(0, "LspReferenceRead", { bg = "#37464B" })
+vim.api.nvim_set_hl(0, "LspReferenceWrite", { bg = "#5A4A36" })
 vim.filetype.add({ extension = { cr = "crystal" } })
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "crystal",
@@ -72,9 +74,10 @@ vim.lsp.config("heucristic", {
   cmd = { SERVER },
   filetypes = { "crystal" },
   root_markers = { "shard.yml" },
-  init_options = { untyped = vim.env.UNTYPED == "1" },
+  init_options = { untyped = vim.env.UNTYPED == "1", inlayHints = vim.env.HINTS == "1" },
 })
 vim.lsp.enable("heucristic")
+vim.lsp.inlay_hint.enable(vim.env.HINTS == "1")
 """
 
 ORDER = """\
@@ -165,12 +168,60 @@ def describe(payment : Payment) : String
 end
 """
 
+DISCOUNT = """\
+require "./order"
+
+abstract class Discount
+  abstract def apply(price : Float64) : Float64
+end
+
+class HappyHour < Discount
+  def apply(price : Float64) : Float64
+    price / 2
+  end
+end
+
+class Loyalty < Discount
+  def initialize(@visits : Int32)
+  end
+
+  def apply(price : Float64) : Float64
+    @visits > 10 ? 0.0 : price
+  end
+end
+"""
+
+HINTS = """
+def summary(orders : Array(Order)) : Nil
+  first = orders.first?
+  names = orders.map(&.customer)
+
+  orders.each_with_index do |order, index|
+    total = order.total
+    note = order.note || "No note"
+    puts "#{index}: #{names[index]} #{total} #{note}"
+  end
+end
+"""
+
+RUNNING = """
+def longest(order : Order) : String
+  name = ""
+  order.drinks.each do |drink|
+    name = drink.name if drink.name.size > name.size
+  end
+  name
+end
+"""
+
 PROJECT = {
     "shard.yml": "name: cafe\nversion: 0.1.0\n\ntargets:\n  cafe:\n    main: src/main.cr\n",
     "src/order.cr": ORDER,
     "src/main.cr": MAIN,
     "src/label.cr": 'require "./order"\n',
     "src/payment.cr": 'require "./order"\n',
+    "src/summary.cr": 'require "./order"\n',
+    "src/discount.cr": DISCOUNT,
 }
 
 READY = """
@@ -186,6 +237,11 @@ SHOTS = {
     "unknown": {"file": "src/main.cr", "rows": 14, "steps": ["at:order.receipt:6", "hover"]},
     "narrowing": {"file": "src/label.cr", "rows": 17, "typing": LABEL, "steps": ["edit", "at:note.upcase.center:0", "hover"]},
     "exhaustive": {"file": "src/payment.cr", "rows": 19, "typing": PAYMENT, "steps": ["lines", "edit"]},
+    "fixed": {"file": "src/payment.cr", "rows": 19, "typing": PAYMENT, "steps": ["lines", "edit", "at:case payment:0", "fix=Add the missing branches"]},
+    "signature": {"file": "src/main.cr", "rows": 20, "steps": ["signature=order.drinks << Drink.new(\"Mocha\", "]},
+    "hints": {"file": "src/summary.cr", "rows": 15, "typing": HINTS, "hints": True, "steps": ["edit"]},
+    "highlight": {"file": "src/summary.cr", "rows": 12, "typing": RUNNING, "steps": ["edit", "at:> name:2", "highlight"]},
+    "implementations": {"file": "src/discount.cr", "rows": 27, "steps": ["at:def apply:4", "implementations"]},
     "autocast": {"file": "src/main.cr", "rows": 12, "steps": ["at::small:1", "hover"]},
     "completion": {"file": "src/main.cr", "rows": 25, "steps": ["complete=order."]},
     "constructor": {"file": "src/main.cr", "rows": 25, "steps": ["complete=Order.n"]},
@@ -323,13 +379,14 @@ class Screen:
 
 
 class Editor:
-    def __init__(self, scratch, rows, untyped):
+    def __init__(self, scratch, rows, untyped, hints):
         init = scratch / "init.lua"
         names = {"THEME": THEME, "PARSERS": PARSERS, "BLINK": BLINK, "BLINK_LIB": BLINK_LIB, "SERVER": ROOT / "bin/heucristic"}
         init.write_text("".join(f"local {k} = {json.dumps(str(v))}\n" for k, v in names.items()) + INIT)
         env = {
             "PATH": os.environ["PATH"], "HOME": str(scratch / "home"), "LANG": "en_US.UTF-8",
             "NVIM_LOG_FILE": str(scratch / "nvim.log"), "UNTYPED": "1" if untyped else "0",
+            "HINTS": "1" if hints else "0",
         }
         self.process = subprocess.Popen(
             ["nvim", "--embed", "--clean", "-u", str(init)], cwd=scratch / "cafe", env=env,
@@ -388,6 +445,17 @@ class Editor:
             self.lua("vim.diagnostic.config({ virtual_text = false, virtual_lines = true })")
         elif name == "references":
             self.lua("vim.lsp.buf.references({ includeDeclaration = false })")
+        elif name == "implementations":
+            self.lua("vim.lsp.buf.implementation()")
+        elif name == "highlight":
+            self.lua("vim.lsp.buf.document_highlight()")
+        elif name == "fix":
+            self.lua("local title = ...; vim.lsp.buf.code_action({ apply = true, filter = function(action) return action.title == title end })", given)
+        elif name == "signature":
+            self.type(["G", "o", "<CR>", *["<lt>" if key == "<" else key for key in given]])
+            self.settle(800)
+            self.type(["<C-e>"])
+            self.lua("vim.lsp.buf.signature_help()")
         elif name == "edit":
             self.lua("vim.api.nvim_buf_set_lines(0, -1, -1, false, ...)", shot["typing"].splitlines())
             self.lua("vim.cmd.normal('G$')")
@@ -462,7 +530,7 @@ def draw(screen, to, title, scratch):
 
 
 def shoot(name, shot, scratch):
-    editor = Editor(scratch, shot["rows"], shot.get("untyped", False))
+    editor = Editor(scratch, shot["rows"], shot.get("untyped", False), shot.get("hints", False))
     try:
         editor.open(shot["file"])
         editor.settle(1500)
