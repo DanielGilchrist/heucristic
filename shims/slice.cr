@@ -18,3 +18,8 @@ struct Slice(T)
   def []?(range : Range) : Slice(T)?
   end
 end
+
+struct Slice(T)
+  def to_a : Array(T)
+  end
+end

@@ -13,13 +13,16 @@ module Heucristic
       TupleLast
       TupleMap
       TupleReverse
+      TuplePlus
       Dig
       DigOrNil
       NumberDivmod
+      RandomRand
       NamedTupleValues
       NamedTupleKeys
       NamedTupleToH
       NamedTupleFetch
+      NamedTupleNew
       ShouldNot
       EnumerableZip
       EnumerableZipOrNil

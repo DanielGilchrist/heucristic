@@ -1,4 +1,7 @@
 class Exception
+  def initialize(@message : String? = nil, @cause : Exception? = nil) : typeof(cause)
+  end
+
   def backtrace? : Array(String)?
   end
 end

@@ -18,3 +18,8 @@ module IO::Buffered
   def buffer_size=(value) : typeof(value)
   end
 end
+
+abstract class IO
+  def rewind : self
+  end
+end

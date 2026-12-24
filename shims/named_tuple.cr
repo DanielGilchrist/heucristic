@@ -17,3 +17,8 @@ struct NamedTuple
   def empty? : Bool
   end
 end
+
+struct NamedTuple
+  def size : Int32
+  end
+end

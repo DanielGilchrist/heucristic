@@ -38,3 +38,11 @@ class UNIXSocket
   def self.open(path : Path | String, type : Type = Type::STREAM, & : UNIXSocket -> U) : U forall U
   end
 end
+
+class Socket < IO
+  def fd : Socket::Handle
+  end
+
+  def close_read : Nil
+  end
+end

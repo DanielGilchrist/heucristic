@@ -881,6 +881,41 @@ module Heucristic
         TypeRef.of(:tuple, members.reverse) if members
       end
 
+      private def tuple_joined(
+        receiver : Resolved,
+        arguments : Array(Resolution),
+      ) : Resolution?
+        members = tuple_members(receiver)
+        other = arguments[0]?
+        return if members.nil? || !other.is_a?(TypeRef)
+
+        added = tuple_members(other)
+        TypeRef.of(:tuple, members + added) if added
+      end
+
+      private def random_value(arguments : Array(Resolution)) : Resolution?
+        limit = arguments[0]?
+        case limit
+        in MetaRef
+          chosen = limit.of
+          chosen if integer?(chosen)
+        in TypeRef
+          return limit if number?(limit)
+
+          first = limit.arguments[0]? if limit.is?(:range)
+          first if first && number?(first) && first == limit.arguments[1]?
+        in UnionRef, TypeVar, ProgramRef, Unknown, Nil then nil
+        end
+      end
+
+      private def number?(type : Resolution) : Bool
+        type.is_a?(TypeRef) && (type.core.try(&.numeric?) || false)
+      end
+
+      private def integer?(type : Resolution) : Bool
+        type.is_a?(TypeRef) && number?(type) && !type.core.try(&.float?)
+      end
+
       private def assigned_value(
         declared : Resolution,
         arguments : Array(Resolution),
@@ -981,13 +1016,16 @@ module Heucristic
         in .tuple_last?         then tuple_members(receiver).try(&.last?)
         in .tuple_map?          then tuple_mapped(entry, receiver, arguments, site)
         in .tuple_reverse?      then tuple_reversed(receiver)
+        in .tuple_plus?         then tuple_joined(receiver, arguments)
         in .dig?                then dug("dig", receiver, arguments, site)
         in .dig_or_nil?         then nilable_member(dug("dig?", receiver, arguments, site))
         in .number_divmod?      then quotient_and_modulus(receiver, arguments)
+        in .random_rand?        then random_value(arguments)
         in .named_tuple_values? then labelled_values(receiver)
         in .named_tuple_keys?   then labelled_keys(receiver)
         in .named_tuple_to_h?   then labelled_hash(receiver)
         in .named_tuple_fetch?  then labelled_fetch(receiver, arguments, site)
+        in .named_tuple_new?    then labelled_new(receiver, arguments, site)
         in .should_not?         then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)
         in .enumerable_zip?
           site.block ? each_result(receiver) : zipped(receiver, arguments, false)
@@ -1141,6 +1179,23 @@ module Heucristic
         return if default.nil? || site.block
 
         @unions.union(receiver.arguments + [default])
+      end
+
+      private def labelled_new(
+        receiver : Resolved,
+        arguments : Array(Resolution),
+        site : Site,
+      ) : Resolution?
+        return unless receiver.is_a?(MetaRef) && arguments.empty?
+
+        built = receiver.of
+        return built if built.is_a?(TypeRef) && built.labelled?
+
+        return if site.named.empty?
+
+        TypeRef.new(
+          CoreType::NamedTuple.identity, site.named.map(&.value), site.named.map(&.name),
+        )
       end
 
       private def zipped(

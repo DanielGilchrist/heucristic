@@ -31,3 +31,16 @@ struct JSON::Any
   def ==(other) : Bool
   end
 end
+
+class JSON::PullParser
+  def read_object(& : String ->) : JSON::PullParser::Kind
+  end
+
+  def read_array(&) : JSON::PullParser::Kind
+  end
+end
+
+class JSON::Builder
+  def document(& : -> U) : U forall U
+  end
+end

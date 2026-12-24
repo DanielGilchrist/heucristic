@@ -24,3 +24,16 @@ struct URI::Params
   def each(& : {String, String} ->) : Nil
   end
 end
+
+class URI
+  def host=(host : String?) : typeof(host)
+  end
+
+  def query_params=(params : URI::Params) : String
+  end
+end
+
+struct URI::Params
+  def add(name, value) : Array(String)
+  end
+end

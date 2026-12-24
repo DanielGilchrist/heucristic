@@ -14,7 +14,13 @@ require "socket"
 require "sync/shared"
 require "uri"
 require "xml"
+require "compress/deflate"
 require "compress/gzip"
+require "compress/zip"
+require "compress/zlib"
+require "http/formdata"
+require "uuid"
+require "uuid/yaml"
 
 macro probe(expression)
 end
@@ -509,3 +515,95 @@ def probe_declared(indexable : Indexable(Int32), enumerable : Enumerable(Int32),
 end
 
 probe_declared([1, 2], Set{1}, IO::Memory.new, 1, Bytes.new(1))
+
+def probe_more : Nil
+  io = uninitialized IO::Memory
+  file = uninitialized File
+  bytes = uninitialized Bytes
+  numbers = uninitialized Pointer(Int32)
+  uri = uninitialized URI
+  params = uninitialized URI::Params
+  options = uninitialized OptionParser
+  socket = uninitialized TCPSocket
+  cipher = uninitialized OpenSSL::Cipher
+  response = uninitialized HTTP::Server::Response
+  client = uninitialized HTTP::Client
+  request = uninitialized HTTP::Request
+  log = uninitialized Log
+  probe Compress::Deflate::Writer.open(io) { 1 }
+  probe Compress::Deflate::Reader.open(io) { 1 }
+  probe Compress::Zlib::Writer.open(io) { 1 }
+  probe Compress::Zlib::Writer.open("a") { 1 }
+  probe Compress::Zlib::Reader.open(io) { 1 }
+  probe Compress::Zip::Writer.open(io) { 1 }
+  probe Compress::Zip::Writer.open("a") { 1 }
+  probe Compress::Zip::Reader.open(io) { 1 }
+  probe Compress::Zip::Reader.open("a") { 1 }
+  probe Compress::Zip::File.open(io) { 1 }
+  probe Compress::Zip::File.open("a") { 1 }
+  probe Dir.cd("a") { 1 }
+  probe client.exec(request) { 1 }
+  probe client.exec("GET", "/") { 1 }
+  probe HTTP::Client.exec("GET", "/") { 1 }
+  probe HTTP::FormData.build(io) { 1 }
+  probe HTTP::FormData.build(response) { 1 }
+  probe io.rewind
+  probe file.rewind
+  probe JSON::PullParser.new("{}").read_object { 1 }
+  probe JSON::PullParser.new("[]").read_array { 1 }
+  probe JSON::Builder.new(io).document { 1 }
+  probe YAML::PullParser.new("a").read_stream { 1 }
+  probe YAML::PullParser.new("a").read_document { 1 }
+  probe YAML::PullParser.new("a").read_sequence { 1 }
+  probe YAML::PullParser.new("a").read_mapping { 1 }
+  probe YAML::Builder.new(io).scalar("a")
+  probe Log.with_context(a: 1) { 1 }
+  probe Log.with_context({a: 1}) { 1 }
+  probe log.with_context(a: 1) { 1 }
+  probe log.with_context({a: 1}) { 1 }
+  probe Log.setup_from_env
+  probe({a: 1, b: "x"}.size)
+  probe cipher.update("a")
+  probe cipher.random_iv
+  probe cipher.random_key
+  probe OptionParser.new { 1 }
+  probe options.unknown_args { 1 }
+  probe options.missing_option { 1 }
+  probe numbers.copy_from(numbers, 1)
+  probe numbers.copy_to(numbers, 1)
+  probe numbers.move_from(numbers, 1)
+  probe Pointer(Int32).malloc(1)
+  probe bytes.to_a
+  probe socket.fd
+  probe socket.close_read
+  probe uri.host = "a"
+  probe uri.query_params = params
+  probe params.add("a", "b")
+  probe Process.run(["a"]) { 1 }
+  probe Process.run("a", "b") { 1 }
+  probe Process.run("a") { 1 }
+  probe UUID.new("a")
+  probe UUID.new(bytes)
+  probe UUID.new(UUID.random)
+  probe UUID.v7
+end
+
+probe_more
+
+class ProbedError < Exception
+  def initialize(name : String) : Nil
+    probe super(name)
+  end
+
+  def initialize(name : String, error : IndexError) : Nil
+    probe super(name, error)
+  end
+
+  def initialize(error : KeyError) : Nil
+    probe super(cause: error)
+  end
+end
+
+ProbedError.new("a")
+ProbedError.new("a", IndexError.new)
+ProbedError.new(KeyError.new)
