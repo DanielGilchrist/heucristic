@@ -816,3 +816,74 @@ describe Heucristic::Check::Calls, "a macro that defines a method of its own nam
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a macro that returns for its caller" do
+  macros = <<-CR
+    struct Value < Object
+    end
+
+    struct Nil < Value
+    end
+
+    class Shop
+      def go : Nil
+      end
+    end
+
+    def pick : Shop?
+    end
+
+    macro leave
+      return
+    end
+
+    macro leave_after(code)
+      {{ code }}
+      leave
+    end
+
+    macro either(code)
+      {% if code %}
+        leave
+      {% else %}
+        leave
+      {% end %}
+    end
+
+    macro sometimes(code)
+      return if {{ code }}
+    end
+
+    macro half(code)
+      {% if code %}
+        leave
+      {% else %}
+        1
+      {% end %}
+    end
+
+    macro stay
+      1
+    end
+
+    macro circling
+      circling
+    end
+
+    CR
+
+  {
+    "leave"         => 0,
+    "leave_after 1" => 0,
+    "either 1"      => 0,
+    "sometimes 1"   => 1,
+    "half 1"        => 1,
+    "stay"          => 1,
+    "circling"      => 1,
+  }.each do |call, count|
+    it "finds #{count} after `#{call} unless x`" do
+      source = "#{macros}def run : Nil\n  x = pick\n  #{call} unless x\n  x.go\nend"
+      found(source).size.should eq(count)
+    end
+  end
+end

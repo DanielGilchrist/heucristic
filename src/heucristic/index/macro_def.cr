@@ -6,6 +6,7 @@ require "./arity"
 require "./argument_check"
 require "./macro_effect"
 require "./block_use"
+require "./macro_tail"
 require "./shared_record"
 
 module Heucristic
@@ -19,7 +20,8 @@ module Heucristic
       arity : Arity,
       effect : MacroEffect,
       block_use : BlockUse,
-      passes_to : Set(String) do
+      passes_to : Set(String),
+      tails : Array(MacroTail::Tail) do
       def accepts?(call : Crystal::Call) : Bool
         complaint(call).nil?
       end

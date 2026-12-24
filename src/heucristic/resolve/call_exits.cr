@@ -19,7 +19,9 @@ module Heucristic
 
       def terminates?(call : Crystal::Call, path : Array(Crystal::ASTNode)) : Bool
         return true if call.obj.nil? && KnownExits.new.terminates?(call)
-        return no_return_call?(call, @receiver) if call.obj.nil?
+        if call.obj.nil?
+          return @typer.macro_leaves?(call, @context.at(path)) || no_return_call?(call, @receiver)
+        end
 
         @typer.remembered_exit(call, @context.at(path), @visiting) do |receiver|
           no_return_call?(call, receiver)

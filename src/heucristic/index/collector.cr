@@ -322,6 +322,7 @@ module Heucristic
           traits.effect,
           traits.block_use,
           traits.passes_to,
+          MacroTail.of(node),
         )
         false
       end
@@ -412,6 +413,7 @@ module Heucristic
           :declaring,
           :rewritten,
           Set(String).new,
+          [MacroTail::Open.new] of MacroTail::Tail,
         )
       end
 
@@ -423,6 +425,7 @@ module Heucristic
         effect : MacroEffect,
         block_use : BlockUse,
         passes_to : Set(String),
+        tails : Array(MacroTail::Tail),
       ) : Bool
         location = node.name_location || node.location
         return false unless location
@@ -432,7 +435,8 @@ module Heucristic
         return false unless span.is_a?(Document::Span)
 
         @macros << MacroDef.new(
-          name, owner, @path, span, parameters, arity, effect, block_use, passes_to
+          name, owner, @path, span, parameters, arity, effect, block_use, passes_to,
+          tails
         )
         false
       end

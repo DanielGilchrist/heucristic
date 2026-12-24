@@ -422,6 +422,14 @@ module Heucristic
         answer
       end
 
+      def macro_leaves?(call : Crystal::Call, context : Syntax::Context) : Bool
+        expanded = macro_expansions.tail(call, context)
+        return leaves?(expanded, Set(String).new) if expanded
+        return false if @workspace.macros(call.name).empty?
+
+        macro_precedence(call, context).macro? && macros_leave?(call.name, Set(String).new)
+      end
+
       def no_return?(entry : Index::Def) : Bool
         no_return?(entry, Array(Visit).new)
       end
@@ -472,6 +480,23 @@ module Heucristic
 
       def call_on(receiver : Resolved, shape : Methods::CallShape) : Resolution
         dispatch.result(receiver, shape)
+      end
+
+      private def leaves?(tail : Index::MacroTail::Tail, seen : Set(String)) : Bool
+        case tail
+        in Index::MacroTail::Leaves then true
+        in Index::MacroTail::Calls
+          KnownExits::NAMES.includes?(tail.name) || macros_leave?(tail.name, seen)
+        in Index::MacroTail::Open then false
+        end
+      end
+
+      private def macros_leave?(name : String, seen : Set(String)) : Bool
+        return false if seen.includes?(name)
+
+        macros = @workspace.macros(name)
+        within = seen | Set{name}
+        !macros.empty? && macros.all?(&.tails.all? { |tail| leaves?(tail, within) })
       end
 
       private def no_return?(entry : Index::Def, visiting : Array(Visit)) : Bool
