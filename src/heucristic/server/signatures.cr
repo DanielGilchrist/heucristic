@@ -42,7 +42,7 @@ module Heucristic
         path : String,
       ) : Syntax::OpenCall | Syntax::NoOpenCall
         cursor = skip_spaces(text.source, offset)
-        filler = expects_argument?(text.source, cursor) ? PLACEHOLDER : ""
+        filler = expects_argument?(text, cursor) ? PLACEHOLDER : ""
         {filler, filler + NAMED}.each do |inserted|
           probe = text.splice(cursor, cursor, inserted)
           point = probe.point_at(cursor)
@@ -75,16 +75,39 @@ module Heucristic
         offset
       end
 
-      private def expects_argument?(source : String, offset : Int32) : Bool
-        bytes = source.to_slice
-        following = bytes[offset]?.try(&.chr)
-        return false unless following.nil? || following.in?('\n', '\r', ')', ']', '}', ',')
+      private def expects_argument?(text : Document::Text, offset : Int32) : Bool
+        following = text.source.to_slice[offset]?.try(&.chr)
+        return false unless following.nil? || following.in?('\n', '\r', ')', ']', '}', ',', '#')
 
-        before = offset - 1
-        while before >= 0 && bytes[before].chr.ascii_whitespace?
-          before -= 1
+        point = text.point_at(offset)
+        return false if point.is_a?(Document::OutOfRange)
+
+        row = point.line - 1
+        written = code((text.line?(row) || "")[0, point.column - 1]).rstrip
+        while written.empty? && row > 0
+          row -= 1
+          written = code(text.line?(row) || "").rstrip
         end
-        before >= 0 && bytes[before].chr.in?('(', ',', ':')
+        written[-1]?.try(&.in?('(', ',', ':')) || false
+      end
+
+      private def code(line : String) : String
+        quote = nil
+        escaped = false
+        line.each_char_with_index do |char, index|
+          if escaped
+            escaped = false
+          elsif char == '\\'
+            escaped = true
+          elsif quote
+            quote = nil if char == quote
+          elsif char.in?('"', '\'')
+            quote = char
+          elsif char == '#'
+            return line[0, index]
+          end
+        end
+        line
       end
 
       private def signatures(open : Syntax::OpenCall) : Array(Signature)
@@ -189,11 +212,15 @@ module Heucristic
         case slot
         in Syntax::PositionalSlot
           return slot.index if parameters[slot.index]?.try(&.kind.positional?)
+          splat = parameters.index(&.kind.splat?)
+          return splat if splat || slot.index > parameters.count(&.kind.positional?)
 
-          parameters.index(&.kind.splat?) || next_unnamed(open.node, parameters)
+          next_unnamed(open.node, parameters)
         in Syntax::NamedSlot
-          parameters.index { |parameter| takes_name?(parameter, slot.name) } ||
-            next_unnamed(open.node, parameters)
+          named = parameters.index { |parameter| takes_name?(parameter, slot.name) }
+          return named if named || slot.name != PLACEHOLDER
+
+          next_unnamed(open.node, parameters)
         end
       end
 
