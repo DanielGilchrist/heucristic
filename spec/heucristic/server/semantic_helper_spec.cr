@@ -67,6 +67,17 @@ describe "the semantic helper's site table" do
       expanded.sites.map(&.name).should_not contain("@field")
     end
 
+    it "writes the top-level methods a macro defines" do
+      output = expanded
+      lines = output.source.try(&.lines) || Array(String).new
+      sites = output.sites.select(&.name.starts_with?("fetch_"))
+
+      sites.map { |site| lines[site.line - 1] }.should eq([
+        "def fetch_one(path : String) : Int32",
+        "def fetch_two(path : String) : Int32",
+      ])
+    end
+
     it "includes the module a shard's macro includes into a stdlib type" do
       lines = expanded.source.try(&.lines) || Array(String).new
       opened = lines.index("struct ::Char")

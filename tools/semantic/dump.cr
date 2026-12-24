@@ -10,6 +10,8 @@ require "./variable"
 
 module Semantic
   class Dump
+    TOP_LEVEL = "main"
+
     @type_name : TypeName?
 
     def initialize(@entry : String, @root : String, @defines : Array(String)) : Nil
@@ -55,7 +57,10 @@ module Semantic
     end
 
     private def collect(program : Crystal::Program, declared : MacroDeclarations) : Nil
-      all_types(program).each do |type|
+      types = all_types(program)
+      emit_top_level(program)
+      program.file_modules.each_value { |file_module| emit_top_level(file_module) }
+      types.each do |type|
         next emit_lib(type) if type.is_a?(Crystal::LibType)
 
         declared_by_macro = macro_declared?(type)
@@ -269,17 +274,30 @@ module Semantic
         emit("  #{Header.macro(entry)}")
         emit("  end")
       end
-      generated.each do |item|
-        header = Header.def(item.definition, item.metaclass)
-        header.each_line.with_index do |line, index|
-          @sites << Sites.of(@line + 1, type.to_s, item, @private_files[type]?) if index.zero?
-          emit("  #{line.chomp}")
-        end
-        Header.body(item.definition).try { |body| emit("    #{body}") }
-        emit("  end")
-      end
+      generated.each { |item| emit_def(item, type.to_s, @private_files[type]?, "  ") }
       emit("end")
       emit("")
+    end
+
+    private def emit_top_level(scope : Crystal::ModuleType) : Nil
+      generated_defs(scope, false, nil).each do |item|
+        emit_def(item, TOP_LEVEL, @private_files[scope]?, "")
+      end
+    end
+
+    private def emit_def(
+      item : Generated,
+      owner : String,
+      private_to : String?,
+      indent : String,
+    ) : Nil
+      header = Header.def(item.definition, item.metaclass)
+      header.each_line.with_index do |line, index|
+        @sites << Sites.of(@line + 1, owner, item, private_to) if index.zero?
+        emit("#{indent}#{line.chomp}")
+      end
+      Header.body(item.definition).try { |body| emit("#{indent}  #{body}") }
+      emit("#{indent}end")
     end
 
     private def emit_variable(owner : Crystal::ModuleType, variable : Variable) : Nil

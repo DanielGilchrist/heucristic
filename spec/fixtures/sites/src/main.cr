@@ -61,3 +61,11 @@ Tally.new('c', "t").seen_first
 require "shown"
 
 'c'.shown
+
+{% for name in %w(fetch_one fetch_two) %}
+  def {{ name.id }}(path : String) : Int32
+    path.size
+  end
+{% end %}
+
+fetch_one("a")
