@@ -1,3 +1,5 @@
+require "./main"
+
 private class Hidden
   Template.setup(Hidden)
 end

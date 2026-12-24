@@ -32,7 +32,7 @@ module Semantic
       program.color = false
       program.stdout = STDERR
       program.wants_doc = false
-      node, _ = program.top_level_semantic(EntryProgram.parse(@entry))
+      node, _ = program.top_level_semantic(EntryProgram.parse(program, @entry))
       declared = MacroDeclarations.new(program)
       node.accept(declared)
       collect(program, declared)

@@ -18,7 +18,7 @@ module CompilerTypes
       program.filename = @entry
       program.color = false
       program.stdout = STDERR
-      node = program.normalize(EntryProgram.parse(@entry))
+      node = program.normalize(EntryProgram.parse(program, @entry))
       @calls.walk(program.semantic(node, cleanup: false))
       types_in(program) { |type| collect(type) }
       Output.new(@instance_vars, @calls.found)

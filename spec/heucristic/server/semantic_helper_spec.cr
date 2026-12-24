@@ -61,6 +61,10 @@ describe "the semantic helper's site table" do
       expanded.source.should_not be_nil
     end
 
+    it "loads the entry file once when a file it requires requires it back" do
+      expanded.error.should be_nil
+    end
+
     it "writes the class of a module as source" do
       lines = expanded.source.try(&.lines.map(&.strip)) || Array(String).new
 
