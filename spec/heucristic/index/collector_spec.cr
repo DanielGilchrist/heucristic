@@ -596,7 +596,10 @@ describe Heucristic::Index::Collector, "macros and mixins" do
       CR
     {"after a class that has ended", "class Inner\nend\n{{ yield }}", "Rewritten"},
     {"inside a def", "def inner\n{{ yield }}\nend", "Rewritten"},
-    {"behind a flag", "{% if flag?(:linux) %}\n{{ yield }}\n{% end %}", "Spliced"},
+    {"behind a flag", "{% if flag?(:linux) %}\n{{ yield }}\n{% end %}", "Rewritten"},
+    {"after a local it sets", "target = arguments.target\n{{ yield }}", "Rewritten"},
+    {"inside the block of a call", "callable(1) do\n{{ yield }}\nend", "Rewritten"},
+    {"after a comparison", "puts name == 1\n{{ yield }}", "Spliced"},
   }.each do |situation, body, use|
     it "tells how a macro uses its block: #{situation}" do
       file = index("macro shape(name = nil, fields = nil, &block)\n#{body}\nend\n")

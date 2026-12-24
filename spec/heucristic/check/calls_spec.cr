@@ -610,6 +610,19 @@ describe Heucristic::Check::Calls, "a method that never returns part of its decl
   end
 end
 
+describe Heucristic::Check::Calls, "code whose receiver only the compiler knows" do
+  {
+    "macro test(&block)\n  target = 1\n  {{ block.body }}\nend\n\n" \
+    "test do\n  target\nend" => 0,
+    "macro test(&block)\n  {{ block.body }}\nend\n\n" \
+    "test do\n  target\nend" => 1,
+  }.each do |source, count|
+    it "finds #{count} in #{source.inspect}" do
+      found(source).size.should eq(count)
+    end
+  end
+end
+
 describe Heucristic::Check::Calls, "a call with more combinations of types than are tried" do
   types = Array.new(5) { |index| "class T#{index}\nend\n" }.join
   union = Array.new(5) { |index| "T#{index}" }.join(" | ")

@@ -13,6 +13,8 @@ module Heucristic
       ]
       DECLARING_WORDS = /(?<![\w@.])(?:#{KEYWORDS.join('|')})(?![\w?!])|@\w+\s*[:=]/
 
+      LOCAL = /^\s*[a-z_]\w*\s*(?:\|\||&&)?=(?![=~>])/m
+
       record Traits, effect : MacroEffect, block_use : BlockUse, passes_to : Set(String)
 
       def self.of(node : Crystal::Macro) : Traits
@@ -30,6 +32,8 @@ module Heucristic
         @nesting = Nesting.new
         @passes_to = Set(String).new
         @wrapped = false
+        @moved = false
+        @branches = 0
       end
 
       def traits : Traits
@@ -38,6 +42,7 @@ module Heucristic
 
       def visit(node : Crystal::MacroLiteral) : Bool
         @effect = MacroEffect::Declaring if node.value.matches?(DECLARING_WORDS)
+        @moved ||= node.value.matches?(LOCAL)
         @nesting.read(node.value)
         false
       end
@@ -80,7 +85,17 @@ module Heucristic
         true
       end
 
+      def visit(node : Crystal::MacroIf | Crystal::MacroFor) : Bool
+        @branches += 1
+        true
+      end
+
+      def end_visit(node : Crystal::MacroIf | Crystal::MacroFor) : Nil
+        @branches -= 1
+      end
+
       private def placed : Nil
+        @moved ||= @branches > 0 || !@nesting.callers.empty?
         @wrapped ||= @nesting.inside_type?
         @passes_to.concat(@nesting.callers)
       end
@@ -93,7 +108,7 @@ module Heucristic
         return BlockUse::Wrapped if @wrapped
         return BlockUse::Rewritten unless @effect.expression? && @splices > 0
 
-        @other_block_uses == 0 ? BlockUse::Spliced : BlockUse::Rewritten
+        @other_block_uses == 0 && !@moved ? BlockUse::Spliced : BlockUse::Rewritten
       end
 
       private def splice?(exp : Crystal::ASTNode) : Bool

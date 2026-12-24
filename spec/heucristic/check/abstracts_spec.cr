@@ -110,6 +110,7 @@ describe Heucristic::Check::Abstracts, "a type that may never be concrete" do
 
   {
     "class Later\nend\n\nabstract class Later\n  abstract def run : Nil\nend" => 0,
+    "only do\n  class Job < Base\n  end\nend"                                 => 0,
     "always do\n  class Job < Base\n  end\nend"                               => 1,
     "class Job < Base\nend"                                                   => 1,
   }.each do |source, count|

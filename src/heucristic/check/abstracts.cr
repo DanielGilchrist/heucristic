@@ -28,7 +28,7 @@ module Heucristic
 
         file.namespaces.each do |entry|
           next unless entry.is_a?(Index::ClassNamespace)
-          next if abstract?(entry.identity)
+          next if abstract?(entry.identity) || @workspace.moved?(entry.identity)
           next unless primary?(entry)
           next unless @settled.declared?(entry.identity)
 

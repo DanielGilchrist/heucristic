@@ -248,6 +248,14 @@ module Heucristic
         end
       end
 
+      def moved?(identity : Identity) : Bool
+        return false unless @block_members.has_key?(identity)
+
+        @block_members.entries(identity).any? do |entry|
+          macros(entry.macro_name).any? { |found| !found.block_use.spliced? }
+        end
+      end
+
       def wraps_block?(macro_name : String) : Bool
         wraps_block?(macro_name, Set(String).new)
       end
