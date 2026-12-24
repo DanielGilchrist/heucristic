@@ -143,6 +143,7 @@ module Heucristic
         in .completion?          then completion(request)
         in .signature_help?      then signature_help(request)
         in .rename?              then rename(request)
+        in .prepare_rename?      then prepare_rename(request)
         in .inlay_hint?          then inlay_hints(request)
         in .workspace_symbol?    then workspace_symbols(request)
         in .document_formatting? then formatting(request)
@@ -172,7 +173,8 @@ module Heucristic
         in .initialized?              then register_watchers
         in .initialize?, .shutdown?, .hover?, .definition?, .implementation?,
            .type_definition?, .references?, .document_symbol?,
-           .completion?, .signature_help?, .rename?, .workspace_symbol?, .document_formatting?,
+           .completion?, .signature_help?, .rename?, .prepare_rename?,
+           .workspace_symbol?, .document_formatting?,
            .code_action?, .publish_diagnostics?, .progress?, .work_done_progress_create?,
            .register_capability?, .inlay_hint?, .inlay_hint_refresh?
           Log.info("#{notification.method} arrived as a notification and was ignored")
@@ -323,7 +325,7 @@ module Heucristic
             signature_help_provider: LSProtocol::SignatureHelpOptions.new(
               trigger_characters: Signatures::TRIGGERS
             ),
-            rename_provider: true,
+            rename_provider: Options.rename(params.capabilities),
             workspace_symbol_provider: true,
             document_formatting_provider: true,
             code_action_provider: true,
@@ -541,12 +543,54 @@ module Heucristic
         reply(id, edit)
       end
 
+      private def prepare_rename(request : Protocol::Request) : Outcome
+        params = DecodedParams.decode(request.params, LSProtocol::PrepareRenameParams)
+        return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
+
+        located = locate(params.text_document.uri.to_s, params.position)
+        return reply(request.id, nil) unless located.is_a?(Located)
+
+        spots = rename_spots(located, InFile.new(located.path))
+        if spots.is_a?(Rename::Refused)
+          return error(request.id, Protocol::Encoder::INVALID_REQUEST, spots.reason)
+        end
+
+        range = RenameSpot.range_at(spots, params.position)
+        name = range.try { |found| written(located.text, found) }
+        return reply(request.id, nil) unless range && name
+
+        reply(request.id, LSProtocol::PrepareRenamePlaceholder.new(placeholder: name, range: range))
+      end
+
+      private def written(text : Document::Text, range : LSProtocol::Range) : String?
+        from = text.offset(range.start)
+        to = text.offset(range.end)
+        return if from.is_a?(Document::OutOfRange) || to.is_a?(Document::OutOfRange)
+
+        text.source.byte_slice(from, to - from)
+      end
+
       private def rename_spots(
         located : Located,
         extent : Extent,
       ) : Array(RenameSpot) | Rename::Refused
         entries = answer_of(located).entries
-        @renaming.of(located, entries, @root, extent) { |file| @documents.text(file) }
+        spots = @renaming.of(located, entries, @root, extent) { |file| @documents.text(file) }
+        return spots if spots.is_a?(Rename::Refused)
+
+        broken = broken_among(spots)
+        return spots unless broken
+
+        Rename::Refused.new("#{File.basename(broken)} does not parse, fix the syntax error first")
+      end
+
+      private def broken_among(spots : Array(RenameSpot)) : String?
+        touched = spots.map { |spot| Uri.to_path(spot.location.uri.to_s) }
+        @documents.each do |document|
+          path = @documents.path(document)
+          return path if @published.broken?(document.uri) && touched.includes?(path)
+        end
+        nil
       end
 
       private def completion(request : Protocol::Request) : Outcome

@@ -60,6 +60,7 @@ class LspClient
     untyped : Bool? = nil,
     inlay_hints : Bool? = nil,
     refresh_hints : Bool = false,
+    prepare_rename : Bool = false,
   ) : Heucristic::Protocol::Response
     options = Hash(String, Bool | String | Array(String)).new
     options["stdlib"] = stdlib
@@ -74,8 +75,9 @@ class LspClient
       "processId"    => nil,
       "rootUri"      => "file://#{root}",
       "capabilities" => {
-        "window"    => {"workDoneProgress" => progress},
-        "workspace" => {
+        "textDocument" => {"rename" => {"prepareSupport" => prepare_rename}},
+        "window"       => {"workDoneProgress" => progress},
+        "workspace"    => {
           "didChangeWatchedFiles" => {"dynamicRegistration" => watch_files},
           "inlayHint"             => {"refreshSupport" => refresh_hints},
         },
@@ -177,6 +179,14 @@ class LspClient
     character : Int32,
   ) : Heucristic::Protocol::Response
     request(:type_definition, position_params(uri, line, character))
+  end
+
+  def prepare_rename(
+    uri : String,
+    line : Int32,
+    character : Int32,
+  ) : Heucristic::Protocol::Response
+    request(:prepare_rename, position_params(uri, line, character))
   end
 
   def shutdown : Nil

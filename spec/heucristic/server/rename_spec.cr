@@ -88,6 +88,21 @@ describe Heucristic::Server::Loop, "rename" do
     end
   end
 
+  it "refuses while a file it would change does not parse" do
+    with_document("def go : Nil\nend\n") do |client|
+      other = "file:///tmp/heucristic-spec-empty/other.cr"
+      client.open(other, "go\n")
+      client.await_diagnostics
+      client.rename(DOCUMENT_URI, 0, 5, "went").error.should be_nil
+      client.change(other, 2, [{"text" => "\n)\ngo\n"}])
+      client.await_diagnostics
+      failure = client.rename(DOCUMENT_URI, 0, 5, "went").error
+      failure.try(&.["message"].as_s).should eq(
+        "other.cr does not parse, fix the syntax error first"
+      )
+    end
+  end
+
   it "refuses a method the project overrides but does not own" do
     sources = Heucristic::CrystalEnv.source_paths("/tmp")
     fail("no source paths") unless sources.is_a?(Array(String))

@@ -3,6 +3,19 @@ require "lsprotocol"
 module Heucristic
   module Server
     record RenameSpot, location : LSProtocol::Location, form : Form do
+      def self.range_at(
+        spots : Array(RenameSpot),
+        position : LSProtocol::Position,
+      ) : LSProtocol::Range?
+        spots.each do |spot|
+          range = spot.location.range
+          next unless range.start.line == position.line
+
+          return range if range.start.character <= position.character <= range.end.character
+        end
+        nil
+      end
+
       enum Form
         Plain
         Setter

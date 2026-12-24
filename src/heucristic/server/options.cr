@@ -60,6 +60,13 @@ module Heucristic
         supported ? InlaySetting::Refreshed : InlaySetting::On
       end
 
+      def rename(
+        capabilities : LSProtocol::ClientCapabilities,
+      ) : Bool | LSProtocol::RenameOptions
+        supported = capabilities.text_document.try(&.rename).try(&.prepare_support)
+        supported ? LSProtocol::RenameOptions.new(prepare_provider: true) : true
+      end
+
       def stdlib?(raw : JSON::Any?) : Bool
         value = field(raw, "stdlib").try(&.as_bool?)
         value.nil? ? true : value

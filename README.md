@@ -63,7 +63,7 @@ Find references looks across the whole project
 - Runs a Crystal compiler pass on save in a separate process.
 - Completion, including paths inside `require` strings.
 - Signature help while you type a call, with every overload and the parameter you are on. The overload your arguments fit is picked first.
-- Find references and rename.
+- Find references and rename. A rename follows a method to what overrides it and an instance variable to the subclasses that share it, and it refuses names it cannot change safely, such as a method from the standard library.
 - Document and workspace symbols.
 - Inlay hints for the types of locals and block parameters, off by default (see `inlayHints` in [Neovim](#neovim)).
 - Quick fixes: add the missing branches of a `case ... in`, implement missing abstract methods, and add a return type to a method when every value it returns has a known type.
