@@ -73,7 +73,13 @@ module Heucristic
           target = node.target
           next false unless target.is_a?(Crystal::Path)
 
-          @workspace.path_uses(target.names.last).all?(&.path.same?(target))
+          @workspace.path_uses(target.names.last).all? { |use| declares?(use) }
+        end
+      end
+
+      private def declares?(use : Index::PathUse) : Bool
+        use.context.ancestors.reverse_each.first(2).any? do |node|
+          node.is_a?(Crystal::Assign) && node.target.same?(use.path)
         end
       end
 

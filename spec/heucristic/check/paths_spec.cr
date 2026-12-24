@@ -63,11 +63,12 @@ describe Heucristic::Check::Paths, "a name the compiler never looks up" do
   prelude = "class Object\nend\n\nclass Reference < Object\nend\n\n"
 
   {
-    "NODES = {A, B}"                                   => 0,
-    "NODES = {A}\nNODES.size"                          => 1,
-    "class Box(T)\n  def self.make\n    T\n  end\nend" => 0,
-    "class Box(T)\nend\n\ndef Box.make\n  T\nend"      => 0,
-    "class Box(T)\nend\n\ndef Box.make\n  U\nend"      => 1,
+    "NODES = {A, B}"                                                 => 0,
+    "NODES = {A}\nNODES.size"                                        => 1,
+    "class One\n  NODES = {A}\nend\n\nclass Two\n  NODES = {B}\nend" => 0,
+    "class Box(T)\n  def self.make\n    T\n  end\nend"               => 0,
+    "class Box(T)\nend\n\ndef Box.make\n  T\nend"                    => 0,
+    "class Box(T)\nend\n\ndef Box.make\n  U\nend"                    => 1,
   }.each do |source, count|
     it "finds #{count} in #{source.inspect} (crystal build)" do
       undefined_constants(prelude + source).size.should eq(count)
