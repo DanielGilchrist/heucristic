@@ -73,3 +73,38 @@ describe Heucristic::Check::Abstracts do
     ])
   end
 end
+
+describe Heucristic::Check::Abstracts, "a type that may never be concrete" do
+  prelude = <<-CR
+    class Object
+    end
+
+    class Reference < Object
+    end
+
+    abstract class Base
+      abstract def run : Nil
+    end
+
+    macro only(&block)
+      {% if flag?(:pair) %}
+        {{ block.body }}
+      {% end %}
+    end
+
+    macro always(&block)
+      {{ block.body }}
+    end
+
+    CR
+
+  {
+    "class Later\nend\n\nabstract class Later\n  abstract def run : Nil\nend" => 0,
+    "always do\n  class Job < Base\n  end\nend"                               => 1,
+    "class Job < Base\nend"                                                   => 1,
+  }.each do |source, count|
+    it "finds #{count} in #{source.inspect} (crystal build)" do
+      unimplemented(prelude + source).size.should eq(count)
+    end
+  end
+end

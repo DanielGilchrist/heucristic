@@ -28,11 +28,17 @@ module Heucristic
 
         file.namespaces.each do |entry|
           next unless entry.is_a?(Index::ClassNamespace)
-          next if entry.abstract_type
+          next if abstract?(entry.identity)
           next unless primary?(entry)
           next unless @settled.declared?(entry.identity)
 
           check(path, entry, findings)
+        end
+      end
+
+      private def abstract?(identity : Index::Identity) : Bool
+        @workspace.namespaces(identity).any? do |entry|
+          entry.is_a?(Index::ClassNamespace) && entry.abstract_type
         end
       end
 
