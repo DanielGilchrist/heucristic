@@ -1184,7 +1184,7 @@ module Heucristic
         end
         own = candidates.reject(&.private_path.nil?)
         candidates = own unless own.empty?
-        return most_specific(candidates, call) unless candidates.empty?
+        return most_specific(unredefined(candidates), call) unless candidates.empty?
 
         mixed_in_at_top_level(call)
       end
@@ -1396,10 +1396,7 @@ module Heucristic
         return found if found.size < 2
 
         found.reject do |entry|
-          found.any? do |other|
-            other.path == entry.path && entry.name_span.before?(other.name_span) &&
-              other.same_identity?(entry)
-          end
+          found.any?(&.replaces?(entry))
         end
       end
 

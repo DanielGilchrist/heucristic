@@ -124,6 +124,20 @@ module Heucristic
           end
       end
 
+      def replaces?(earlier : Def) : Bool
+        return false unless earlier.path == path && earlier.name_span.before?(name_span)
+        return true if same_identity?(earlier)
+        return false unless name == earlier.name && owner == earlier.owner
+        return false unless receiver == earlier.receiver && yields == earlier.yields
+        return false unless parameters.size >= earlier.parameters.size
+        return false unless (parameters + earlier.parameters).all?(&.kind.positional?)
+
+        parameters.each_with_index.all? do |parameter, index|
+          matching = earlier.parameters[index]?
+          matching ? parameter.restriction == matching.restriction : !parameter.default.nil?
+        end
+      end
+
       def unrestricted_identity : String
         "#{qualified}(#{parameters.map(&.unrestricted_identity).join(", ")})"
       end

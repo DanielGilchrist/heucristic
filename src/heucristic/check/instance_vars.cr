@@ -103,6 +103,8 @@ module Heucristic
         location = node.name_location
         return unless location
 
+        return if replaced?(owner, site.context.path, text.span_at(location, node.name.size))
+
         assigned = AssignedInstanceVars.of(node.body, @workspace)
         return if assigned.is_a?(AssignedInstanceVars::Undecidable)
 
@@ -125,6 +127,19 @@ module Heucristic
           end
           findings << Finding.new(:uninitialized_instance_var, message, span)
         end
+      end
+
+      private def replaced?(
+        owner : Index::Identity,
+        path : String?,
+        span : Document::Span?,
+      ) : Bool
+        written = Array(Index::Def).new
+        @workspace.each_named(Syntax::WellKnown::Initialize.method_name, owner) do |entry|
+          written << entry
+        end
+        own = written.find { |entry| entry.path == path && entry.name_span == span }
+        !own.nil? && written.any?(&.replaces?(own))
       end
 
       private def closed?(owner : Index::Identity) : Bool

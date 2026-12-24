@@ -185,3 +185,48 @@ describe Heucristic::Check::InstanceVars do
     ])
   end
 end
+
+describe Heucristic::Check::InstanceVars, "a constructor a later one replaces" do
+  {
+    {"a : Int32", "a : Int32, @at : Int32 = 1"}            => 0,
+    {"a : Int32", "b : Int32, @at : Int32 = 1"}            => 0,
+    {"a : Int32 = 1", "a : Int32, @at : Int32 = 1"}        => 0,
+    {"", "@at : Int32 = 1"}                                => 0,
+    {"a : Int32", "a : Int32, @at : Int32"}                => 1,
+    {"a : Int32", "a, @at : Int32 = 1"}                    => 1,
+    {"a : Int32", "a : Int32, *, @at : Int32 = 1"}         => 1,
+    {"a : Int32", "a : Int32, @at : Int32 = 1, **options"} => 1,
+    {"a : Int32, &", "a : Int32, @at : Int32 = 1"}         => 1,
+  }.each do |(earlier, later), count|
+    it "finds #{count} with (#{earlier}) then (#{later}) (crystal build)" do
+      source = <<-CR
+        class Run
+          @at : Int32
+
+          def initialize(#{earlier})
+          end
+
+          def initialize(#{later})
+          end
+        end
+        CR
+      instance_var_findings(source).size.should eq(count)
+    end
+  end
+
+  it "keeps one that yields when the later one does not (crystal build)" do
+    source = <<-CR
+      class Run
+        @at : Int32
+
+        def initialize(a : Int32)
+          yield
+        end
+
+        def initialize(a : Int32, @at : Int32 = 1)
+        end
+      end
+      CR
+    instance_var_findings(source).size.should eq(1)
+  end
+end
