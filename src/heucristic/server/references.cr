@@ -8,7 +8,6 @@ require "../resolve/receiver"
 require "../syntax/target"
 require "../syntax/field_macro"
 require "../syntax/local_uses"
-require "../syntax/macro_paths"
 require "../syntax/macro_words"
 require "../syntax/method_mentions"
 require "../syntax/parameter_name"
@@ -19,6 +18,7 @@ require "./extent"
 require "./located"
 require "./placed_use"
 require "./reach"
+require "./search"
 require "./uri"
 require "./variable_mentions"
 
@@ -38,9 +38,7 @@ module Heucristic
         end
       end
 
-      alias Reached = Hash(UInt64, Array(Index::Def) | Resolve::Unknown)
-
-      @remembered : Reached?
+      @search : Search?
 
       record Callers, uses : Array(Index::CallUse), untyped : Int32, capped : Bool
 
@@ -51,14 +49,14 @@ module Heucristic
         @receiver : Resolve::Receiver,
       ) : Nil
         @mentions = VariableMentions.new(@workspace)
-        @remembered = nil
+        @search = nil
       end
 
       def remembering(& : -> T) : T forall T
-        @remembered = Reached.new
+        @search = Search.new(@workspace)
         yield
       ensure
-        @remembered = nil
+        @search = nil
       end
 
       def of_entries(
@@ -139,10 +137,15 @@ module Heucristic
       ) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
         names = entries.map(&.name).uniq!
+        search = search()
+        paths = names.flat_map { |name| search.mentioning(name, Everywhere.new).map(&.path) }
+        paths = paths.to_set
         @workspace.each_sites do |sites|
+          next unless paths.includes?(sites.path)
+
           source = sites.text.source
           next unless source.includes?("responds_to?") || source.includes?("->")
-          next unless yield(sites.path) && names.any? { |name| source.includes?(name) }
+          next unless yield(sites.path)
 
           Syntax::MethodMentions.of(sites.tree, names).each do |location|
             add(found, sites, location, 1)
@@ -398,22 +401,10 @@ module Heucristic
         & : Index::PathUse ->
       ) : Nil
         @workspace.path_uses(name).each { |use| yield use if extent.covers?(use.sites.path) }
-        @workspace.each_sites do |sites|
-          next unless extent.covers?(sites.path) && has_macros?(sites, name)
-
-          Syntax::MacroPaths.of(
-            sites.tree, sites.text, sites.path, name, @workspace.crystal_version
-          ).each do |site|
-            Index::PathUse.each_of(sites, site) { |use| yield use if use.name == name }
-          end
+        search = search()
+        search.with_macros(name, extent).each do |sites|
+          search.macro_paths(sites, name).each { |use| yield use }
         end
-      end
-
-      private def has_macros?(sites : Index::Sites, name : String) : Bool
-        source = sites.text.source
-        return false unless source.includes?(name)
-
-        source.includes?("{%") || source.includes?("{{") || source.includes?("macro ")
       end
 
       private def words(
@@ -438,13 +429,14 @@ module Heucristic
             understand(understood, mention.sites.path, mention.owned.use.location)
           end
         end
-        @workspace.each_sites do |sites|
-          next unless has_macros?(sites, name) && yield(sites.path)
+        search = search()
+        search.with_macros(name, Everywhere.new).each do |sites|
+          next unless yield(sites.path)
 
           points = Syntax::MacroWords.of(sites.tree, sites.text, pattern)
           next if points.empty?
 
-          tree = Syntax::Unfolded.of(sites.tree, sites.text, name).tree
+          tree = search.unfolded(sites, name).tree
           variables = Syntax::VariablePlaces.in(tree)
           points.each do |point|
             next if variables.includes?(point) || understood.includes?({sites.path, point})
@@ -647,12 +639,16 @@ module Heucristic
         remembered(use) { nil }
       end
 
+      private def search : Search
+        @search || Search.new(@workspace)
+      end
+
       private def remembered(
         use : Index::CallUse,
         & : Resolve::Resolved ->
       ) : Array(Index::Def) | Resolve::Unknown
-        remembered = @remembered
-        known = remembered.try(&.[use.call.object_id]?)
+        reached = @search.try(&.reached)
+        known = reached.try(&.[use.call.object_id]?)
         return known if known
 
         receiver = @receiver.of_call(use.call, use.context)
@@ -661,7 +657,7 @@ module Heucristic
           shape = @receiver.shape_of(use.call, use.context)
           receiver = @receiver.implementations(receiver, shape)
         end
-        remembered[use.call.object_id] = receiver if remembered
+        reached[use.call.object_id] = receiver if reached
         receiver
       end
 

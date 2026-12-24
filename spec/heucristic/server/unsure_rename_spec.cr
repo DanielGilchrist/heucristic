@@ -63,6 +63,38 @@ describe Heucristic::Server::Unsure do
     ])
   end
 
+  it "lists a file that names only one of the methods renamed together" do
+    client = LspClient.in_process
+    client.initialize!(ROOT)
+    client.await_notification(Heucristic::Server::Notice::Indexed)
+    cup = "file://#{ROOT}/src/cup.cr"
+    client.open(cup, <<-CR)
+      class Cup
+        def size=(size : Int32) : Int32
+          size
+        end
+
+        def size : Int32
+          1
+        end
+      end
+      CR
+    client.open("file://#{ROOT}/src/a.cr", <<-CR)
+      def f(cup : Cup) : Bool
+        cup.responds_to?(:size)
+      end
+      CR
+    client.rename(cup, 1, 6, "volume").error.should be_nil
+    client.open("file://#{ROOT}/src/marker.cr", "1")
+    sent = client.notifications_until_diagnostics("file://#{ROOT}/src/marker.cr")
+    client.shutdown
+
+    shown = sent.select(&.method.==("window/showMessage"))
+    shown.map(&.params.try(&.["message"].as_s)).should eq([
+      "1 place left unchanged that may need the new name too: src/a.cr:2",
+    ])
+  end
+
   it "lists a bare name given to one of the project's macros" do
     text = "macro show(name)\nend\n\nclass Drink\n  show price\nend\n"
     warnings({"src/a.cr" => text}).should eq([

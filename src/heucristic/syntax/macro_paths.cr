@@ -1,6 +1,5 @@
 require "compiler/crystal/syntax"
 require "../document/region"
-require "../document/text"
 require "./macro_code"
 require "./scoped"
 require "./unfolded"
@@ -13,15 +12,13 @@ module Heucristic
 
       def self.of(
         tree : Crystal::ASTNode,
-        text : Document::Text,
+        unfolded : Unfolded,
         path : String?,
-        name : String,
         version : CrystalVersion::Detected,
       ) : Array(Uses::PathSite)
         finder = new(path, version)
         tree.accept(finder)
         found = finder.found
-        unfolded = Unfolded.of(tree, text, name)
         return found if unfolded.opened.empty?
 
         Uses.in(unfolded.tree, path, version).paths.each do |site|
