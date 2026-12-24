@@ -1,7 +1,5 @@
 require "./file"
 require "./macro_site"
-require "./private_owners"
-require "./reopening"
 require "./shims"
 require "./workspace"
 require "./accessor"
@@ -21,60 +19,33 @@ module Heucristic
       def merge(
         file : File,
         sites : Array(MacroSite),
-        reopenings : Array(Reopening),
         workspace : Workspace,
         shims : Shims,
         loaded : LoadedFiles,
       ) : File
         macros = Hash(Int32, String).new
         sites.each { |site| macros[site.line] = site.macro_name }
-        privately = Hash(Int32, String).new
-        sites.each { |site| site.private_to.try { |path| privately[site.line] = path } }
-        privates = PrivateOwners.of(sites, reopenings)
         modules = file.namespaces.select(ModuleNamespace).map(&.identity).to_set
         kept = Array(Def).new(file.defs.size)
-        file.defs.each do |original|
-          line = original.name_span.start_line.to_i + 1
-          private_to = privately[line]?
-          entry = private_to ? privatised(original, private_to) : original
+        file.defs.each do |entry|
+          line = entry.name_span.start_line.to_i + 1
           next if (constructor?(entry.name) && !modules.includes?(entry.owner)) ||
-                  known?(entry, workspace, shims, loaded, private_to) ||
+                  known?(entry, workspace, shims, loaded) ||
                   synthesized?(entry, macros, workspace, loaded)
 
           kept << (equality?(entry, macros[line]?) ? entry.copy_with(return_type: BOOLEAN) : entry)
         end
         macros_kept = file.macros.reject do |entry|
           workspace.macros(entry.name).any? do |existing|
-            existing.path != entry.path && existing.owner == privates.retarget(entry.owner)
+            existing.path != entry.path && existing.owner == entry.owner
           end
         end
+        variables = file.instance_vars.reject do |item|
+          settled?(item.name, item.owner, item.path, workspace, loaded)
+        end
         File.new(
-          file.path,
-          kept,
-          file.namespaces.compact_map do |item|
-            privates.retarget(item.identity).try { |identity| item.copy_with(identity: identity) }
-          end,
-          file.mixins.compact_map do |item|
-            privates.retarget(item.owner).try { |owner| item.copy_with(owner: owner) }
-          end,
-          file.instance_vars.compact_map do |item|
-            owner = privates.retarget(item.owner)
-            next if owner.nil? || settled?(item.name, owner, item.path, workspace, loaded)
-
-            item.copy_with(owner: owner)
-          end,
-          file.aliases.compact_map do |item|
-            privates.retarget(item.identity).try { |identity| item.copy_with(identity: identity) }
-          end,
-          file.constants.compact_map do |item|
-            privates.retarget(item.identity).try { |identity| item.copy_with(identity: identity) }
-          end,
-          macros_kept.compact_map do |item|
-            privates.retarget(item.owner).try { |owner| item.copy_with(owner: owner) }
-          end,
-          file.opaque.compact_map do |item|
-            privates.retarget(item.owner).try { |owner| item.copy_with(owner: owner) }
-          end,
+          file.path, kept, file.namespaces, file.mixins, variables, file.aliases, file.constants,
+          macros_kept, file.opaque
         )
       end
 
@@ -89,13 +60,6 @@ module Heucristic
           existing.name == name && existing.path != path && loaded.includes?(existing.path) &&
             (existing.origin.declared? || existing.initialized)
         end
-      end
-
-      private def privatised(entry : Def, path : String) : Def
-        owner = entry.owner
-        return entry.copy_with(private_path: path) unless owner.is_a?(Identity)
-
-        entry.copy_with(owner: FilePrivate.new(owner.name, path), private_path: path)
       end
 
       private def equality?(entry : Def, macro_name : String?) : Bool
@@ -136,13 +100,12 @@ module Heucristic
         workspace : Workspace,
         shims : Shims,
         loaded : LoadedFiles,
-        private_to : String?,
       ) : Bool
         return true if shims.find(entry)
 
         workspace.named(entry.name).any? do |existing|
           existing.path != entry.path && loaded.includes?(existing.path) &&
-            existing.same_identity?(entry) && (private_to.nil? || existing.path == private_to)
+            existing.same_identity?(entry) && entry.visible_from?(existing.path)
         end
       end
     end

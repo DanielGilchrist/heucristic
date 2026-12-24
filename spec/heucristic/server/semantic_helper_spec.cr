@@ -87,6 +87,17 @@ describe "the semantic helper's site table" do
     it "writes a macro that a top-level macro defines" do
       expanded.source.to_s.should contain("macro topmost(code = 1)\n  return\nend\n")
     end
+
+    it "says which file each type is private to when two files share its name" do
+      output = expanded
+      lines = output.source.try(&.lines) || Array(String).new
+      queries = lines.each_index.select { |index| lines[index] == "class ::Hidden::Query" }.to_a
+
+      files = queries.map { |index| File.basename(output.private_lines[index + 1]) }
+      files.sort!.should eq(["hidden_one.cr", "hidden_two.cr"])
+      output.private_lines.size.should be < lines.size
+    end
+
     it "says when a method a macro defines yields with a scope" do
       expanded.source.to_s.should contain(
         "def scoped_one(&)\n  with uninitialized ::NoReturn yield\nend\n"

@@ -96,12 +96,15 @@ module Score
         return
       end
       text = Heucristic::Document::Text.new(result.source)
-      collected = Heucristic::Index::Collector.collect(path, text, tree, @workspace.crystal_version)
+      collected = Heucristic::Index::Collector.collect(
+        path, text, tree, @workspace.crystal_version,
+        Heucristic::Index::GeneratedPrivacy.new(result.private_lines)
+      )
       loaded = Heucristic::Index::LoadedFiles.new(
         result.files.to_set, Heucristic::Server::ShimRoots.for(@root)
       )
       file = Heucristic::Index::Generated.merge(
-        collected, result.sites, result.reopenings, @workspace, @shims, loaded
+        collected, result.sites, @workspace, @shims, loaded
       )
       @workspace.update(file)
       @workspace.expand(target, result.expansions)

@@ -135,11 +135,11 @@ module ShimsCheck
 
       text = Heucristic::Document::Text.new(result.source)
       collected = Heucristic::Index::Collector.collect(
-        path, text, generated, workspace.crystal_version
-      )
+        path, text, generated, workspace.crystal_version,
+        Heucristic::Index::GeneratedPrivacy.new(result.private_lines))
       loaded = Heucristic::Index::LoadedFiles.new(result.files.to_set, shim_roots)
       merged = Heucristic::Index::Generated.merge(
-        collected, result.sites, result.reopenings, workspace, shims, loaded
+        collected, result.sites, workspace, shims, loaded
       )
       workspace.update(merged)
       workspace.expand(Heucristic::Index::MacroTarget::Loose, result.expansions)

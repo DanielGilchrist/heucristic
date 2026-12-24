@@ -23,7 +23,7 @@ module Heucristic
       target : MacroTarget,
       source : String,
       sites : Array(MacroSite),
-      reopenings : Array(Reopening),
+      private_lines : Hash(Int32, String),
       files : Array(String),
       expansions : Array(MacroExpansion),
       elapsed : Time::Span,

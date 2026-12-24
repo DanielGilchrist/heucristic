@@ -140,20 +140,23 @@ private def private_generated_methods(*declared : {String, String}) : Heucristic
   end
   generated = Heucristic::Index::MacroTarget::Spec.generated_path
   source = declared.map { |_, type| "struct Hidden\n  def self.build : #{type}\n  end\nend\n" }.join
-  sites = declared.map_with_index do |(path, _), index|
+  sites = declared.map_with_index do |_, index|
     Heucristic::Index::MacroSite.new(
-      index * 4 + 2, "Hidden", "build", true, "make", nil, nil, nil, nil, nil, path
+      index * 4 + 2, "Hidden", "build", true, "make", nil, nil, nil, nil, nil
     )
   end.to_a
   tree = Heucristic::Syntax.parse(source, generated)
   raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
 
   text = Heucristic::Document::Text.new(source)
-  collected = Heucristic::Index::Collector.collect(generated, text, tree, SPEC_CRYSTAL)
+  private_lines = Hash(Int32, String).new
+  declared.each_with_index { |(path, _), index| private_lines[index * 4 + 1] = path }
+  privacy = Heucristic::Index::GeneratedPrivacy.new(private_lines)
+  collected = Heucristic::Index::Collector.collect(generated, text, tree, SPEC_CRYSTAL, privacy)
   shims = Heucristic::Index::Shims.new
   loaded = Heucristic::Index::LoadedFiles.new(declared.map(&.[0]).to_set, Array(String).new)
   workspace.update(Heucristic::Index::Generated.merge(
-    collected, sites, Array(Heucristic::Index::Reopening).new, workspace, shims, loaded
+    collected, sites, workspace, shims, loaded
   ))
   Heucristic::Resolve::Methods.new(workspace, Heucristic::Resolve::Types.new(workspace))
 end

@@ -18,8 +18,8 @@ module Heucristic
         @marked = nil
       end
 
-      def private_declaration?(node : Crystal::ASTNode) : Bool
-        @marked.try(&.same?(node)) || false
+      def private_path(node : Crystal::ASTNode) : String?
+        private_declaration?(node) ? @path : nil
       end
 
       def identity(
@@ -44,6 +44,10 @@ module Heucristic
             Public.new(full)
           end
         end
+      end
+
+      private def private_declaration?(node : Crystal::ASTNode) : Bool
+        @marked.try(&.same?(node)) || false
       end
     end
   end

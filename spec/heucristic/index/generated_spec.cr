@@ -2,12 +2,17 @@ require "../../spec_helper"
 
 private USER_SOURCE = "class User\n  def email : String\n  end\nend\n"
 
-private def file(path : String, source : String) : Heucristic::Index::File
+private def file(
+  path : String,
+  source : String,
+  private_lines : Hash(Int32, String) = Hash(Int32, String).new,
+) : Heucristic::Index::File
   tree = Heucristic::Syntax.parse(source, path)
   raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
 
   Heucristic::Index::Collector.collect(
-    path, Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
+    path, Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL,
+    Heucristic::Index::GeneratedPrivacy.new(private_lines)
   )
 end
 
@@ -19,8 +24,7 @@ private def merged_names(twin_path : String, loaded : Set(String)) : Array(Strin
 
   sites = Array(Heucristic::Index::MacroSite).new
   shims = Heucristic::Index::Shims.new
-  none = Array(Heucristic::Index::Reopening).new
-  merged = Heucristic::Index::Generated.merge(generated, sites, none, workspace, shims, files)
+  merged = Heucristic::Index::Generated.merge(generated, sites, workspace, shims, files)
   merged.defs.map(&.name)
 end
 
@@ -35,8 +39,7 @@ private def merge_into(
   generated : Heucristic::Index::File,
 ) : Heucristic::Index::File
   Heucristic::Index::Generated.merge(
-    generated, Array(Heucristic::Index::MacroSite).new, Array(Heucristic::Index::Reopening).new,
-    workspace, Heucristic::Index::Shims.new,
+    generated, Array(Heucristic::Index::MacroSite).new, workspace, Heucristic::Index::Shims.new,
     Heucristic::Index::LoadedFiles.new(Set{"src/user.cr"}, Array(String).new)
   )
 end
@@ -49,39 +52,52 @@ private def same_name_defs(owner : String, count : Int32) : String
   end
 end
 
-private def reopened_mixins(reopenings : Array({String, String?})) : Array(Bool)
-  generated = file("<macros>", "struct ::Foo\n  include ::M\nend\n")
-  files = Heucristic::Index::LoadedFiles.new(Set(String).new, Array(String).new)
-  entries = reopenings.map { |name, path| Heucristic::Index::Reopening.new(name, path) }
-  merged = Heucristic::Index::Generated.merge(
-    generated, Array(Heucristic::Index::MacroSite).new, entries, Heucristic::Index::Workspace.new,
-    Heucristic::Index::Shims.new, files
-  )
-  merged.mixins.map { |mixin| private_owner?(mixin.owner) }
-end
-
-private def private_owner?(owner : Heucristic::Index::Owner) : Bool
+private def owner_of(owner : Heucristic::Index::Owner) : String
   case owner
-  in Heucristic::Index::Identity then owner.private?
-  in Heucristic::Index::TopLevel then false
+  in Heucristic::Index::FilePrivate then "#{owner.name} in #{owner.path}"
+  in Heucristic::Index::Public      then owner.name
+  in Heucristic::Index::TopLevel    then "top level"
   end
 end
 
-describe Heucristic::Index::Generated, "reopenings of file-private types" do
-  it "attaches the include of a private type's reopening to the private identity" do
-    reopened_mixins([{"Foo", "a.cr"}]).should eq([true])
+describe Heucristic::Index::GeneratedPrivacy do
+  source = <<-CR
+    class ::Foo
+      include ::M
+      def one : ::Int32
+      end
+      class Inner
+      end
+    end
+    class ::Foo::Query
+      include ::M
+      @kept : ::Int32
+    end
+    alias ::Foo::Name = ::String
+    ::Foo::SIZE = 1
+    class ::Foo
+      include ::M
+    end
+    CR
+
+  it "gives each line the file its type is private to, even when files share the name" do
+    found = file("<macros>", source, {1 => "a.cr", 8 => "b.cr", 12 => "a.cr", 13 => "b.cr"})
+
+    found.namespaces.map { |entry| owner_of(entry.identity) }.should eq(
+      ["Foo in a.cr", "Foo::Inner in a.cr", "Foo::Query in b.cr", "Foo"]
+    )
+    found.mixins.map { |entry| owner_of(entry.owner) }.should eq(
+      ["Foo in a.cr", "Foo::Query in b.cr", "Foo"]
+    )
+    found.defs.map { |entry| owner_of(entry.owner) }.should eq(["Foo in a.cr"])
+    found.instance_vars.map { |entry| owner_of(entry.owner) }.should eq(["Foo::Query in b.cr"])
+    found.aliases.map { |entry| owner_of(entry.identity) }.should eq(["Foo::Name in a.cr"])
+    found.constants.map { |entry| owner_of(entry.identity) }.should eq(["Foo::SIZE in b.cr"])
   end
 
-  it "attaches it to the public type when the reopening is public" do
-    reopened_mixins([{"Foo", nil}]).should eq([false])
-  end
-
-  it "drops the include when the name is reopened both privately and publicly" do
-    reopened_mixins([{"Foo", "a.cr"}, {"Foo", nil}]).should be_empty
-  end
-
-  it "drops the include when the name is private to several files" do
-    reopened_mixins([{"Foo", "a.cr"}, {"Foo", "b.cr"}]).should be_empty
+  it "keeps a private top-level method to its file" do
+    found = file("<macros>", "def one\nend\ndef two\nend", {1 => "a.cr"})
+    found.defs.map(&.private_path).should eq(["a.cr", nil])
   end
 end
 
@@ -92,6 +108,15 @@ describe Heucristic::Index::Generated do
 
   it "drops a generated def already declared in a file the compiler loaded" do
     merged_names("src/user.cr", Set{"src/user.cr"}).should be_empty
+  end
+
+  it "keeps a method private to one file when another file declares its twin" do
+    workspace = Heucristic::Index::Workspace.new
+    workspace.update(file("src/user.cr", "def made\nend\n"))
+    {"src/user.cr" => 0, "src/other.cr" => 1}.each do |path, count|
+      generated = file("<macros>", "def made\nend\n", {1 => path})
+      merge_into(workspace, generated).defs.size.should eq(count)
+    end
   end
 
   it "keeps a generated def whose loaded twin restricts its parameter differently" do
@@ -135,7 +160,7 @@ describe Heucristic::Index::Generated do
     workspace = Heucristic::Index::Workspace.new
     shims = Heucristic::Index::Shims.new
     merged = Heucristic::Index::Generated.merge(
-      generated, [site], Array(Heucristic::Index::Reopening).new, workspace, shims, files
+      generated, [site], workspace, shims, files
     )
     returns = merged.defs.map(&.return_type.to_s)
     returns.should eq(["::Bool", "Heucristic::Index::Unrestricted()"])

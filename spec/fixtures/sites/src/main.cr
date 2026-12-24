@@ -102,3 +102,18 @@ macro defining(name)
 end
 
 defining topmost
+
+class Template
+  macro setup(type)
+    class ::{{ type }}::Query
+      SIZE = 1
+
+      def found : Int32
+        SIZE
+      end
+    end
+  end
+end
+
+require "./hidden_one"
+require "./hidden_two"

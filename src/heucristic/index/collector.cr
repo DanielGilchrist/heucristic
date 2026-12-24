@@ -3,7 +3,7 @@ require "../core_type"
 require "../syntax/assign_targets"
 require "../document/text"
 require "./file"
-require "./file_privacy"
+require "./privacy"
 require "./accessor"
 require "./assignable_parameters"
 require "./synthesized"
@@ -29,8 +29,9 @@ module Heucristic
         text : Document::Text,
         tree : Crystal::ASTNode,
         version : CrystalVersion::Detected,
+        privacy : Privacy = FilePrivacy.new(path),
       ) : File
-        collector = new(path, text, version)
+        collector = new(path, text, version, privacy)
         tree.accept(collector)
         collector.file
       end
@@ -39,8 +40,8 @@ module Heucristic
         @path : String,
         @text : Document::Text,
         @version : CrystalVersion::Detected,
+        @privacy : Privacy,
       ) : Nil
-        @privacy = FilePrivacy.new(path)
         @defs = Array(Def).new
         @namespaces = Array(Namespace).new
         @mixins = Array(Mixin).new
@@ -545,10 +546,6 @@ module Heucristic
         end
       end
 
-      private def private_path(node : Crystal::ASTNode) : String?
-        @privacy.private_declaration?(node) ? @path : nil
-      end
-
       private def qualify(name : Crystal::Path) : String
         own = name.names.join("::")
         namespace = owner
@@ -709,7 +706,7 @@ module Heucristic
           macro_body: traits.macro_body,
           abstract_def: node.abstract?,
           visibility: visibility_of(node),
-          private_path: private_path(node),
+          private_path: @privacy.private_path(node),
           exit_call: traits.exit_call,
           constructs: traits.constructs,
           captures_block: node.uses_block_arg?,

@@ -12,8 +12,7 @@ module Heucristic
       macro_line : Int32?,
       expanded_path : String?,
       expanded_line : Int32?,
-      expanded_column : Int32?,
-      private_to : String? = nil do
+      expanded_column : Int32? do
       include JSON::Serializable
 
       def provenance(root : String) : String

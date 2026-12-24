@@ -17,7 +17,7 @@ module Semantic
     def initialize(@entry : String, @root : String, @defines : Array(String)) : Nil
       @source = String::Builder.new
       @sites = Array(Heucristic::Index::MacroSite).new
-      @reopenings = Array(Heucristic::Index::Reopening).new
+      @private_lines = Hash(Int32, String).new
       @line = 0
       @private_files = Hash(Crystal::Type, String).new.compare_by_identity
     end
@@ -43,7 +43,7 @@ module Semantic
         elapsed_ms: elapsed.total_milliseconds.round,
         source: @source.to_s,
         sites: @sites,
-        reopenings: @reopenings,
+        private_lines: @private_lines,
         files: files(program),
         expansions: expansions.found,
       ).to_json(io)
@@ -257,7 +257,7 @@ module Semantic
       variables : Array(Variable),
       declared_by_macro : Bool,
     ) : Nil
-      @reopenings << Heucristic::Index::Reopening.new(type.to_s, @private_files[type]?)
+      mark_private(type)
       if declared_by_macro
         emit_declared(type, Header.declare(type))
       else
@@ -272,7 +272,7 @@ module Semantic
       parents.reverse_each { |parent| emit("  include ::#{parent}") }
       extended.reverse_each { |parent| emit("  extend ::#{parent}") }
       macros.each { |entry| emit_macro(entry, "  ") }
-      generated.each { |item| emit_def(item, type.to_s, @private_files[type]?, "  ") }
+      generated.each { |item| emit_def(item, type.to_s, "  ") }
       emit("end")
       emit("")
     end
@@ -293,19 +293,23 @@ module Semantic
 
     private def emit_top_level(scope : Crystal::ModuleType) : Nil
       generated_defs(scope, false, nil).each do |item|
-        emit_def(item, TOP_LEVEL, @private_files[scope]?, "")
+        mark_private(scope)
+        emit_def(item, TOP_LEVEL, "")
       end
+    end
+
+    private def mark_private(type : Crystal::Type) : Nil
+      @private_files[type]?.try { |path| @private_lines[@line + 1] = path }
     end
 
     private def emit_def(
       item : Generated,
       owner : String,
-      private_to : String?,
       indent : String,
     ) : Nil
       header = Header.def(item.definition, item.metaclass)
       header.each_line.with_index do |line, index|
-        @sites << Sites.of(@line + 1, owner, item, private_to) if index.zero?
+        @sites << Sites.of(@line + 1, owner, item) if index.zero?
         emit("#{indent}#{line.chomp}")
       end
       Header.body(item.definition).try { |body| emit("#{indent}  #{body}") }
@@ -320,7 +324,7 @@ module Semantic
       declaration = "#{variable.name} : #{type}"
       return unless reparses?("class Owner\n#{declaration}\nend")
 
-      @sites << Sites.variable(@line + 1, owner, variable, @private_files[owner]?)
+      @sites << Sites.variable(@line + 1, owner, variable)
       emit("  #{declaration}")
     end
 
@@ -373,7 +377,8 @@ module Semantic
 
     private def emit_declared(type : Crystal::Type, text : String) : Nil
       declaring = declaring_file(type)
-      @sites << Sites.declaring(@line + 1, type, declaring, @private_files[type]?) if declaring
+      @sites << Sites.declaring(@line + 1, type, declaring) if declaring
+      mark_private(type)
       emit(text)
     end
 
