@@ -1,6 +1,6 @@
 require "../../spec_helper"
 
-private def unimplemented(source : String) : Array(String)
+private def unimplemented(source : String, uncompiled : String? = nil) : Array(String)
   path = "/project/a.cr"
   tree = Heucristic::Syntax.parse(source, path)
   raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
@@ -11,6 +11,16 @@ private def unimplemented(source : String) : Array(String)
       path, Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
     )
   )
+  if uncompiled
+    other = Heucristic::Syntax.parse(uncompiled, "/project/b.cr")
+    raise "unexpected syntax error" unless other.is_a?(Crystal::ASTNode)
+
+    workspace.update(
+      Heucristic::Index::Collector.collect(
+        "/project/b.cr", Heucristic::Document::Text.new(uncompiled), other, SPEC_CRYSTAL
+      )
+    )
+  end
   types = Heucristic::Resolve::Types.new(workspace)
   methods = Heucristic::Resolve::Methods.new(workspace, types)
   settled = Heucristic::Check::Settled.new(
@@ -106,5 +116,15 @@ describe Heucristic::Check::Abstracts, "a type that may never be concrete" do
     it "finds #{count} in #{source.inspect} (crystal build)" do
       unimplemented(prelude + source).size.should eq(count)
     end
+  end
+end
+
+describe Heucristic::Check::Abstracts, "an abstract def in a file nothing requires" do
+  it "is not required, because the compiler never sees it" do
+    source = "class Object\nend\n\nclass Reference < Object\nend\n\n" \
+             "abstract class Base\nend\n\nclass Page < Base\nend"
+    declared = "abstract class Base\n  abstract def run : Nil\nend"
+    unimplemented(source, uncompiled: declared).should be_empty
+    unimplemented("#{source}\n\n#{declared}").size.should eq(1)
   end
 end

@@ -58,6 +58,7 @@ module Heucristic
         levels.each do |level|
           @workspace.defs_of(level).each do |definition|
             next unless definition.abstract_def && @methods.own?(definition, path)
+            next if definition.path != path && @settled.uncompiled_file?(definition.path)
             next if implemented?(definition, levels)
 
             message = String.build do |io|
