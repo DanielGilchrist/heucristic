@@ -652,17 +652,19 @@ module Heucristic
           case argument
           in ProgramRef then ancestor?(argument.identity, restriction.identity)
           in TypeRef
-            argument.identity == restriction.identity ||
-              ancestor?(argument.identity, restriction.identity) ||
-              autocast?(argument, restriction) ||
+            if related?(argument.identity, restriction.identity)
+              return !admission.compares_arguments? || admits_arguments?(restriction, argument)
+            end
+
+            (!admission.type_argument? && autocast?(argument, restriction)) ||
               (admission.check? && widens?(argument, restriction)) ||
               (admission.check? && mixable?(argument.identity, restriction.identity)) ||
-              (!admission.overload? && descends?(restriction.identity, argument.identity)) ||
-              (!admission.overload? && included_below?(argument.identity, restriction.identity))
+              (admission.reaches_subtypes? && possibly_below?(restriction, argument, admission))
           in UnionRef then false
           in MetaRef
             restriction.is?(:class) || restriction.is?(:object) || restriction.is?(:value) ||
-              @workspace.module?(restriction.identity)
+              (@workspace.module?(restriction.identity) &&
+                (admission.reaches_subtypes? || extends?(argument, restriction.identity)))
           in TypeVar then true
           end
         end
@@ -1062,6 +1064,52 @@ module Heucristic
         !from.nil? && !to.nil? && from.autocasts_to?(to)
       end
 
+      private def related?(type : Index::Identity, ancestor : Index::Identity) : Bool
+        type == ancestor || ancestor?(type, ancestor)
+      end
+
+      private def possibly_below?(
+        restriction : TypeRef,
+        argument : TypeRef,
+        admission : Admission,
+      ) : Bool
+        unless descends?(restriction.identity, argument.identity)
+          return included_below?(argument.identity, restriction.identity)
+        end
+
+        !admission.compares_arguments? || admits_arguments?(argument, restriction)
+      end
+
+      private def admits_arguments?(outer : TypeRef, inner : TypeRef) : Bool
+        return true if outer.arguments.empty? || outer.variadic || outer.is?(:proc)
+
+        given = @types.arguments_as(outer.identity, inner)
+        if given.size != outer.arguments.size
+          return !(outer.is?(:tuple) || outer.is?(:named_tuple)) || inner.bare || inner.variadic
+        end
+        return true if inner.variadic
+
+        outer.arguments.each_with_index.all? do |wanted, index|
+          position = outer.labelled? ? inner.labels.index(outer.labels[index]) : index
+          position ? admits_argument?(wanted, given[position]) : false
+        end
+      end
+
+      private def admits_argument?(wanted : Resolution, given : Resolution) : Bool
+        return true if recursive?(wanted)
+
+        case given
+        in Unknown, TypeVar                       then true
+        in TypeRef, UnionRef, MetaRef, ProgramRef then admits?(wanted, given, :type_argument)
+        end
+      end
+
+      private def recursive?(type : Resolution) : Bool
+        UnionRef.members_of(type).any? do |member|
+          member.is_a?(TypeRef) && !@workspace.aliases(member.identity).empty?
+        end
+      end
+
       private def autocast?(argument : TypeRef, restriction : TypeRef) : Bool
         return false unless argument.is?(:symbol)
 
@@ -1090,8 +1138,18 @@ module Heucristic
         in TypeRef
           return given.is_a?(TypeVar) || given.is_a?(Unknown) unless given.is_a?(TypeRef)
 
-          wanted.identity == given.identity || ancestor?(given.identity, wanted.identity)
+          related?(given.identity, wanted.identity) && admits_arguments?(wanted, given)
         end
+      end
+
+      private def extends?(type : MetaRef, wanted : Index::Identity) : Bool
+        of = type.of
+        return true unless of.is_a?(TypeRef)
+
+        each_extended(of.identity) do |module_name|
+          return true if module_name == wanted || ancestor?(module_name, wanted)
+        end
+        ancestor?(CoreType::Class.identity, wanted)
       end
 
       private def like(receiver : Resolution, type : Index::Identity) : Resolved

@@ -240,3 +240,25 @@ describe Heucristic::Check::InstanceVars, "a variable nothing assigns, read in a
     end
   end
 end
+
+describe Heucristic::Check::InstanceVars, "an array of a parameter that callers narrow" do
+  it "accepts one whose element type depends on the caller (crystal build: compiles)" do
+    source = <<-CR
+      class Array(T)
+      end
+      class String < Reference
+      end
+      struct Symbol
+      end
+      class Holder
+        @fields : Array(String)
+
+        def initialize(field : String | Symbol)
+          @fields = [field]
+        end
+      end
+      Holder.new("a")
+      CR
+    instance_var_findings(source).should be_empty
+  end
+end

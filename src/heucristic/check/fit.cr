@@ -35,7 +35,7 @@ module Heucristic
           return members.any? { |member| member_fits?(expected, member) }
         end
 
-        @methods.admits?(expected, actual) ||
+        @methods.admits?(expected, actual, :assignment) ||
           (!precision.exact? && @methods.admits?(expected, actual, :subtype))
       end
 

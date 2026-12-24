@@ -35,7 +35,7 @@ module Heucristic
         return Containment::Inside if outer.arguments.empty? || outer == inner
         return tuple_containment(outer, inner) if outer.is?(:tuple) || outer.is?(:named_tuple)
 
-        arguments = arguments_as(outer.identity, inner)
+        arguments = @types.arguments_as(outer.identity, inner)
         return Containment::Unclear if arguments.size != outer.arguments.size
 
         found = Containment::Inside
@@ -85,18 +85,6 @@ module Heucristic
         return Containment::Outside if outer.labels.sort != inner.labels.sort
 
         Containment::Unclear
-      end
-
-      private def arguments_as(owner : Index::Identity, type : TypeRef) : Array(Resolution)
-        return type.arguments if type.identity == owner
-        return Array(Resolution).new if @types.splat_index_of(owner)
-
-        bindings = @types.bindings(type, owner)
-        return Array(Resolution).new if bindings.is_a?(Unknown)
-
-        @types.type_vars_of(owner).compact_map do |name|
-          bindings.find(&.name.==(name)).try(&.value)
-        end
       end
 
       private def same(left : Resolution, right : Resolution) : Containment

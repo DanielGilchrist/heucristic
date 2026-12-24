@@ -54,6 +54,18 @@ module Heucristic
         @ancestors.bindings(receiver, owner, self)
       end
 
+      def arguments_as(owner : Index::Identity, type : TypeRef) : Array(Resolution)
+        return type.arguments if type.identity == owner
+        return Array(Resolution).new if splat_index_of(owner)
+
+        bindings = bindings(type, owner)
+        return Array(Resolution).new if bindings.is_a?(Unknown)
+
+        type_vars_of(owner).compact_map do |name|
+          bindings.find(&.name.==(name)).try(&.value)
+        end
+      end
+
       def type_vars_of(identity : Index::Identity) : Array(String)
         @ancestors.type_vars_of(identity)
       end
