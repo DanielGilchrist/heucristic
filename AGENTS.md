@@ -433,7 +433,7 @@ Immutable values are structs, and `record` when there is no behaviour beyond the
 
 A struct is stack allocated and free per AST node. A class instance per node is GC churn, so hoist it out of the loop. Mutable heap state is long-lived and owned in one place. Constant lists are tuple literals, not arrays.
 
-The struct rule is for short-lived values, where a heap allocation is waste. A value that lives for the session and is stored in several collections is the opposite case: every collection holds its own copy of a struct, so a large one multiplies. Index entries (`Def`, the namespaces, `Constant`, `InstanceVar`, `Alias`, `MacroDef`, `Sites`) are `Index.shared_record`, an immutable class with value equality and the same API as `record`, so every table shares one object. Making `Def` and its siblings shared took about 80 MB of live heap off a workspace with the stdlib. Measure before moving a type either way. `copy_with` on a shared record allocates, so keep it on cold paths such as indexing.
+The struct rule is for short-lived values, where a heap allocation is waste. A value that lives for the session and is stored in several collections is the opposite case: every collection holds its own copy of a struct, so a large one multiplies. Index entries (`Def`, the namespaces, `Constant`, `InstanceVar`, `Alias`, `MacroDef`, `Sites`, `CallSite`, `PathSite`) are `Index.shared_record`, an immutable class with value equality and the same API as `record`, so every table shares one object. Making `Def` and its siblings shared took about 80 MB of live heap off a workspace with the stdlib. Measure before moving a type either way. `copy_with` on a shared record allocates, so keep it on cold paths such as indexing.
 
 ### No primitives where a type belongs
 

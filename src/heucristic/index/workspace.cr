@@ -90,7 +90,7 @@ module Heucristic
         @sites_revision += 1
         @sites[sites.path] = sites
         sites.calls.each do |site|
-          @call_uses.add(site.call.name, CallUse.new(sites, site.call, site.context))
+          @call_uses.add(site.call.name, CallUse.new(sites, site))
         end
         sites.paths.each do |site|
           PathUse.each_of(sites, site) { |use| @path_uses.add(use.name, use) }

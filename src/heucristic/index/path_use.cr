@@ -4,12 +4,13 @@ module Heucristic
   module Index
     record PathUse,
       sites : Sites,
-      path : Crystal::Path,
-      segment : Int32,
-      context : Syntax::Context do
+      site : Syntax::Uses::PathSite,
+      segment : Int32 do
+      delegate path, context, to: site
+
       def self.each_of(sites : Sites, site : Syntax::Uses::PathSite, & : PathUse ->) : Nil
         site.path.names.size.times do |segment|
-          yield new(sites, site.path, segment, site.context)
+          yield new(sites, site, segment)
         end
       end
 

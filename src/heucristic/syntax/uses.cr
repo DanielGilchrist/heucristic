@@ -1,12 +1,13 @@
 require "compiler/crystal/syntax"
-require "./scoped"
+require "../index/shared_record"
 require "./control_kind"
+require "./scoped"
 
 module Heucristic
   module Syntax
     class Uses < Scoped
-      record CallSite, call : Crystal::Call, context : Context
-      record PathSite, path : Crystal::Path, context : Context
+      Index.shared_record CallSite, call : Crystal::Call, context : Context
+      Index.shared_record PathSite, path : Crystal::Path, context : Context
       record CaseSite, node : Crystal::Case, context : Context
       record GenericSite, node : Crystal::Generic, context : Context
       record ControlSite, node : Crystal::ASTNode, kind : ControlKind, context : Context
