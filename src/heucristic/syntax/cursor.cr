@@ -50,7 +50,8 @@ module Heucristic
       end
 
       def visit(node : Crystal::Path) : Bool
-        if (location = node.location) && over?(location, written_size(node))
+        location = node.location
+        if location && over?(location, written_size(node)) && spelled?(node, location)
           @target = OnPath.new(node, context, segment_at(node, location))
         end
         @target.nil?
@@ -125,7 +126,7 @@ module Heucristic
       end
 
       def visit(node : Crystal::Generic) : Bool
-        node.name.accept(self) unless node.suffix.bracket?
+        node.name.accept(self)
         node.type_vars.each { |type_var| type_var.accept(self) unless literal?(type_var) }
         node.named_args.try(&.each do |named|
           named.value.accept(self) unless literal?(named.value)
@@ -177,10 +178,18 @@ module Heucristic
       private def segment_at(node : Crystal::Path, location : Crystal::Location) : Int32
         offset = @point.column - location.column_number - (node.global? ? 2 : 0)
         node.names.each_with_index do |name, index|
-          return index if offset < name.size
+          return index if offset <= name.size
           offset -= name.size + 2
         end
         node.names.size - 1
+      end
+
+      private def spelled?(path : Crystal::Path, location : Crystal::Location) : Bool
+        return true unless path.global?
+
+        line = @text.line?(location.line_number - 1)
+        written = line.try(&.[(location.column_number - 1)..]?)
+        written ? written.starts_with?("::#{path.names[0]}") : false
       end
 
       private def written_size(path : Crystal::Path) : Int32

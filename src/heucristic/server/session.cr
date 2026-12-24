@@ -593,7 +593,7 @@ module Heucristic
         params = DecodedParams.decode(request.params, LSProtocol::DocumentHighlightParams)
         return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
 
-        located = locate(params.text_document.uri.to_s, params.position)
+        located = locate_name(params.text_document.uri.to_s, params.position)
         return reply(request.id, nil) unless located.is_a?(Located)
         return reply(request.id, nil) if @published.broken?(located.uri)
 

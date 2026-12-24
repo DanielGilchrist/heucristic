@@ -50,6 +50,9 @@ describe Heucristic::Server::Loop, "document highlight" do
     "total = amount" => [
       "5:4 total Write", "6:4 total Write", "7:13 total Read", "7:22 total Read",
     ],
+    " = amount" => [
+      "5:4 total Write", "6:4 total Write", "7:13 total Read", "7:22 total Read",
+    ],
     "amount : Int32" => ["4:10 amount Write", "5:12 amount Read"],
     "amount }"       => ["8:16 amount Write", "8:24 amount Read"],
     "@count = total" => [
