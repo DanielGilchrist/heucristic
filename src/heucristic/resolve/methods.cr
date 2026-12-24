@@ -272,6 +272,25 @@ module Heucristic
         end
       end
 
+      def answered_below(
+        receiver : TypeRef,
+        name : String,
+        caller_path : String?,
+      ) : Array(Resolution)
+        answering = Array(Resolution).new
+        return answering unless abstract_class?(receiver.identity)
+        return answering unless named_on(receiver, name, caller_path).empty?
+
+        subclasses = concrete_subclasses(receiver, caller_path)
+        subclasses.each do |type|
+          answering << type unless named_on(type, name, caller_path).empty?
+        end
+        return answering if answering.empty? || answering.size == subclasses.size
+
+        detail = "only some subclasses of #{receiver} have `#{name}`"
+        [Unknown.new(:unresolved_name, detail)] of Resolution
+      end
+
       def concrete_includers(module_type : TypeRef, caller_path : String?) : Array(Resolved)
         concrete = Array(Resolved).new
         types_below(module_type.identity).each do |type|

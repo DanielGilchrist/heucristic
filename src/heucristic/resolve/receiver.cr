@@ -1797,7 +1797,11 @@ module Heucristic
 
       private def implicit_target(call : Crystal::Call, context : Syntax::Context) : Resolution
         this = implicit_self(context)
-        return this unless this.is_a?(TypeRef) && @methods.extends_itself?(this.identity)
+        return this unless this.is_a?(TypeRef)
+
+        below = @methods.answered_below(this, call.name, context.path)
+        return @unions.union(below) unless below.empty?
+        return this unless @methods.extends_itself?(this.identity)
         return this unless @methods.named_on(this, call.name, context.path).empty?
 
         metaclass = MetaRef.new(this)
