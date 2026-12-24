@@ -1,4 +1,5 @@
 require "compiler/crystal/syntax"
+require "../core_type"
 require "../syntax/assign_targets"
 require "../document/text"
 require "./file"
@@ -659,6 +660,12 @@ module Heucristic
         Synthesized.from_name(exp.name).try(&.delegate?) || false
       end
 
+      private def receiver_of(node : Crystal::Def, owner : Owner) : Receiver
+        return Receiver::Instance if node.receiver.nil? || owner == CoreType::Class.identity
+
+        Receiver::Metaclass
+      end
+
       private def fun_return_type(node : Crystal::FunDef) : Restriction
         returning = node.return_type
         returning ? Restrictions.of(returning) : Syntax::Named.of(:nil)
@@ -680,10 +687,11 @@ module Heucristic
         return unless span.is_a?(Document::Span)
 
         traits = BodyTraits.of(node)
+        owner = def_owner(node)
         @defs << Def.new(
           name: node.name,
-          owner: def_owner(node),
-          receiver: node.receiver ? Receiver::Metaclass : Receiver::Instance,
+          owner: owner,
+          receiver: receiver_of(node, owner),
           path: @path,
           name_span: span,
           arity: Arity.of(node),

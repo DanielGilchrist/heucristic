@@ -511,6 +511,26 @@ describe Heucristic::Check::Calls, "a class typed as a module's class" do
   end
 end
 
+describe Heucristic::Check::Calls, "a class method of Class" do
+  it "is one of every class (crystal build: compiles)" do
+    source = <<-CR
+      class Class
+        def self.|(other)
+        end
+      end
+
+      struct Nil
+      end
+
+      def read(type)
+      end
+
+      read(String | Nil)
+      CR
+    codes(source).should be_empty
+  end
+end
+
 private RETURNED = <<-CR
   struct Value < Object
   end
