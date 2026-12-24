@@ -626,3 +626,33 @@ describe Heucristic::Check::Calls, "a call with more combinations of types than 
     end
   end
 end
+
+describe Heucristic::Check::Calls, "self after a type test" do
+  {
+    "self.gone if self.responds_to?(:gone)"                 => 0,
+    "return unless self.responds_to?(:gone)\n    self.gone" => 0,
+    "self.kept if self.is_a?(Kept)"                         => 0,
+    "self.gone unless self.responds_to?(:gone)"             => 1,
+    "self.gone if self.is_a?(Apart)"                        => 0,
+    "self.gone if self.is_a?(Shop)"                         => 1,
+  }.each do |body, count|
+    it "finds #{count} in #{body.inspect} (crystal build)" do
+      source = <<-CR
+        class Apart
+        end
+
+        class Shop
+          def go : Nil
+            #{body}
+          end
+        end
+
+        class Kept < Shop
+          def kept : Nil
+          end
+        end
+        CR
+      found(source).size.should eq(count)
+    end
+  end
+end

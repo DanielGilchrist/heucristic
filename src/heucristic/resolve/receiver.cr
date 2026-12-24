@@ -1211,7 +1211,7 @@ module Heucristic
         name : String,
         frame : Frame,
       ) : Resolution
-        return implicit_self(frame.context) if Syntax::WellKnown::SelfName.named?(name)
+        return narrowed_self(name, frame) if Syntax::WellKnown::SelfName.named?(name)
         facts = facts_for(frame.context)
         if (assigner = macro_expansions.assigning(name, frame.context, facts))
           detail = "`#{name}` is assigned by the expansion of `#{assigner}`, " \
@@ -1249,6 +1249,14 @@ module Heucristic
 
         base = declared_variable(name, frame, steps)
         narrow(base, name, steps, frame)
+      end
+
+      private def narrowed_self(name : String, frame : Frame) : Resolution
+        this = implicit_self(frame.context)
+        return this unless frame.context.def_node
+
+        exits = exits_for(frame.context, frame.visiting)
+        narrow(this, name, Flow.steps(name, frame.context.ancestors, exits), frame)
       end
 
       private def local_bound(name : String, frame : Frame) : Binding?
