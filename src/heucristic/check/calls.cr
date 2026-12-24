@@ -311,11 +311,20 @@ module Heucristic
 
         entry = @workspace.namespaces(of.identity).select(Index::ClassNamespace).first?
         return false unless entry && entry.abstract_type
+        return false if constructor_written?(of.identity)
 
         kind = entry.kind.struct? ? "struct" : "class"
         message = "can't instantiate abstract #{kind} #{of.identity}"
         findings << Finding.new(:abstract_instantiated, message, span)
         true
+      end
+
+      private def constructor_written?(identity : Index::Identity) : Bool
+        written = false
+        @workspace.each_named(Syntax::WellKnown::New.method_name, identity) do |entry|
+          written ||= entry.receiver.metaclass?
+        end
+        written
       end
 
       private def union_receiver(

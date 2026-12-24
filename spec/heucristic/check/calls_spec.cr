@@ -887,3 +887,15 @@ describe Heucristic::Check::Calls, "a macro that returns for its caller" do
     end
   end
 end
+
+describe Heucristic::Check::Calls, "new on an abstract class" do
+  {
+    "abstract class Shop\n  def self.new : Int32\n    1\n  end\nend" => 0,
+    "abstract class Shop\nend"                                       => 1,
+    "abstract class Shop\n  def new : Int32\n    1\n  end\nend"      => 1,
+  }.each do |shop, count|
+    it "finds #{count} with #{shop.inspect} (crystal build)" do
+      found("#{shop}\n\nShop.new").size.should eq(count)
+    end
+  end
+end
