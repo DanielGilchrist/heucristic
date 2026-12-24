@@ -35,7 +35,7 @@ module Semantic
       declared = MacroDeclarations.new(program)
       node.accept(declared)
       collect(program, declared)
-      expansions = Expansions.new(program, @root)
+      expansions = Expansions.new(program, @root, @entry)
       node.accept(expansions)
       elapsed = Time.instant - started
       Heucristic::Index::MacroOutput.new(

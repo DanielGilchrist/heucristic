@@ -9,11 +9,13 @@ module Semantic
 
     getter found : Array(Heucristic::Index::MacroExpansion)
 
-    def initialize(@program : Crystal::Program, @root : String) : Nil
+    def initialize(@program : Crystal::Program, @root : String, entry : String) : Nil
       @found = Array(Heucristic::Index::MacroExpansion).new
       @scopes = [@program] of Crystal::Type
       @defs = Array(Crystal::Def).new
       @files = Array(String).new
+      @blocks = 0
+      @files << entry if project?(entry)
     end
 
     def visit(node : Crystal::Require) : Bool
@@ -45,8 +47,20 @@ module Semantic
       false
     end
 
+    def visit(node : Crystal::Block) : Bool
+      @blocks += 1
+      node.body.accept(self)
+      @blocks -= 1
+      false
+    end
+
     def visit(node : Crystal::Call) : Bool
-      expand(node) if expandable?
+      expanded = node.expanded
+      if expanded
+        add(node, expanded.to_s) if @blocks > 0
+      elsif expandable?
+        expand(node)
+      end
       true
     end
 
@@ -57,9 +71,12 @@ module Semantic
     private def within(type : Crystal::Type?, body : Crystal::ASTNode) : Bool
       return false unless type
 
+      blocks = @blocks
+      @blocks = 0
       @scopes << type
       body.accept(self)
       @scopes.pop
+      @blocks = blocks
       false
     end
 
@@ -68,17 +85,19 @@ module Semantic
     end
 
     private def expand(call : Crystal::Call) : Nil
-      return if call.expanded
-
       target = macro_for(call, current_scope)
       return unless target
 
-      location = call.name_location || call.location
-      path = location.try(&.original_filename)
-      return unless location && path
-
       source = expansion_source(target, call, @defs.last?, MAX_NESTING)
       return unless source
+
+      add(call, source) if source
+    end
+
+    private def add(call : Crystal::Call, source : String) : Nil
+      location = call.name_location || call.location
+      path = location.try(&.original_filename)
+      return if @files.empty? || location.nil? || path.nil?
 
       @found << Heucristic::Index::MacroExpansion.new(
         path, location.line_number, location.column_number, call.name, source

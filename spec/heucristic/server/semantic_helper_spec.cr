@@ -107,6 +107,20 @@ describe "the semantic helper's site table" do
       found.should_not be_nil
       found.try(&.source.should(contain("Slice(UInt8).new")))
     end
+
+    it "expands a macro in a block of a class body" do
+      found = expanded(EXPANSIONS).expansions.find { |expansion| expansion.name == "halting" }
+
+      found.should_not be_nil
+      found.try(&.source.lines.last?.should(eq("next")))
+    end
+
+    it "expands a macro called in the entry file" do
+      found = expanded(EXPANSIONS).expansions.find { |expansion| expansion.name == "doubled" }
+
+      found.should_not be_nil
+      found.try(&.path.should(eq(File.join(EXPANSIONS, "src/main.cr"))))
+    end
   else
     pending "needs bin/heucristic-semantic, built by script/build-semantic"
   end
