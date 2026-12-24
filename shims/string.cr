@@ -37,6 +37,9 @@ class String
   def each_char : Iterator(Char)
   end
 
+  def each_char_with_index(offset = 0, & : Char, Int32 ->) : Nil
+  end
+
   def self.new(slice : Bytes, *, truncate_at_null : Bool = false) : String
   end
 
