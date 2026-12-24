@@ -17,6 +17,12 @@ describe Heucristic::Cli::Untyped do
     )
   end
 
+  {"/tmp/shop" => "/tmp/shop", "/tmp/shop/" => "/tmp/shop", "/" => "/"}.each do |given, root|
+    it "surveys #{root} when given #{given}" do
+      untyped([given]).root.should eq(root)
+    end
+  end
+
   it "takes quickfix and github as formats" do
     untyped(["--format", "quickfix"]).output(IO::Memory.new)
       .should eq(Heucristic::Untyped::Format::Quickfix)

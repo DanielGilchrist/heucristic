@@ -75,8 +75,13 @@ module Heucristic
         format || Heucristic::Untyped::Human.new(detail, Heucristic::Untyped::Styling.of(stdout))
       end
 
+      def root : String
+        expanded = Path[project].expand
+        (expanded.parent / expanded.basename).to_s
+      end
+
       private def check(baseline : Heucristic::Untyped::Baseline, stdout : IO, stderr : IO) : Int32
-        report = Heucristic::Untyped::Survey.of(File.expand_path(project))
+        report = Heucristic::Untyped::Survey.of(root)
         case report
         in Heucristic::Untyped::Unavailable
           stderr.puts "heucristic untyped: #{report.reason}"
@@ -88,7 +93,7 @@ module Heucristic
       end
 
       private def update(path : String, stdout : IO, stderr : IO) : Int32
-        report = Heucristic::Untyped::Survey.of(File.expand_path(project))
+        report = Heucristic::Untyped::Survey.of(root)
         case report
         in Heucristic::Untyped::Unavailable
           stderr.puts "heucristic untyped: #{report.reason}"
