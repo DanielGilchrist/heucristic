@@ -16,3 +16,36 @@ class YAML::Builder
   def scalar(value, anchor : String? = nil, tag : String? = nil, style : YAML::ScalarStyle = YAML::ScalarStyle::ANY) : Nil
   end
 end
+
+struct YAML::Any
+  def ==(other : YAML::Any) : Bool
+  end
+
+  def ==(other) : Bool
+  end
+end
+
+struct Value
+  def ==(other : YAML::Any) : Bool
+  end
+end
+
+struct Struct
+  def ==(other : YAML::Any) : Bool
+  end
+end
+
+class Reference
+  def ==(other : YAML::Any) : Bool
+  end
+end
+
+class Array(T)
+  def ==(other : YAML::Any) : Bool
+  end
+end
+
+class Hash(K, V)
+  def ==(other : YAML::Any) : Bool
+  end
+end

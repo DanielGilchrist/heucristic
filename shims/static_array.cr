@@ -5,3 +5,11 @@ struct StaticArray(T, N)
   def self.new(value : T) : self
   end
 end
+
+struct StaticArray(T, N)
+  def ==(other : StaticArray) : Bool
+  end
+
+  def ==(other) : Bool
+  end
+end

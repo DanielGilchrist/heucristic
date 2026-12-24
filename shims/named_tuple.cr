@@ -22,3 +22,11 @@ struct NamedTuple
   def size : Int32
   end
 end
+
+struct NamedTuple
+  def ==(other : self) : Bool
+  end
+
+  def ==(other : NamedTuple) : Bool
+  end
+end

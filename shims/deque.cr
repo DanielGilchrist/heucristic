@@ -19,3 +19,8 @@ class Deque(T)
   def shift(& : -> U) : T | U forall U
   end
 end
+
+class Deque(T)
+  def ==(other : Deque) : Bool
+  end
+end

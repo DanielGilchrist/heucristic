@@ -21,6 +21,8 @@ require "compress/zlib"
 require "http/formdata"
 require "uuid"
 require "uuid/yaml"
+require "bit_array"
+require "complex"
 
 macro probe(expression)
 end
@@ -607,3 +609,46 @@ end
 ProbedError.new("a")
 ProbedError.new("a", IndexError.new)
 ProbedError.new(KeyError.new)
+
+private def probe_equality(
+  json : JSON::Any,
+  yaml : YAML::Any,
+  value : Log::Metadata::Value,
+  metadata : Log::Metadata,
+  static : StaticArray(Int32, 1),
+  work : Proc(Int32),
+) : Nil
+  probe 1 == json
+  probe "a" == json
+  probe [1] == json
+  probe({"a" => 1} == json)
+  probe yaml == yaml
+  probe yaml == 1
+  probe 1 == yaml
+  probe Time.utc == yaml
+  probe "a" == yaml
+  probe [1] == yaml
+  probe({"a" => 1} == yaml)
+  probe metadata == 1
+  probe "a" == value
+  probe 1 == value
+  probe (1..2) == (1..2)
+  probe Deque{1} == Deque{1}
+  probe({a: 1} == {a: 2})
+  probe({a: 1} == {b: 2})
+  probe static == static
+  probe static == 1
+  probe XML.parse("<a/>") == XML.parse("<a/>")
+  probe Path["a"] == Path["b"]
+  probe work == work
+  probe BitArray.new(1) == BitArray.new(1)
+  probe Complex.new(1, 2) == Complex.new(1, 2)
+  probe Complex.new(1, 2) == 1
+  probe Complex.new(1, 2) == "a"
+  probe 1 == Complex.new(1, 2)
+end
+
+probe_equality(
+  JSON::Any.new("a"), YAML::Any.new("a"), Log::Metadata::Value.new(1), Log::Metadata.empty,
+  StaticArray[1], -> { 1 }
+)

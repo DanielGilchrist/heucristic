@@ -44,3 +44,23 @@ class JSON::Builder
   def document(& : -> U) : U forall U
   end
 end
+
+struct Value
+  def ==(other : JSON::Any) : Bool
+  end
+end
+
+class Reference
+  def ==(other : JSON::Any) : Bool
+  end
+end
+
+class Array(T)
+  def ==(other : JSON::Any) : Bool
+  end
+end
+
+class Hash(K, V)
+  def ==(other : JSON::Any) : Bool
+  end
+end

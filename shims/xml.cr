@@ -45,3 +45,8 @@ module XML
   def self.build_fragment(*, indent = nil, quote_char = nil, & : XML::Builder ->) : String
   end
 end
+
+class XML::Node
+  def ==(other : Node) : Bool
+  end
+end
