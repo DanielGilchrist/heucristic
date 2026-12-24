@@ -132,8 +132,16 @@ require "./hidden_two"
 
 Holding.new.hold
 
-macro printing
-  {% puts "printed while compiling" %}
+module Coded
 end
 
-printing
+macro naming_classes
+  {% puts "printed while compiling" %}
+  alias CodedOrText = Coded.class | String
+
+  class Naming
+    @coded : Coded.class = Coded
+  end
+end
+
+naming_classes

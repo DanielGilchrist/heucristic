@@ -61,6 +61,13 @@ describe "the semantic helper's site table" do
       expanded.source.should_not be_nil
     end
 
+    it "writes the class of a module as source" do
+      lines = expanded.source.try(&.lines.map(&.strip)) || Array(String).new
+
+      lines.should contain("alias ::CodedOrText = (Coded.class | String)")
+      lines.should contain("@coded : ::Coded.class")
+    end
+
     it "leaves a module's guess at an instance variable to the types that include it" do
       output = expanded
       owners = output.sites.select { |site| site.name == "@held" }.map(&.owner)

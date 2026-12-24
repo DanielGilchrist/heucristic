@@ -70,7 +70,8 @@ module Semantic
         in Crystal::Const
           emit_declared(type, "::#{type} = #{constant_value(type.value)}") if declared_by_macro
         in Crystal::AliasType
-          emit_declared(type, "alias ::#{type} = #{type.aliased_type}") if declared_by_macro
+          aliased = TypeName.written(type.aliased_type)
+          emit_declared(type, "alias ::#{type} = #{aliased}") if declared_by_macro
         in Crystal::ModuleType
           declaring = declared_by_macro ? declaring_file(type) : nil
           generated = generated_defs(type, false, declaring) +
