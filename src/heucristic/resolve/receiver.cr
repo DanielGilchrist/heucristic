@@ -1401,7 +1401,10 @@ module Heucristic
         shared = closures.variable(name, entered)
         return unless shared
 
-        inner = frame.visited(key)
+        typing = VariableVisit.new(name, shared.object_id)
+        return typing.cycle if frame.visiting.includes?(typing)
+
+        inner = frame.visited(key).visited(typing)
         captured = shared.sites.any? do |site|
           shared.reassigned_around?(site) && captured_at?(site, prefix, inner)
         end

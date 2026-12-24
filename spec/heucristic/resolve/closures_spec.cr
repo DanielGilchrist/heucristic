@@ -170,3 +170,35 @@ describe Heucristic::Resolve::Receiver, "a variable captured by a proc or a kept
     ])
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a variable captured by many blocks" do
+  it "does not type every assignment again for each block" do
+    few = captured_by(3)
+    many = captured_by(6)
+
+    small = allocations { receiver_of_size(few, "ran.size") }
+    large = allocations { receiver_of_size(many, "ran.size") }
+
+    receiver_of_size(many, "ran.size").should eq("Int32")
+    large.should be < small * 6
+  end
+end
+
+private def captured_by(count : Int32) : String
+  blocks = "  once do\n    ran = 0\n    keep { ran -= 1 }\n  end\n" * count
+  <<-CR
+    #{PRELUDE}
+    def once(&) : Nil
+      yield
+    end
+
+    def keep(&block : -> Int32) : Nil
+      block
+    end
+
+    once do
+      ran = 0
+    #{blocks}  once { ran.size }
+    end
+    CR
+end
