@@ -159,3 +159,15 @@ describe Heucristic::Index::Generated do
     end
   end
 end
+
+describe Heucristic::Index::Generated, "a constructor a macro writes" do
+  it "keeps it for a module, which the compiler never gives one" do
+    source = "module ::Routes\n  def self.new(*args)\n  end\nend\n"
+    merged_against(USER_SOURCE, source).should eq(["new"])
+  end
+
+  it "drops it for a class, where it comes from the initialize" do
+    source = "class ::User\n  def self.new(name : String)\n  end\nend\n"
+    merged_against(USER_SOURCE, source).should eq(Array(String).new)
+  end
+end

@@ -31,12 +31,13 @@ module Heucristic
         privately = Hash(Int32, String).new
         sites.each { |site| site.private_to.try { |path| privately[site.line] = path } }
         privates = PrivateOwners.of(sites, reopenings)
+        modules = file.namespaces.select(ModuleNamespace).map(&.identity).to_set
         kept = Array(Def).new(file.defs.size)
         file.defs.each do |original|
           line = original.name_span.start_line.to_i + 1
           private_to = privately[line]?
           entry = private_to ? privatised(original, private_to) : original
-          next if constructor?(entry.name) ||
+          next if (constructor?(entry.name) && !modules.includes?(entry.owner)) ||
                   known?(entry, workspace, shims, loaded, private_to) ||
                   synthesized?(entry, macros, workspace, loaded)
 
