@@ -46,6 +46,7 @@ private def found(source : String) : Array(Heucristic::Check::Finding)
     Heucristic::Check::Environment.new(workspace, types, methods, receiver, settled, "/project")
   )
   sites = Heucristic::Index::Sites.of(path, text, tree, SPEC_CRYSTAL)
+  workspace.update_sites(sites)
   calls.run(sites).findings
 end
 
@@ -452,5 +453,38 @@ describe Heucristic::Check::Calls, "the question methods of a flags enum" do
       CR
 
     found(source).map(&.message).should eq(["undefined method 'all?' for Fl"])
+  end
+end
+
+private RETURNED = <<-CR
+  struct Value < Object
+  end
+
+  struct Nil < Value
+  end
+
+  class Shop
+    def go : Shop
+      self
+    end
+  end
+
+  CR
+
+describe Heucristic::Check::Calls, "a method that never returns part of its declared type" do
+  {
+    "def f : Shop?\n  Shop.new\nend\nf.go"                                               => 0,
+    "def f : Shop?\n  Shop.new\nend\nx = f\nx.go"                                        => 0,
+    "def g : Shop?\n  Shop.new\nend\ndef f : Shop?\n  g\nend\nf.go"                      => 0,
+    "def f(b : Bool) : Shop?\n  return Shop.new if b\n  f(true)\nend\nf(true).go"        => 0,
+    "def f(b : Bool) : Shop?\n  return if b\n  Shop.new\nend\nf(true).go"                => 1,
+    "def f(b : Bool) : Shop?\n  b ? Shop.new : nil\nend\nf(true).go"                     => 1,
+    "def f(b : Bool) : Shop?\n  Shop.new if b\nend\nf(true).go"                          => 1,
+    "def f(x) : Shop?\n  x ? Shop.new : x.other\nend\nf(1).go"                           => 1,
+    "def g(b : Bool) : Shop?\n  Shop.new if b\nend\ndef f : Shop?\n  g(true)\nend\nf.go" => 1,
+  }.each do |source, count|
+    it "finds #{count} in #{source.inspect} (crystal build)" do
+      found(RETURNED + source).size.should eq(count)
+    end
   end
 end

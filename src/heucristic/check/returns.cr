@@ -3,6 +3,7 @@ require "../index/sites"
 require "../index/body_traits"
 require "../resolve/types"
 require "../resolve/methods"
+require "../resolve/returned_values"
 require "../resolve/scope"
 require "../syntax/type_reader"
 require "../syntax/well_known"
@@ -11,7 +12,6 @@ require "./inspection"
 require "./finding"
 require "./settled"
 require "./fit"
-require "./returned_values"
 
 module Heucristic
   module Check
@@ -19,13 +19,13 @@ module Heucristic
       include Inspection
 
       @types : Resolve::Types
-      @values : ReturnedValues
+      @values : Resolve::ReturnedValues
       @settled : Settled
       @fit : Fit
 
       def initialize(environment : Environment) : Nil
         @types = environment.types
-        @values = ReturnedValues.new(environment.receiver)
+        @values = Resolve::ReturnedValues.new(environment.receiver)
         @settled = environment.settled
         @fit = environment.fit
       end

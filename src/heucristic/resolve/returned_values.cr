@@ -1,13 +1,13 @@
 require "compiler/crystal/syntax"
 require "../index/sites"
-require "../resolve/receiver"
+require "./receiver"
 
 module Heucristic
-  module Check
+  module Resolve
     struct ReturnedValues
-      record Returned, node : Crystal::ASTNode?, type : Resolve::Resolution
+      record Returned, node : Crystal::ASTNode?, type : Resolution
 
-      def initialize(@receiver : Resolve::Receiver) : Nil
+      def initialize(@receiver : Receiver) : Nil
       end
 
       def of(site : Syntax::Uses::DefSite, sites : Index::Sites) : Array(Returned)
@@ -23,7 +23,7 @@ module Heucristic
           if exp
             values << Returned.new(exp, @receiver.typed(exp, control.context.inside(exp)))
           else
-            values << Returned.new(control.node, Resolve::TypeRef.of(:nil))
+            values << Returned.new(control.node, TypeRef.of(:nil))
           end
         end
         values
@@ -35,10 +35,10 @@ module Heucristic
         values : Array(Returned),
       ) : Nil
         case node
-        in Crystal::Nop then values << Returned.new(nil, Resolve::TypeRef.of(:nil))
+        in Crystal::Nop then values << Returned.new(nil, TypeRef.of(:nil))
         in Crystal::Expressions
           last = node.expressions.last?
-          return values << Returned.new(nil, Resolve::TypeRef.of(:nil)) unless last
+          return values << Returned.new(nil, TypeRef.of(:nil)) unless last
 
           leaves(last, context.inside(last), values)
         in Crystal::ExceptionHandler
@@ -58,7 +58,7 @@ module Heucristic
           leaves(otherwise, context.inside(otherwise), values) if otherwise
           return if otherwise || node.exhaustive?
 
-          values << Returned.new(node, Resolve::TypeRef.of(:nil))
+          values << Returned.new(node, TypeRef.of(:nil))
         in Crystal::ASTNode
           values << Returned.new(node, @receiver.typed(node, context))
         end

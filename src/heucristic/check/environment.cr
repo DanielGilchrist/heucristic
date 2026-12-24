@@ -1,6 +1,7 @@
 require "../index/workspace"
 require "../resolve/types"
 require "../resolve/methods"
+require "../resolve/proven"
 require "../resolve/receiver"
 require "./settled"
 require "./fit"
@@ -12,6 +13,7 @@ module Heucristic
       getter types : Resolve::Types
       getter methods : Resolve::Methods
       getter receiver : Resolve::Receiver
+      getter proven : Resolve::Proven
       getter settled : Settled
       getter root : String
       getter fit : Fit
@@ -24,6 +26,7 @@ module Heucristic
         @settled : Settled,
         @root : String,
       ) : Nil
+        @proven = @receiver.proven
         @fit = Fit.new(@methods)
       end
     end

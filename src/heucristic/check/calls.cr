@@ -283,6 +283,7 @@ module Heucristic
         end
         return unless missing
         return Skip::MacroInvocation unless @workspace.macros(call.name).empty?
+        return unless returned?(missing, call, context)
 
         message = String.build do |io|
           io << "undefined method '" << call.name << "' for " << missing
@@ -290,6 +291,15 @@ module Heucristic
         end
         findings << Finding.new(:undefined_on_member, message, span)
         nil
+      end
+
+      private def returned?(
+        member : Resolve::TypeRef,
+        call : Crystal::Call,
+        context : Syntax::Context,
+      ) : Bool
+        proven = @environment.proven.of_call(call, context)
+        proven.is_a?(Resolve::Unknown) || Resolve::UnionRef.members_of(proven).includes?(member)
       end
 
       private def member_defined?(

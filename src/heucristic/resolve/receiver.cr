@@ -135,6 +135,10 @@ module Heucristic
         @literals = LiteralTarget.new(@methods)
       end
 
+      def proven : Proven
+        Proven.new(@workspace, @shims, @types, @methods)
+      end
+
       def result_of(call : Crystal::Call, frame : Frame) : Resolution
         without_foreign_vars(called(call, frame), frame.context)
       end

@@ -148,9 +148,10 @@ Optional `init_options`:
 
 - No type inference. A method without a return type is treated as unknown. For good results you must add explicit type annotations.
   - When heucristic doesn't know a type, hover will show an explanation to make this more clear.
-- Hover shows a method's declared return type. Crystal's compiler uses what the method body actually returns, so a method declared `: Int32?` that only ever returns an `Int32` shows as `Int32?`. This means hover can show a wider type than the compiler, and calls on the result can be unknown. Diagnostics account for this, so it never reports an error the compiler wouldn't.
+- Hover shows a method's declared return type. Crystal's compiler uses what the method body actually returns, so a method declared `: Int32?` that only ever returns an `Int32` shows as `Int32?`. This means hover can show a wider type than the compiler, and calls on the result can be unknown. Diagnostics check what the body returns before reporting a call on the result.
   - [Playground](https://play.crystal-lang.org/#/r/j2ry)
 - Heucristic only reports a diagnostic when it knows every method a call could reach. If a type in the call is unknown, or methods could come from a macro it can't expand, `method_missing`, or a file the compiler didn't load, it skips the check. The compiler still catches those on save.
+- Some diagnostics are stricter than the compiler. Crystal only checks a method when something calls it, and with the types it is called with, so heucristic can report an error in a method nothing calls, or a missing `nil` check on a parameter declared `Int32?` that is only ever given an `Int32`.
 - Compiler errors are only reported on save, and only the first one (this is a limitation of the Crystal compiler).
 - Macros other than `getter`, `property`, `setter`, `record` and `delegate` are expanded by a helper process on save. Until the next save, methods and types those macros define can be missing or out of date. If the project fails to compile, the results from the last successful run are kept.
 - Inside a generic method, calls on a value whose type is a type variable are unknown, because each caller defines the type.

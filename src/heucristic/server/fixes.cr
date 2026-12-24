@@ -1,5 +1,5 @@
 require "../check/finding"
-require "../check/returned_values"
+require "../resolve/returned_values"
 require "../document/text"
 require "../index/body_traits"
 require "../index/sites"
@@ -19,7 +19,7 @@ module Heucristic
       CLOSING = "end"
 
       def initialize(@types : Resolve::Types, @receiver : Resolve::Receiver) : Nil
-        @values = Check::ReturnedValues.new(@receiver)
+        @values = Resolve::ReturnedValues.new(@receiver)
       end
 
       def for_findings(findings : Array(Check::Finding), sites : Index::Sites) : Array(Fix)
