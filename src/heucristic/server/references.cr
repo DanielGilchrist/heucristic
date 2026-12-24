@@ -75,14 +75,12 @@ module Heucristic
       def of_defs(entries : Array(Index::Def), extent : Extent) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
         owned = owned_by(entries)
-        entries.map(&.name).uniq!.each do |name|
-          @workspace.call_uses(name).each do |use|
-            next unless extent.covers?(use.sites.path) && reach(use, entries, owned).reaches?
+        each_use(entries) do |use|
+          next unless extent.covers?(use.sites.path) && reach(use, entries, owned).reaches?
 
-            add(found, use.sites, use.call.name_location, name.size)
-          end
-          fields(entries, name, extent, found)
+          add(found, use.sites, use.call.name_location, use.call.name.size)
         end
+        entries.map(&.name).uniq!.each { |name| fields(entries, name, extent, found) }
         found
       end
 
@@ -157,15 +155,13 @@ module Heucristic
         found = Array(Index::CallUse).new
         untyped = 0
         owned = owned_by(entries)
-        entries.map(&.name).uniq!.each do |name|
-          @workspace.call_uses(name).each do |use|
-            return Callers.new(found, untyped, true) if found.size >= limit
+        each_use(entries) do |use|
+          return Callers.new(found, untyped, true) if found.size >= limit
 
-            case reach(use, entries, owned)
-            in .reaches?   then found << use
-            in .untyped?   then untyped += 1
-            in .elsewhere? then nil
-            end
+          case reach(use, entries, owned)
+          in .reaches?   then found << use
+          in .untyped?   then untyped += 1
+          in .elsewhere? then nil
           end
         end
         Callers.new(found, untyped, false)
@@ -613,6 +609,11 @@ module Heucristic
         return entry.name unless Syntax::WellKnown::Initialize.named?(entry.name)
 
         Syntax::WellKnown::New.method_name
+      end
+
+      private def each_use(entries : Array(Index::Def), & : Index::CallUse ->) : Nil
+        names = entries.flat_map { |entry| {entry.name, called_as(entry)}.to_a }
+        names.uniq!.each { |name| @workspace.call_uses(name).each { |use| yield use } }
       end
 
       private def owned_by(entries : Array(Index::Def)) : Resolve::OwnedBy
