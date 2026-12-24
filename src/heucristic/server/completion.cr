@@ -8,8 +8,8 @@ require "../resolve/types"
 require "../syntax"
 require "../syntax/cursor"
 require "../syntax/well_known"
-require "../syntax/defined_variables"
 require "../requires"
+require "./reachable"
 require "./resolver_caches"
 
 module Heucristic
@@ -40,6 +40,7 @@ module Heucristic
         @methods : Resolve::Methods,
         @receiver : Resolve::Receiver,
         @caches : ResolverCaches,
+        @reachable : Reachable,
       ) : Nil
       end
 
@@ -157,9 +158,8 @@ module Heucristic
         items = Array(LSProtocol::CompletionItem).new
         receiver = @receiver.of_call(call, target.context)
         if receiver.is_a?(Resolve::Resolved)
-          @methods.candidates(receiver).each do |entry|
+          @reachable.on(receiver, call, target.context).each do |entry|
             next unless entry.name.starts_with?(prefix)
-            next unless @methods.callable_from?(entry, call, target.context)
 
             items << method_item(entry, returned_on(entry, receiver))
           end
@@ -176,9 +176,8 @@ module Heucristic
             label_details: typed_details(@receiver.variable(name, target.context)),
           )
         end
-        @workspace.defs_of(Index::TopLevel.new).each do |entry|
+        @reachable.at_top_level(target.context).each do |entry|
           next unless entry.name.starts_with?(prefix)
-          next unless @methods.own?(entry, target.context.path)
 
           items << method_item(entry, returned_on(entry, Resolve::ProgramRef.new))
         end
@@ -186,11 +185,7 @@ module Heucristic
       end
 
       private def variables(context : Syntax::Context) : Set(String)
-        names = Set(String).new
-        context.def_node.try { |definition| names.concat(Syntax::DefinedVariables.of(definition)) }
-        context.blocks.each do |call|
-          call.block.try &.args.each { |argument| names << argument.name }
-        end
+        names = @reachable.variables(context)
         names.delete(PLACEHOLDER)
         names
       end

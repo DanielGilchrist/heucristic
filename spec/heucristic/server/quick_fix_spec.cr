@@ -13,11 +13,13 @@ end
 private def applied(source : String, action : JSON::Any) : String
   edit = action["edit"]["changes"].as_h.first_value[0]
   start = edit["range"]["start"]
-  edit["range"]["end"].should eq(start)
   lines = source.lines(chomp: false)
   line = start["line"].as_i
   character = start["character"].as_i
-  lines[line] = lines[line][0, character] + edit["newText"].as_s + lines[line][character..]
+  finish = edit["range"]["end"]
+  finish["line"].as_i.should eq(line)
+  after = lines[line][finish["character"].as_i..]
+  lines[line] = lines[line][0, character] + edit["newText"].as_s + after
   lines.join
 end
 
@@ -206,6 +208,62 @@ describe Heucristic::Server::Loop, "quick fixes" do
       actions(client, DOCUMENT_URI, 0).size.should eq(1)
       client.change(DOCUMENT_URI, 2, [{"text" => "def f\n  1\nend\n\ndef g(\n"}])
       actions(client, DOCUMENT_URI, 0).should be_empty
+    end
+  end
+end
+
+private ORDER = CORE + <<-CR
+  struct Int32 < Value
+  end
+
+  class Order
+    def total(tip : Int32) : Int32
+      tip
+    end
+
+    def count : Int32
+      1
+    end
+
+    def label=(label : Int32) : Int32
+      label
+    end
+
+    def __hidden : Int32
+      1
+    end
+
+    private def secrets : Int32
+      1
+    end
+  end
+
+  def receipt(order : Order) : Nil
+  end
+
+  CR
+
+describe Heucristic::Server::Loop, "the quick fix for a misspelled name" do
+  {
+    "def f(order : Order) : Nil\n  ‸order.totl(1)\nend\n"    => "  order.total(1)\n",
+    "def f(order : Order) : Nil\n  ‸order.labl = 1\nend\n"   => "  order.label = 1\n",
+    "def f(order : Order) : Nil\n  ‸recept(order)\nend\n"    => "  receipt(order)\n",
+    "def f(order : Order) : Nil\n  ‸receipt(ordr)\nend\n"    => "  receipt(order)\n",
+    "def f(order : Order) : Nil\n  ‸order.count.cont\nend\n" => nil,
+    "def f(order : Order) : Nil\n  ‸order.secrts\nend\n"     => nil,
+    "def f(order : Order) : Nil\n  ‸order.labl\nend\n"       => nil,
+    "def f(order : Order) : Nil\n  ‸order.__hiden\nend\n"    => nil,
+    "def f(order : Order) : Nil\n  ‸order.price\nend\n"      => nil,
+    "def f(order : Order) : Nil\n  ‸order + 1\nend\n"        => nil,
+  }.each do |source, expected|
+    it "#{expected ? "corrects" : "offers nothing for"} #{source.lines[1].inspect}" do
+      changed = fixed(ORDER + source)
+      if expected
+        changed.try(&.[1]).to_s.should contain(expected)
+        changed.try(&.[0]).to_s.should start_with("Change to `")
+      else
+        changed.should be_nil
+      end
     end
   end
 end

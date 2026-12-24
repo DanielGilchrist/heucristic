@@ -131,7 +131,8 @@ module Heucristic
           return Skip::MacroInvocation unless macros.empty?
           return Skip::MacroInvocation if inherited_macro?(receiver, call.name)
 
-          findings << Finding.new(:undefined_method, undefined(call, receiver), span)
+          remedy = Respell.new(call, site.context)
+          findings << Finding.new(:undefined_method, undefined(call, receiver), span, remedy)
           return
         end
         return if visibility(defs, call, receiver, site.context, span, findings)

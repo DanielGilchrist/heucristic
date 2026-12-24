@@ -87,7 +87,7 @@ Every use of a variable is highlighted, with writes in a different colour, and a
 - Find references and rename. A rename follows a method to what overrides it, an instance variable to its accessors and the subclasses that share it, and an enum member to its `red?` method and the symbols that stand for it, and it refuses names it cannot change safely, such as a method from the standard library. Names inside `{% %}`, `{{ }}` and macros are renamed too, except methods, which are listed for you to check. A name that is already taken is refused. If a place might need the new name but heucristic cannot be sure, it is left alone and a message says where.
 - Document and workspace symbols.
 - Inlay hints for the types of locals and block parameters, off by default (see `inlayHints` in [Neovim](#neovim)).
-- Quick fixes: add the missing branches of a `case ... in`, implement missing abstract methods, and add a return type to a method when every value it returns has a known type.
+- Quick fixes: add the missing branches of a `case ... in`, implement missing abstract methods, add a return type to a method when every value it returns has a known type, and change a misspelled method or variable to the closest name that exists there.
 
 ## Install
 

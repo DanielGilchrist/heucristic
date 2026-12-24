@@ -114,10 +114,13 @@ module Heucristic
         @implementations = Implementations.new(@workspace, @methods)
         @type_definitions = TypeDefinitions.new(@workspace, @types, @methods, @receiver)
         @symbols = Symbols.new(@workspace)
-        @completion = Completion.new(@workspace, @types, @methods, @receiver, @caches)
+        reachable = Reachable.new(@workspace, @methods, @receiver)
+        @completion = Completion.new(
+          @workspace, @types, @methods, @receiver, @caches, reachable
+        )
         @inlay_hints = InlayHints.new(@workspace, @receiver)
         @inlay = InlaySetting::Off
-        @fixes = Fixes.new(@types, @receiver)
+        @fixes = Fixes.new(@types, @receiver, reachable)
         @signatures = Signatures.new(@workspace, @methods, @receiver)
         @watched = WatchedFiles.new(@workspace, @receiver, @caches)
         @watch_queue = WatchQueue.new
@@ -983,12 +986,9 @@ module Heucristic
       end
 
       private def action(fix : Fix, document : Document::Open) : LSProtocol::CodeAction?
-        insertion = fix.insertion
-        at = document.text.position(insertion.at)
-        return if at.is_a?(Document::OutOfRange)
+        edit = text_edit(fix.change, document.text)
+        return unless edit
 
-        range = LSProtocol::Range.new(start: at, end: at)
-        edit = LSProtocol::TextEdit.new(range: range, new_text: insertion.text)
         changes = {URI.parse(document.uri) => [edit]}
         case fix
         in QuickFix
@@ -1004,6 +1004,19 @@ module Heucristic
             kind: "refactor.rewrite",
             edit: LSProtocol::WorkspaceEdit.new(changes: changes),
           )
+        end
+      end
+
+      private def text_edit(change : Change, text : Document::Text) : LSProtocol::TextEdit?
+        case change
+        in Replacement
+          LSProtocol::TextEdit.new(range: change.span.to_range, new_text: change.text)
+        in Insertion
+          at = text.position(change.at)
+          return if at.is_a?(Document::OutOfRange)
+
+          range = LSProtocol::Range.new(start: at, end: at)
+          LSProtocol::TextEdit.new(range: range, new_text: change.text)
         end
       end
 

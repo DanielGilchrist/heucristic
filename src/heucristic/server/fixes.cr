@@ -1,3 +1,4 @@
+require "levenshtein"
 require "../check/finding"
 require "../resolve/returned_values"
 require "../document/text"
@@ -11,14 +12,20 @@ require "../syntax/type_reader"
 require "../syntax/well_known"
 require "./class_at"
 require "./fix"
+require "./reachable"
 
 module Heucristic
   module Server
     class Fixes
       INDENT  = "  "
       CLOSING = "end"
+      NAME    = /\A[[:alpha:]_]/
 
-      def initialize(@types : Resolve::Types, @receiver : Resolve::Receiver) : Nil
+      def initialize(
+        @types : Resolve::Types,
+        @receiver : Resolve::Receiver,
+        @reachable : Reachable,
+      ) : Nil
         @values = Resolve::ReturnedValues.new(@receiver)
       end
 
@@ -30,6 +37,7 @@ module Heucristic
           case remedy
           in Check::NoRemedy     then nil
           in Check::ImplementDef then unimplemented << finding
+          in Check::Respell      then respell(finding, remedy).try { |fix| fixes << fix }
           in Check::AddBranches
             add_branches(finding, remedy, sites).try { |fix| fixes << fix }
           end
@@ -56,6 +64,20 @@ module Heucristic
         return unless point
 
         Rewrite.new("Add return type `#{type}`", Insertion.new(point, text))
+      end
+
+      private def respell(finding : Check::Finding, remedy : Check::Respell) : Fix?
+        written = remedy.call.name
+        return unless written.matches?(NAME)
+
+        assigns = written.ends_with?('=')
+        names = @reachable.names(remedy.call, remedy.context).select do |name|
+          name.matches?(NAME) && !name.starts_with?("__") && name.ends_with?('=') == assigns
+        end
+        nearest = Levenshtein.find(written.rchop('='), names.map(&.rchop('=')))
+        return unless nearest
+
+        QuickFix.new("Change to `#{nearest}`", Replacement.new(finding.span, nearest), [finding])
       end
 
       private def add_branches(
