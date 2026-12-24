@@ -558,6 +558,25 @@ describe Heucristic::Check::Calls, "previous_def after a macro" do
   end
 end
 
+describe Heucristic::Check::Calls, "a method defined on a named type" do
+  it "is inside that type's class (crystal build: only nope fails)" do
+    source = <<-CR
+      class Shop
+        def self.open(size : Int32) : Int32
+        end
+      end
+
+      def Shop.busy : Int32
+        open(1)
+        nope
+      end
+      CR
+    found(source).map(&.message).should eq([
+      "undefined local variable or method 'nope' for Shop.class",
+    ])
+  end
+end
+
 private RETURNED = <<-CR
   struct Value < Object
   end

@@ -60,12 +60,15 @@ module Heucristic
 
       def visit(node : Crystal::Def) : Bool
         @defs << node
+        receiver = node.receiver
+        @enclosing += [identity_of(receiver, nil)] if receiver.is_a?(Crystal::Path)
         node.free_vars.try { |vars| @type_vars += vars }
         true
       end
 
       def end_visit(node : Crystal::Def) : Nil
         @defs.pop
+        @enclosing = @enclosing[0, @enclosing.size - 1] if node.receiver.is_a?(Crystal::Path)
         node.free_vars.try { |vars| drop_type_vars(vars.size) }
       end
 
@@ -156,7 +159,7 @@ module Heucristic
 
       private def identity_of(
         name : Crystal::Path,
-        declaration : Crystal::ASTNode,
+        declaration : Crystal::ASTNode?,
       ) : Index::Identity
         @privacy.identity(qualify(name), name, owner, declaration)
       end

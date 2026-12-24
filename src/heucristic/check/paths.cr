@@ -57,7 +57,7 @@ module Heucristic
       end
 
       private def provable?(path : Crystal::Path, scope : Resolve::Scope) : Bool
-        return false if lib_named?(path.names[0], scope.path)
+        return false if lib_named?(path.names[0], scope.path) || type_var?(path.names[0], scope)
         return enclosing_settled?(scope) if path.names.size == 1
 
         head = @types.locate_any(Syntax::Named.new(path.names[0...-1], path.global?), scope)
@@ -65,6 +65,12 @@ module Heucristic
         return false if @workspace.lib?(head)
 
         @settled.namespace?(head)
+      end
+
+      private def type_var?(name : String, scope : Resolve::Scope) : Bool
+        scope.chain.any? do |owner|
+          owner.is_a?(Index::Identity) && @types.type_vars_of(owner).includes?(name)
+        end
       end
 
       private def lib_named?(name : String, path : String?) : Bool
