@@ -33,6 +33,7 @@ module Heucristic
       def initialize(@text : Document::Text, @name : String) : Nil
         @scopes = [Scope.new]
         @bindings = Array(Binding).new
+        @parameters = Hash(Crystal::Location, Crystal::Location).new
       end
 
       def sharing(at : Crystal::Location) : Array(VariableUse)
@@ -119,7 +120,10 @@ module Heucristic
       private def parameters_and_body(node : Crystal::Def) : Nil
         node.args.each do |argument|
           argument.default_value.try(&.accept(self))
-          declare(argument.name, ParameterName.location(argument, @text))
+          start = argument.location
+          written = ParameterName.location(argument, @text)
+          @parameters[start] = written if start && written
+          declare(argument.name, written)
         end
         {node.double_splat, node.block_arg}.each do |argument|
           declare(argument.name, argument.location) if argument
@@ -154,7 +158,7 @@ module Heucristic
 
         scope = @scopes.reverse_each.find(&.has_key?(name))
         binding = scope ? scope[name] : (@scopes.last[name] = created)
-        binding.uses << VariableUse.new(location, access)
+        binding.uses << VariableUse.new(@parameters.fetch(location, location), access)
       end
 
       private def created : Binding

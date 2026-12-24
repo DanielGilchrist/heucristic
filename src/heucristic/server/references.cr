@@ -5,6 +5,7 @@ require "../resolve/types"
 require "../resolve/receiver"
 require "../syntax/target"
 require "../syntax/local_uses"
+require "../syntax/parameter_name"
 require "../syntax/well_known"
 require "../syntax/instance_var_uses"
 require "./extent"
@@ -99,8 +100,17 @@ module Heucristic
 
       def of_local(target : Syntax::OnVar, located : Located) : Array(PlacedUse)
         local_uses(target, located).compact_map do |use|
-          placed(use, located.path, located.text, target.name.size)
+          sigils = sigils_at(use.location, located.text).size
+          bare = Syntax::VariableUse.new(after(use.location, sigils), use.access)
+          placed(bare, located.path, located.text, target.name.size)
         end
+      end
+
+      def assigned_by(target : Syntax::OnVar, located : Located) : String?
+        sigils = declared_parameters(target, located).max_of? do |location|
+          sigils_at(location, located.text)
+        end
+        "#{sigils}#{target.name}" if sigils && !sigils.empty?
       end
 
       def declared_parameters(
@@ -168,6 +178,33 @@ module Heucristic
 
           sites.defs.each do |site|
             found.concat(of_argument(site.node, sites.path, parameter, use.location, extent))
+          end
+        end
+        found
+      end
+
+      def parameter_reads(
+        name : String,
+        owner : Index::Identity,
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        parameter = name.lstrip('@')
+        each_shared(name, owner, extent) do |sites, use|
+          next unless use.access.write?
+
+          sites.defs.each do |site|
+            declares = site.node.args.any? do |argument|
+              argument.name == parameter &&
+                Syntax::ParameterName.location(argument, sites.text) == use.location
+            end
+            next unless declares
+
+            Syntax::LocalUses.of(site.node, sites.text, parameter, use.location).each do |read|
+              next if read.access.declaration?
+
+              add(found, sites, read.location, parameter.size)
+            end
           end
         end
         found
@@ -278,6 +315,18 @@ module Heucristic
           range: span.to_range, uri: URI.parse(Uri.from_path(path))
         )
         PlacedUse.new(location, use.access)
+      end
+
+      private def sigils_at(location : Crystal::Location, text : Document::Text) : String
+        line = text.line?(location.line_number - 1)
+        written = line.try(&.[(location.column_number - 1)..]?) || ""
+        written[0, written.size - written.lstrip('@').size]
+      end
+
+      private def after(location : Crystal::Location, count : Int32) : Crystal::Location
+        Crystal::Location.new(
+          location.filename, location.line_number, location.column_number + count
+        )
       end
 
       private def called_as(entry : Index::Def) : String

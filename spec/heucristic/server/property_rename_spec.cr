@@ -109,11 +109,10 @@ describe Heucristic::Server::Loop, "renaming a property" do
     end
   end
 
-  it "leaves a written method beside the property alone" do
+  it "takes a written setter along with the getter beside it" do
     writer = "  def size=(value : Int32)\n    @size = value\n  end\n"
     source = "class A\n  getter size = 1\n\n#{writer}end\n\nA.new.size"
-    expected = source.gsub("size", "width").sub("width=(", "size=(")
-    every_way(source, "width", expected, ["getter ‸size"])
+    every_way(source, "width", source.gsub("size", "width"), ["getter ‸size", "def ‸size="])
   end
 
   it "renames a record's field with the arguments that set it" do

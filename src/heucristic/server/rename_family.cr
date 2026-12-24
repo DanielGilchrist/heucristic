@@ -3,6 +3,7 @@ require "../index/workspace"
 require "../resolve/methods"
 require "../resolve/types"
 require "./references"
+require "./rename_spot"
 
 module Heucristic
   module Server
@@ -50,8 +51,31 @@ module Heucristic
         end
       end
 
-      def property? : Bool
-        @defs.any?(&.origin.property?)
+      def form_of(entry : Index::Def) : RenameSpot::Form
+        return RenameSpot::Form::Predicate if entry.origin.enum_predicate?
+        return RenameSpot::Form::Bare if entry.name.ends_with?('=')
+        return RenameSpot::Form::Plain unless paired?
+
+        entry.name.ends_with?('?') ? RenameSpot::Form::Query : RenameSpot::Form::Bare
+      end
+
+      def type_form : RenameSpot::Form
+        enum_member = @defs.any?(&.origin.enum_predicate?)
+        enum_member ? RenameSpot::Form::Member : RenameSpot::Form::Constant
+      end
+
+      def alike(entry : Index::Def, name : String) : Array(Index::Def)
+        found = Array(Index::Def).new
+        each_related_owner(entry.owner) do |owner|
+          @workspace.each_named(name, owner) do |other|
+            found << other if other.receiver == entry.receiver && overlap?(entry, other)
+          end
+        end
+        found
+      end
+
+      private def paired? : Bool
+        @defs.any? { |entry| entry.origin.property? || entry.name.ends_with?('=') }
       end
 
       private def spellings(base : String, & : String ->) : Nil
@@ -78,7 +102,8 @@ module Heucristic
           end
         in .forwarded?, .derived?, .external? then return
         end
-        related(entry).each { |other| add_def(other) }
+        partner(entry)
+        alike(entry, entry.name).each { |other| add_def(other) }
       end
 
       private def members(path : String) : Array(Index::Constant)
@@ -96,23 +121,30 @@ module Heucristic
         end
       end
 
-      private def related(entry : Index::Def) : Array(Index::Def)
-        found = Array(Index::Def).new
-        owner = entry.owner
-        return found unless owner.is_a?(Index::Identity)
+      private def partner(entry : Index::Def) : Nil
+        return if entry.name.ends_with?('?') || entry.name.ends_with?('!')
+
+        setter = entry.name.ends_with?('=')
+        name = setter ? entry.name.rchop('=') : "#{entry.name}="
+        @workspace.each_named(name, entry.owner) do |other|
+          next unless other.receiver == entry.receiver
+          next unless (setter ? other : entry).arity.accepts?(0)
+
+          add_def(other)
+        end
+      end
+
+      private def overlap?(entry : Index::Def, other : Index::Def) : Bool
+        other.arity.accepts?(entry.arity.required) || entry.arity.accepts?(other.arity.required)
+      end
+
+      private def each_related_owner(owner : Index::Owner, & : Index::Owner ->) : Nil
+        yield owner
+        return unless owner.is_a?(Index::Identity)
 
         chain = @types_index.ancestors(owner)
-        above = chain.is_a?(Resolve::Unknown) ? Array(Index::Identity).new : chain
-        (above + @methods.types_below(owner)).each do |type|
-          @workspace.each_named(entry.name, type) do |other|
-            next unless other.receiver == entry.receiver
-
-            overlap = other.arity.accepts?(entry.arity.required) ||
-                      entry.arity.accepts?(other.arity.required)
-            found << other if overlap
-          end
-        end
-        found
+        chain.each { |above| yield above } unless chain.is_a?(Resolve::Unknown)
+        @methods.types_below(owner).each { |below| yield below }
       end
     end
   end

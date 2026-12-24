@@ -540,12 +540,16 @@ module Heucristic
         if plan.is_a?(Rename::Refused)
           return error(id, Protocol::Encoder::INVALID_REQUEST, plan.reason)
         end
-        return reply(id, nil) if plan.spots.empty?
+        return reply(id, nil) if plan.is_a?(Renaming::NothingToRename)
+
+        clash = @renaming.clash(plan, params.new_name) { |file| text_of(file) }
 
         edit = Rename.edits(plan.spots, params.new_name)
         if edit.is_a?(Rename::Refused)
           return error(id, Protocol::Encoder::INVALID_REQUEST, edit.reason)
         end
+
+        return error(id, Protocol::Encoder::INVALID_REQUEST, clash.reason) if clash
 
         warn(Unsure.message(plan.unsure, @root))
         reply(id, edit)
@@ -574,6 +578,8 @@ module Heucristic
           return error(request.id, Protocol::Encoder::INVALID_REQUEST, plan.reason)
         end
 
+        return reply(request.id, nil) if plan.is_a?(Renaming::NothingToRename)
+
         range = RenameSpot.range_at(plan.spots, params.position)
         name = range.try { |found| written(located.text, found) }
         return reply(request.id, nil) unless range && name
@@ -601,15 +607,19 @@ module Heucristic
         reply(request.id, highlights.empty? ? nil : highlights)
       end
 
-      private def rename_plan(located : Located, extent : Extent) : Renaming::Plan | Rename::Refused
+      private def rename_plan(located : Located, extent : Extent) : Renaming::Outcome
         entries = answer_of(located).entries
         plan = @renaming.of(located, entries, @root, extent) { |file| @documents.text(file) }
-        return plan if plan.is_a?(Rename::Refused)
+        return plan unless plan.is_a?(Renaming::Plan)
 
         broken = broken_among(plan.spots)
         return plan unless broken
 
         Rename::Refused.new("#{File.basename(broken)} does not parse, fix the syntax error first")
+      end
+
+      private def text_of(path : String) : Document::Text?
+        @documents.text(path) || @workspace.sites(path).try(&.text)
       end
 
       private def broken_among(spots : Array(RenameSpot)) : String?

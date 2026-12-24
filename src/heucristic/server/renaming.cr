@@ -7,6 +7,7 @@ require "../syntax/target"
 require "../syntax/well_known"
 require "../untyped/roots"
 require "./answerer"
+require "./clashes"
 require "./extent"
 require "./located"
 require "./member_symbols"
@@ -21,11 +22,16 @@ module Heucristic
     class Renaming
       alias Form = RenameSpot::Form
 
-      record Plan, spots : Array(RenameSpot), unsure : Array(LSProtocol::Location) do
-        def self.certain(spots : Array(RenameSpot)) : Plan
-          new(spots, Array(LSProtocol::Location).new)
-        end
-      end
+      record Local, text : Document::Text, spots : Array(RenameSpot)
+
+      record Plan,
+        spots : Array(RenameSpot),
+        unsure : Array(LSProtocol::Location),
+        subject : Local | RenameFamily
+
+      record NothingToRename
+
+      alias Outcome = Plan | NothingToRename | Rename::Refused
 
       WORD         = /\A\w/
       CONSTRUCTORS = {"initialize", "copy_with"}
@@ -39,6 +45,19 @@ module Heucristic
         @sources : SourcePaths,
         @symbols : MemberSymbols,
       ) : Nil
+        @clashes = Clashes.new(@workspace, @references)
+      end
+
+      def clash(
+        plan : Plan,
+        new_name : String,
+        & : String -> Document::Text?
+      ) : Rename::Refused?
+        subject = plan.subject
+        case subject
+        in Local        then @clashes.local(subject.text, subject.spots, new_name)
+        in RenameFamily then @clashes.family(subject, plan.spots, new_name) { |path| yield path }
+        end
       end
 
       def of(
@@ -47,20 +66,24 @@ module Heucristic
         root : String,
         extent : Extent,
         & : String -> Document::Text?
-      ) : Plan | Rename::Refused
+      ) : Outcome
         target = located.target
+        assigned = nil
         case target
         in Syntax::OnLiteral, Syntax::OnRequire
-          return Plan.certain(Array(RenameSpot).new)
+          return NothingToRename.new
         in Syntax::OnAutocast
           if entries.empty?
             member = @symbols.member_of(target)
-            return Plan.certain(Array(RenameSpot).new) unless member
+            return NothingToRename.new unless member
 
             entries = [member] of Index::Entry
           end
         in Syntax::OnVar
-          return local(target, located, extent) if entries.empty?
+          if entries.empty?
+            assigned = @references.assigned_by(target, located)
+            return local(target, located, extent) unless assigned
+          end
         in Syntax::OnInstanceVar, Syntax::OnDef, Syntax::OnCall, Syntax::OnPath
           nil
         end
@@ -71,6 +94,10 @@ module Heucristic
           owner = target.context.owner
           family.add_variable(target.name, owner) if owner.is_a?(Index::Identity)
         end
+        if assigned
+          owner = target.context.owner
+          family.add_variable(assigned, owner) if owner.is_a?(Index::Identity)
+        end
         refused = refusal(family, entries, root)
         return refused if refused
 
@@ -80,7 +107,7 @@ module Heucristic
         family.variables.each { |variable| spots.concat(variable(variable, extent)) }
         unsure = unsure(family, extent, root)
         symbols(family, extent, root, spots, unsure)
-        Plan.new(spots, unsure)
+        spots.empty? ? NothingToRename.new : Plan.new(spots, unsure, family)
       end
 
       private def unwritten?(entry : Index::Entry, target : Syntax::Target) : Bool
@@ -124,7 +151,7 @@ module Heucristic
         target : Syntax::OnVar,
         located : Located,
         extent : Extent,
-      ) : Plan | Rename::Refused
+      ) : Outcome
         if Syntax::WellKnown::SelfName.named?(target.name)
           return Rename::Refused.new("self cannot be renamed")
         end
@@ -133,15 +160,18 @@ module Heucristic
         @references.of_local(target, located).each do |use|
           spots << RenameSpot.new(use.location, :local)
         end
+        return NothingToRename.new if spots.empty?
+
+        subject = Local.new(located.text, spots.dup)
         definition = target.context.def_node
-        return Plan.certain(spots) unless definition
+        return Plan.new(spots, Array(LSProtocol::Location).new, subject) unless definition
 
         @references.declared_parameters(target, located).each do |declared|
           @references.of_argument(
             definition, located.path, target.name, declared, extent
           ).each { |location| spots << RenameSpot.new(location, :local) }
         end
-        Plan.certain(spots)
+        Plan.new(spots, Array(LSProtocol::Location).new, subject)
       end
 
       private def variable(
@@ -155,6 +185,9 @@ module Heucristic
         @references.arguments_of(variable.name, variable.owner, extent).each do |location|
           spots << RenameSpot.new(location, :bare)
         end
+        @references.parameter_reads(variable.name, variable.owner, extent).each do |location|
+          spots << RenameSpot.new(location, :parameter)
+        end
         spots
       end
 
@@ -164,7 +197,7 @@ module Heucristic
         spots : Array(RenameSpot),
       ) : Nil
         family.defs.group_by(&.name).each do |name, group|
-          form = spelled(name, group[0], family)
+          form = family.form_of(group[0])
           @references.of_defs(group, extent).each do |location|
             location = without_equals(location) if name.ends_with?('=')
             spots << RenameSpot.new(location, form)
@@ -178,20 +211,12 @@ module Heucristic
         end
       end
 
-      private def spelled(name : String, entry : Index::Def, family : RenameFamily) : Form
-        return Form::Predicate if entry.origin.enum_predicate?
-        return Form::Bare if name.ends_with?('=')
-        return Form::Plain unless family.property?
-
-        name.ends_with?('?') ? Form::Query : Form::Bare
-      end
-
       private def declared(entry : Index::Def, form : Form) : RenameSpot?
         location = @answerer.locate(entry)
         return unless location
 
         case entry.origin
-        in .accessor?, .field? then RenameSpot.new(location, :bare)
+        in .accessor?, .field? then RenameSpot.new(location, :declaration)
         in .written?
           location = without_equals(location) if entry.name.ends_with?('=')
           RenameSpot.new(location, form)
@@ -232,7 +257,7 @@ module Heucristic
         spots : Array(RenameSpot),
         & : String -> Document::Text?
       ) : Nil
-        form = family.defs.any?(&.origin.enum_predicate?) ? Form::Member : Form::Constant
+        form = family.type_form
         family.types.each do |entry|
           @references.of_names([entry] of Index::Entry, extent).each do |location|
             spots << RenameSpot.new(location, form)
@@ -277,6 +302,11 @@ module Heucristic
           return Rename::Refused.new("a macro-generated def cannot be renamed")
         end
 
+        family.types.each do |entry|
+          next unless entry.is_a?(Index::Constant) && unwritten_member?(entry)
+
+          return Rename::Refused.new("#{entry.identity.name} is not written anywhere")
+        end
         family.defs.each do |entry|
           refused = refusal_of(entry)
           return refused if refused
@@ -287,6 +317,15 @@ module Heucristic
           return Rename::Refused.new("#{shown(entry)} is declared outside this project")
         end
         nil
+      end
+
+      private def unwritten_member?(entry : Index::Constant) : Bool
+        owner = entry.identity.parent
+        return false unless owner.is_a?(Index::Identity)
+
+        @workspace.namespaces(owner).any? do |namespace|
+          namespace.path == entry.path && namespace.name_span == entry.name_span
+        end
       end
 
       private def refusal_of(entry : Index::Def) : Rename::Refused?
