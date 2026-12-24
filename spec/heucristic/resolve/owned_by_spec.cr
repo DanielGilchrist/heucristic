@@ -8,6 +8,9 @@ private SOURCE = <<-CR
   class Apart
     def go : Nil; end
   end
+  module M
+    def self.make : Nil; end
+  end
   CR
 
 private def type(name : String) : Heucristic::Resolve::TypeRef
@@ -36,5 +39,11 @@ describe Heucristic::Resolve::OwnedBy do
       owned.reachable?(written, Heucristic::Resolve::MetaRef.new(type(name)))
     end.should eq({true, true, false})
     owned.reachable?(Crystal::Call.new(nil, "go"), type("Apart")).should be_false
+
+    made = workspace.defs_of(Heucristic::Index::Public.new("M"))
+    owned = Heucristic::Resolve::OwnedBy.new(methods, workspace, made)
+    {"M", "Apart"}.map do |name|
+      owned.reachable?(written, Heucristic::Resolve::MetaRef.new(type(name)))
+    end.should eq({true, false})
   end
 end

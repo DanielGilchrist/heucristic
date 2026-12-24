@@ -15,7 +15,7 @@ module Heucristic
         @owners = Set(Index::Identity).new
         @anywhere = false
         @extendable = false
-        entries.each { |entry| own(entry.owner) }
+        entries.each { |entry| own(entry) }
         @every_class = @methods.levels(CoreType::Class.identity).any? do |level|
           @owners.includes?(level)
         end
@@ -48,12 +48,13 @@ module Heucristic
         @top_level = @methods.top_level_modules.any? { |included| reached?(included) }
       end
 
-      private def own(owner : Index::Owner) : Nil
+      private def own(entry : Index::Def) : Nil
+        owner = entry.owner
         case owner
         in Index::TopLevel then @anywhere = true
         in Index::Identity
           @owners << owner
-          @extendable ||= @workspace.module?(owner)
+          @extendable ||= entry.receiver.instance? && @workspace.module?(owner)
         end
       end
 
