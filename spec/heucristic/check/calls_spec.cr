@@ -1486,3 +1486,48 @@ private def called_with_subclasses(count : Int32) : String
     io << "end\n"
   end
 end
+
+describe Heucristic::Check::Calls, "a class method of an included module" do
+  {
+    {"Holder.make", "undefined_method", "undefined method 'make' for Holder.class"},
+    {"Below.make", "no_superclass_method", "undefined method 'make' for Object"},
+  }.each do |call, code, error|
+    it "reports #{call} (crystal build: #{error})" do
+      source = <<-CR
+        module Tools
+          def self.make : Int32
+            1
+          end
+        end
+        class Holder < Reference
+          include Tools
+        end
+        class Below < Reference
+          include Tools
+          #{"def self.make : Int32\n    super\n  end" if call == "Below.make"}
+        end
+        #{call}
+        CR
+      codes(source).should eq([code])
+    end
+  end
+end
+
+describe Heucristic::Check::Calls, "super into an included module" do
+  it "accepts one from an instance method (crystal build: compiles)" do
+    source = <<-CR
+      module Tools
+        def make : Int32
+          1
+        end
+      end
+      class Holder < Reference
+        include Tools
+        def make : Int32
+          super
+        end
+      end
+      CR
+    codes(source).should be_empty
+  end
+end

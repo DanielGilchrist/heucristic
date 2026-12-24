@@ -247,7 +247,7 @@ module Heucristic
         in .super?
           return false if @workspace.module?(owner)
 
-          levels = @methods.levels(owner)
+          levels = metaclass ? @methods.class_levels(owner) : @methods.levels(owner)
           above = levels[1..]
           return false if above.empty?
 

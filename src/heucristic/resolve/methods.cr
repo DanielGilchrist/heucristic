@@ -521,6 +521,7 @@ module Heucristic
 
       def shared_levels(types : Array(Index::Identity)) : SharedLevels
         shared = Set(Index::Identity).new
+        classes = Set(Index::Identity).new
         extended = Array(Index::Identity).new
         constructed = Array(Index::Identity).new
         initializing = Set(Index::Identity).new
@@ -528,9 +529,10 @@ module Heucristic
           level = levels(type).find { |candidate| initializes?(candidate) }
           constructed << type if level.nil? || initializing.add?(level)
           shared.concat(levels(type))
+          classes.concat(class_levels(type))
           each_extended(type) { |module_name| extended << module_name }
         end
-        SharedLevels.new(shared, extended.uniq!, constructed)
+        SharedLevels.new(shared, classes, extended.uniq!, constructed)
       end
 
       def named_in(
@@ -539,8 +541,10 @@ module Heucristic
         kind : Index::Receiver,
         caller_path : String?,
       ) : Array(Index::Def)
+        every = kind.instance? || Syntax::WellKnown::New.named?(name)
+        searched = every ? shared.levels : shared.classes
         found = @workspace.named(name).select do |entry|
-          entry.receiver == kind && shared.levels.includes?(entry.owner)
+          entry.receiver == kind && searched.includes?(entry.owner)
         end
         if kind.metaclass?
           shared.extended.each { |module_name| found.concat(instance_named(module_name, name)) }
@@ -617,6 +621,10 @@ module Heucristic
 
       def levels(type : Index::Identity) : Array(Index::Identity)
         @levels[type] ||= compute_levels(type)
+      end
+
+      def class_levels(type : Index::Identity) : Array(Index::Identity)
+        levels(type).select { |level| class_level?(level, type) }
       end
 
       def admits?(
@@ -771,7 +779,7 @@ module Heucristic
       ) : Descent
         descent = Descent::Open
         narrower = Array(Index::Def).new
-        @workspace.each_named(call.name, level) do |entry|
+        each_found(call.name, level, reach.type) do |entry|
           next unless reach.reaches?(entry) && own?(entry, call.caller_path)
           next unless call.accepts?(entry)
 
@@ -787,7 +795,7 @@ module Heucristic
 
       private def extended_modules(type : Index::Identity) : Array(Index::Identity)
         modules = Array(Index::Identity).new
-        extending_levels(type).each do |level|
+        class_levels(type).each do |level|
           @workspace.mixins_of(level).reverse_each do |mixin|
             next unless mixin.kind.extend?
 
@@ -848,7 +856,7 @@ module Heucristic
         found = Array(Index::Def).new
         levels(reach.type).each do |level|
           at_level = Array(Index::Def).new
-          @workspace.each_named(call.name, level) do |entry|
+          each_found(call.name, level, reach.type) do |entry|
             next unless reach.reaches?(entry) && own?(entry, call.caller_path)
             next unless call.accepts?(entry)
 
@@ -868,7 +876,7 @@ module Heucristic
         return false if indexes.empty?
 
         levels(reach.type).each do |level|
-          @workspace.each_named(call.name, level) do |entry|
+          each_found(call.name, level, reach.type) do |entry|
             next unless reach.reaches?(entry) && call.accepts?(entry)
 
             return true if indexes.any? { |index| partially_admits?(entry, receiver, call, index) }
@@ -1215,10 +1223,13 @@ module Heucristic
         return instance_candidates(CoreType::Class.identity) unless of
 
         found = Array(Index::Def).new
-        extending = extending_levels(of)
         levels(of).each do |level|
-          @workspace.defs_of(level).each { |entry| found << entry if entry.receiver.metaclass? }
-          found.concat(extended_candidates(level)) if extending.includes?(level)
+          @workspace.defs_of(level).each do |entry|
+            next unless entry.receiver.metaclass?
+
+            found << entry if gives_class_method?(level, entry.name, of)
+          end
+          found.concat(extended_candidates(level)) if class_level?(level, of)
         end
         constructible(of, found) + found + instance_candidates(CoreType::Class.identity)
       end
@@ -1370,7 +1381,7 @@ module Heucristic
         call : CallShape,
         strict : Bool,
       ) : Array(Index::Def)
-        extending_levels(type).each do |level|
+        class_levels(type).each do |level|
           found = extended_at(level, call, strict)
           return found unless found.empty?
         end
@@ -1462,7 +1473,7 @@ module Heucristic
         undecided = call.types.any?(Unknown)
         searched.each do |level|
           found = Array(Index::Def).new
-          @workspace.each_named(call.name, level) do |entry|
+          each_found(call.name, level, type) do |entry|
             found << entry if own?(entry, call.caller_path) && yield entry
           end
           next if found.empty?
@@ -1665,7 +1676,7 @@ module Heucristic
         name : String,
         caller_path : String? = nil,
       ) : Array(Index::Def)
-        searched = levels(type)
+        searched = Syntax::WellKnown::New.named?(name) ? levels(type) : class_levels(type)
         found = @workspace.named(name).select do |entry|
           entry.receiver.metaclass? && searched.includes?(entry.owner)
         end
@@ -1676,7 +1687,7 @@ module Heucristic
       end
 
       private def each_extended(type : Index::Identity, & : Index::Identity ->) : Nil
-        extending_levels(type).each do |level|
+        class_levels(type).each do |level|
           @workspace.mixins_of(level).each do |mixin|
             next unless mixin.kind.extend?
 
@@ -1686,8 +1697,29 @@ module Heucristic
         end
       end
 
-      private def extending_levels(type : Index::Identity) : Array(Index::Identity)
-        levels(type).reject { |level| level != type && @workspace.module?(level) }
+      private def gives_class_method?(
+        level : Index::Identity,
+        name : String,
+        type : Index::Identity,
+      ) : Bool
+        class_level?(level, type) || Syntax::WellKnown::New.named?(name)
+      end
+
+      private def class_level?(level : Index::Identity, type : Index::Identity) : Bool
+        level == type || !@workspace.module?(level)
+      end
+
+      private def each_found(
+        name : String,
+        level : Index::Identity,
+        type : Index::Identity,
+        & : Index::Def ->
+      ) : Nil
+        @workspace.each_named(name, level) do |entry|
+          next if entry.receiver.metaclass? && !gives_class_method?(level, name, type)
+
+          yield entry
+        end
       end
 
       private def initializes?(level : Index::Identity) : Bool
