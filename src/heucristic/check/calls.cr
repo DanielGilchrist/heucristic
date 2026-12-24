@@ -227,7 +227,7 @@ module Heucristic
           earlier = @workspace.named(definition.name).count do |entry|
             entry.receiver.metaclass? == metaclass && entry.owner == owner
           end
-          return true if earlier > 1
+          return true if earlier > 1 || macro_made?(owner)
 
           message = "there is no previous definition of '#{definition.name}'"
           findings << Finding.new(:no_previous_def, message, span)
@@ -235,6 +235,21 @@ module Heucristic
           return false
         end
         true
+      end
+
+      private def macro_made?(owner : Index::Identity) : Bool
+        return true unless @settled.generated_free?(owner)
+
+        @workspace.namespaces(owner).any? do |entry|
+          @workspace.sites(entry.path).try(&.calls.any? { |site| declares?(site, owner) })
+        end
+      end
+
+      private def declares?(site : Syntax::Uses::CallSite, owner : Index::Identity) : Bool
+        context = site.context
+        return false unless context.def_node.nil? && context.owner == owner && site.call.obj.nil?
+
+        Index::MacroCall.fitting(site.call, @workspace).any?(&.effect.declaring?)
       end
 
       private def superclass_level?(level : Index::Identity) : Bool

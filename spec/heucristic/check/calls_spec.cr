@@ -531,6 +531,33 @@ describe Heucristic::Check::Calls, "a class method of Class" do
   end
 end
 
+describe Heucristic::Check::Calls, "previous_def after a macro" do
+  source = <<-CR
+    class Counted
+      macro rates(name)
+        def update : Int32
+        end
+      end
+
+      rates a
+
+      def update : Int32
+        previous_def
+      end
+    end
+
+    class Plain
+      def update : Int32
+        previous_def
+      end
+    end
+    CR
+
+  it "trusts that the macro defined it (crystal build: only Plain fails)" do
+    found(source).map(&.span.start_line).should eq([PRELUDE.lines.size + 15])
+  end
+end
+
 private RETURNED = <<-CR
   struct Value < Object
   end
