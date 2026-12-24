@@ -10,6 +10,7 @@ require "./builtins"
 require "./resolution"
 require "./scope"
 require "./typer"
+require "./methods"
 require "./not_declared"
 require "./open_variables"
 require "./types"
@@ -24,6 +25,7 @@ module Heucristic
       def initialize(
         @workspace : Index::Workspace,
         @types : Types,
+        @methods : Methods,
         @unions : Unions,
         @typer : Typer,
       ) : Nil
@@ -288,16 +290,7 @@ module Heucristic
         return if @open.cut?(visit, OpenVariables.kept(visiting))
 
         found = Array(Resolution).new
-        @workspace.each_mixin do |mixin|
-          next unless mixin.kind.include?
-          target = mixin.target
-          next unless target.is_a?(Syntax::Type)
-          includer = mixin.owner
-          next unless includer.is_a?(Index::Identity)
-
-          resolved = @types.resolve_lexically(target, Scope.of(includer, mixin.path))
-          next unless resolved.is_a?(TypeRef) && resolved.identity == owner
-
+        @methods.includers_of(owner).each do |includer|
           context = Syntax::Context.new([includer], Array(String).new, nil)
           resolution = of(name, context, visiting + [visit])
           found << resolution unless resolution.is_a?(Unknown)

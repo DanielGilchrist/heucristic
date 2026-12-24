@@ -34,8 +34,9 @@ end
 private def variable(
   receiver : Heucristic::Resolve::Receiver,
   name : String,
+  owner : String = "Chain",
 ) : Heucristic::Resolve::Resolution
-  enclosing = [Heucristic::Index::Public.new("Chain")] of Heucristic::Index::Identity
+  enclosing = [Heucristic::Index::Public.new(owner)] of Heucristic::Index::Identity
   context = Heucristic::Syntax::Context.new(enclosing, Array(String).new, nil, "a.cr")
   receiver.instance_var(name, context)
 end
@@ -188,5 +189,41 @@ describe Heucristic::Resolve::OpenVariables do
       end
       CR
     variable(receiver, "@value").to_s.should eq("Char")
+  end
+end
+
+private def reading_module_variable(fillers : Int32) : Heucristic::Resolve::Receiver
+  others = (0...fillers).map do |index|
+    "module Other#{index}\nend\nclass Uses#{index}\n  include Other#{index}\nend\n"
+  end
+  receiver_for(<<-CR)
+    #{PATHS}
+    #{others.join}
+    module Named
+      def label
+        @label
+      end
+    end
+    class Holder
+      include Named
+      def initialize
+        @label = "a"
+      end
+    end
+    CR
+end
+
+describe "Heucristic::Resolve::InstanceVarTypes allocation" do
+  it "allocates no more for a module's variable when other types include other modules" do
+    owner = "Named"
+    small = reading_module_variable(5)
+    large = reading_module_variable(50)
+    {small, large}.each do |receiver|
+      variable(receiver, "@label", owner).to_s.should eq("String")
+      receiver.invalidate
+    end
+    assert_constant_allocation(small, large) do |receiver|
+      variable(receiver, "@label", owner)
+    end
   end
 end

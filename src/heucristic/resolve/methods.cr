@@ -143,9 +143,11 @@ module Heucristic
         end
       end
 
+      @includers : Hash(Index::Identity, Array(Index::Identity))?
+
       def initialize(@workspace : Index::Workspace, @types : Types) : Nil
         @including = Array(Index::Identity).new
-        @includers = Hash(Index::Identity, Array(Index::Identity)).new
+        @includers = nil
         @compiled = Compiled::NONE
         @descendants = Descendants.new(@workspace, @types)
         @concrete = Hash(Index::Identity, Array(Index::Identity)).new
@@ -164,7 +166,7 @@ module Heucristic
       end
 
       def invalidate : Nil
-        @includers.clear
+        @includers = nil
         @descendants.invalidate
         @concrete.clear
         @levels.clear
@@ -617,6 +619,11 @@ module Heucristic
           return found unless found.empty?
         end
         found
+      end
+
+      def includers_of(type : Index::Identity) : Array(Index::Identity)
+        includers = @includers ||= collect_includers
+        includers[type]? || Array(Index::Identity).new
       end
 
       def levels(type : Index::Identity) : Array(Index::Identity)
@@ -1205,13 +1212,6 @@ module Heucristic
         found.uniq!
       end
 
-      private def includers_of(type : Index::Identity) : Array(Index::Identity)
-        cached = @includers[type]?
-        return cached if cached
-
-        @includers[type] = compute_includers(type)
-      end
-
       private def compute_levels(type : Index::Identity) : Array(Index::Identity)
         chain = @types.ancestors(type)
         found = chain.is_a?(Unknown) ? [type] of Index::Identity : [type] + chain
@@ -1220,8 +1220,8 @@ module Heucristic
         found
       end
 
-      private def compute_includers(type : Index::Identity) : Array(Index::Identity)
-        names = Array(Index::Identity).new
+      private def collect_includers : Hash(Index::Identity, Array(Index::Identity))
+        collected = Hash(Index::Identity, Array(Index::Identity)).new
         @workspace.each_mixin do |mixin|
           next unless mixin.kind.include?
           target = mixin.target
@@ -1231,9 +1231,12 @@ module Heucristic
 
           scope = Scope.new(owner, @types.type_vars_of(owner)).at(mixin.path)
           resolved = @types.resolve_lexically(target, scope)
-          names << owner if resolved.is_a?(TypeRef) && resolved.identity == type
+          next unless resolved.is_a?(TypeRef)
+
+          found = collected[resolved.identity] ||= Array(Index::Identity).new
+          found << owner unless found.includes?(owner)
         end
-        names.uniq!
+        collected
       end
 
       private def class_methods(

@@ -2515,7 +2515,7 @@ module Heucristic
       end
 
       private def instance_var_types : InstanceVarTypes
-        @instance_var_types ||= InstanceVarTypes.new(@workspace, @types, @unions, self)
+        @instance_var_types ||= InstanceVarTypes.new(@workspace, @types, @methods, @unions, self)
       end
 
       private def macro_expansions : MacroExpansions

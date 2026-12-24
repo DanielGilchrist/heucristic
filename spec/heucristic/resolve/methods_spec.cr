@@ -1235,3 +1235,41 @@ describe Heucristic::Resolve::Methods, "searching several types at once" do
     end
   end
 end
+
+private record Written, path : String, source : String
+
+private def index(workspace : Heucristic::Index::Workspace, file : Written) : Nil
+  tree = Heucristic::Syntax.parse(file.source, file.path)
+  raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+  text = Heucristic::Document::Text.new(file.source)
+  workspace.update(Heucristic::Index::Collector.collect(file.path, text, tree, SPEC_CRYSTAL))
+end
+
+describe Heucristic::Resolve::Methods, "#includers_of" do
+  it "finds a type that starts including the module after an edit" do
+    workspace = Heucristic::Index::Workspace.new
+    first = "module Shared\nend\nclass First\n  include Shared\nend\n"
+    index(workspace, Written.new("a.cr", first))
+    types = Heucristic::Resolve::Types.new(workspace)
+    methods = Heucristic::Resolve::Methods.new(workspace, types)
+    shared = Heucristic::Index::Public.new("Shared")
+    methods.includers_of(shared).map(&.to_s).should eq(["First"])
+
+    index(workspace, Written.new("b.cr", "class Second\n  include Shared\nend\n"))
+    types.invalidate
+    methods.invalidate
+    methods.includers_of(shared).map(&.to_s).sort!.should eq(["First", "Second"])
+  end
+
+  it "keeps apart the private modules of one name in two files" do
+    workspace = Heucristic::Index::Workspace.new
+    {"a", "b"}.each do |name|
+      source = "private module Shared\nend\nclass In#{name.upcase}\n  include Shared\nend\n"
+      index(workspace, Written.new("#{name}.cr", source))
+    end
+    methods = Heucristic::Resolve::Methods.new(workspace, Heucristic::Resolve::Types.new(workspace))
+    shared = Heucristic::Index::FilePrivate.new("Shared", "b.cr")
+    methods.includers_of(shared).map(&.to_s).should eq(["InB"])
+  end
+end
