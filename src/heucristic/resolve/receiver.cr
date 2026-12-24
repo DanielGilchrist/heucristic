@@ -1511,7 +1511,7 @@ module Heucristic
         body = definition ? definition.body : context.scope_body
         return unless body
 
-        branches = MacroBranch.around(context.ancestors)
+        branches = MacroBranch.within_scope(context)
         innermost = branches.last?
         return facts_of(body) unless innermost
 

@@ -1159,3 +1159,34 @@ describe Heucristic::Check::Calls, "a method the compiler only types for another
     end
   end
 end
+
+describe Heucristic::Check::Calls, "methods written under one macro branch" do
+  it "types the locals of each by its own body (crystal build)" do
+    found(<<-CR).map(&.message[/'\w+'/]).should eq(["'one'", "'two'", "'three'"])
+      class String
+      end
+
+      {% if true %}
+        class Thing
+          def first : Nil
+            word = "a"
+            word.one
+          end
+
+          def second(maybe : String | Nil) : Nil
+            kept = maybe
+            return if kept.nil?
+            kept.two
+          end
+
+          def third : Nil
+            {% if true %}
+              inner = "a"
+              inner.three
+            {% end %}
+          end
+        end
+      {% end %}
+      CR
+  end
+end
