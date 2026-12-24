@@ -66,7 +66,7 @@ module Heucristic
         superclass = entry.superclass
         return unless superclass.is_a?(Syntax::Type)
 
-        scope = Scope.new(entry.identity, entry.type_vars).at(entry.path)
+        scope = Scope.new(entry.declared_in, entry.type_vars).at(entry.path)
         resolved = @types.resolve_lexically(superclass, scope)
         resolved.is_a?(TypeRef) ? resolved.identity : nil
       end

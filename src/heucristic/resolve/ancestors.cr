@@ -323,7 +323,7 @@ module Heucristic
           in Index::ClassNamespace
             stated = entry.superclass
             next if stated.is_a?(Index::Unrestricted)
-            return resolve_parent(stated, identity, entry.path, types)
+            return resolve_parent(stated, identity, entry.path, types, entry.declared_in)
           in Index::EnumNamespace
             return Parent.new(CoreType::Enum.identity, Array(Syntax::Type).new, nil)
           in Index::ModuleNamespace, Index::LibNamespace, Index::AnnotationNamespace
@@ -351,12 +351,13 @@ module Heucristic
         owner : Index::Identity,
         path : String,
         types : Types,
+        within : Index::Owner = owner,
       ) : Parent | Unknown
         if target.is_a?(Syntax::TypeReader::Unsupported)
           return Unknown.new(:unsupported, target.source)
         end
 
-        resolved = types.resolve_lexically(target, Scope.new(owner, type_vars_of(owner)).at(path))
+        resolved = types.resolve_lexically(target, Scope.new(within, type_vars_of(owner)).at(path))
         case resolved
         in TypeRef then Parent.new(resolved.identity, generic_arguments(target), path)
         in Unknown then resolved

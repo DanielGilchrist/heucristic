@@ -80,6 +80,7 @@ module Heucristic
       end
 
       def visit(node : Crystal::ClassDef) : Bool
+        declared_in = owner
         name = enter(node.name, node)
         with_span(node.name) do |span|
           @namespaces << ClassNamespace.new(
@@ -90,6 +91,7 @@ module Heucristic
             abstract_type: node.abstract?,
             type_vars: node.type_vars || Array(String).new,
             superclass: Restrictions.of(node.superclass),
+            declared_in: declared_in,
             splat_index: node.splat_index,
           )
         end
@@ -164,6 +166,7 @@ module Heucristic
             abstract_type: false,
             type_vars: Array(String).new,
             superclass: Restrictions.of(nil),
+            declared_in: owner,
           )
         end
         body = node.body
@@ -370,6 +373,7 @@ module Heucristic
         return true unless head
 
         name = head.name
+        declared_in = owner
         full = enter(name, node)
         with_span(name) do |span|
           @namespaces << ClassNamespace.new(
@@ -380,6 +384,7 @@ module Heucristic
             abstract_type: false,
             type_vars: head.type_vars,
             superclass: Restrictions.of(head.superclass),
+            declared_in: declared_in,
           )
         end
         declarations.try(&.record_declared(name, node.args.skip(1)))

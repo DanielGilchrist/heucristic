@@ -1,6 +1,7 @@
 require "../document/span"
 require "./restriction"
 require "./identity"
+require "./owner"
 require "./class_kind"
 require "./shared_record"
 
@@ -14,6 +15,7 @@ module Heucristic
       abstract_type : Bool,
       type_vars : Array(String),
       superclass : Restriction,
+      declared_in : Owner,
       splat_index : Int32? = nil do
       delegate name, to: identity
 

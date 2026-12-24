@@ -334,3 +334,86 @@ describe Heucristic::Resolve::Ancestors, "file-private types" do
     ancestors_in(files, public_type("C")).should start_with("unknown")
   end
 end
+
+private NESTED = <<-CR
+  class Driver
+  end
+  module Lucky
+    class Driver
+    end
+    module Remote
+      class Driver < Lucky::Driver
+      end
+      module Chrome
+      end
+      class Chrome::Driver < Driver
+      end
+      class Chrome::Other < Driver
+      end
+      module Mixer
+      end
+      module Chrome::Mixer
+      end
+      class Chrome::Mixed < Driver
+        include Mixer
+      end
+    end
+  end
+  class Lucky::Remote::Top < Driver
+  end
+  class Host
+    module Own
+    end
+    include Own
+  end
+  abstract struct Shape
+  end
+  module Art
+    abstract struct Shape
+    end
+    module Flat
+      abstract struct Shape
+      end
+    end
+    record Flat::Dot < Shape, x : Int32
+  end
+  class Lucky::Box(T)
+  end
+  class Lucky::Remote::Sized(T) < Lucky::Box(T)
+  end
+  CR
+
+describe Heucristic::Resolve::Ancestors, "a class named by a path" do
+  {
+    {"Lucky::Remote::Driver", "Lucky::Driver"},
+    {"Lucky::Remote::Chrome::Driver", "Lucky::Remote::Driver, Lucky::Driver"},
+    {"Lucky::Remote::Chrome::Other", "Lucky::Remote::Driver, Lucky::Driver"},
+    {
+      "Lucky::Remote::Chrome::Mixed",
+      "Lucky::Remote::Chrome::Mixer, Lucky::Remote::Driver, Lucky::Driver",
+    },
+    {"Lucky::Remote::Top", "Driver"},
+    {"Lucky::Remote::Sized", "Lucky::Box"},
+    {"Host", "Host::Own"},
+  }.each do |name, chain|
+    it "finds the superclass of #{name} from where it is written: #{chain}" do
+      ancestors_of(NESTED, name).should eq("#{chain}, Reference, Object")
+    end
+  end
+
+  it "finds the superclass of a record from where it is written" do
+    ancestors_of(NESTED, "Art::Flat::Dot").should eq("Art::Shape, Struct, Value, Object")
+  end
+
+  it "lists it below the superclass it was found to have" do
+    workspace = Heucristic::Index::Workspace.new
+    tree = Heucristic::Syntax.parse(NESTED, "a.cr")
+    raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+    text = Heucristic::Document::Text.new(NESTED)
+    workspace.update(Heucristic::Index::Collector.collect("a.cr", text, tree, SPEC_CRYSTAL))
+    methods = Heucristic::Resolve::Methods.new(workspace, Heucristic::Resolve::Types.new(workspace))
+    below = methods.concrete_subclasses(type_ref("Driver"), nil)
+    below.map(&.to_s).should eq(["Lucky::Remote::Top"])
+  end
+end
