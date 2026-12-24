@@ -107,20 +107,21 @@ module Heucristic
         return if assigned.is_a?(AssignedInstanceVars::Undecidable)
 
         declared = @workspace.instance_vars_of(owner)
-        declared.each do |entry|
-          next if entry.origin.assigned?
-          next if entry.origin.declared? && (entry.initialized || entry.in_def?)
-          next if assigned.includes?(entry.name)
-          next if nilable?(entry, owner)
-          next if entry.origin.parameter? && widened?(entry, site)
-          next if declared.any? { |other| other.name == entry.name && other.initialized }
-
+        missing = declared.reject do |entry|
+          entry.origin.assigned? ||
+            (entry.origin.declared? && (entry.initialized || entry.in_def?)) ||
+            assigned.includes?(entry.name) ||
+            nilable?(entry, owner) ||
+            (entry.origin.parameter? && widened?(entry, site)) ||
+            declared.any? { |other| other.name == entry.name && other.initialized }
+        end
+        missing.map(&.name).uniq!.each do |name|
           span = text.span_at(location, node.name.size)
           return unless span
 
           message = String.build do |io|
             io << "this 'initialize' doesn't explicitly initialize instance variable '"
-            io << entry.name << "' of " << owner << ", rendering it nilable"
+            io << name << "' of " << owner << ", rendering it nilable"
           end
           findings << Finding.new(:uninitialized_instance_var, message, span)
         end

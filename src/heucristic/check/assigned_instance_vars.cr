@@ -44,7 +44,7 @@ module Heucristic
         return true unless node.obj.nil?
 
         macro_like = Index::MacroCall.like?(node, @workspace)
-        @undecidable = true if macro_like || super_like?(node.name)
+        @undecidable = true if macro_like || delegates?(node.name)
         true
       end
 
@@ -61,9 +61,9 @@ module Heucristic
         true
       end
 
-      private def super_like?(name : String) : Bool
+      private def delegates?(name : String) : Bool
         known = Syntax::WellKnown.from_name(name)
-        !known.nil? && (known.super? || known.previous_def?)
+        !known.nil? && (known.super? || known.previous_def? || known.initialize?)
       end
     end
   end

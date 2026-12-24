@@ -161,4 +161,27 @@ describe Heucristic::Check::InstanceVars do
       "rendering it nilable",
     ])
   end
+
+  it "takes an initialize that calls another as setting everything (crystal build: compiles)" do
+    source = <<-CR
+      class Holder
+        @value : Int32
+
+        def initialize(@value : Int32)
+        end
+
+        def initialize(first : Int32, second : Int32)
+          initialize(first)
+        end
+
+        def initialize(first : Int32, second : Int32, third : Int32)
+          self.initialize(first)
+        end
+      end
+      CR
+    instance_var_findings(source).should eq([
+      "this 'initialize' doesn't explicitly initialize instance variable '@value' of Holder, " \
+      "rendering it nilable",
+    ])
+  end
 end
