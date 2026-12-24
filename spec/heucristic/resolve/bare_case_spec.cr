@@ -41,6 +41,8 @@ describe Heucristic::Resolve::Receiver, "a variable set by the receiver of a con
       "ran = nil\nif (ran ||= [1]).includes?(1)\n  ran.size\nend\nran.size",
       ["Array(Int32)", "Array(Int32)"]
     ),
+    SizedAs.new("yield (ran = [1])\nran.size", ["Array(Int32)"]),
+    SizedAs.new("ran = 'c'\nyield (ran = [1])\nran.size", ["Array(Int32)"]),
   ].each do |row|
     it "types `#{row.body}` (crystal run: #{row.types.join(", ")})" do
       size_receivers(PRELUDE, row.body).should eq(row.types)

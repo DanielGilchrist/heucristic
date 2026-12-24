@@ -269,6 +269,8 @@ module Heucristic
           statement.expressions.each { |expression| guard(expression) }
         in Crystal::ArrayLiteral, Crystal::TupleLiteral
           statement.elements.each { |element| guard(element) }
+        in Crystal::Yield
+          statement.exps.each { |expression| guard(expression) }
         in Crystal::ASTNode
           nested(statement)
         end
