@@ -711,7 +711,7 @@ describe Heucristic::Index::Collector, "nil-asserting accessor macros" do
 
   it "declares the backing ivar as nilable" do
     ivars = index(source).instance_vars.map { |entry| {entry.name, entry.type.to_s} }
-    ivars.should eq([{"@parent", "Node?"}, {"@owner", "String?"}])
+    ivars.should eq([{"@parent", "Node?"}, {"@owner", "String?"}, {"@@root", "Node?"}])
   end
 end
 

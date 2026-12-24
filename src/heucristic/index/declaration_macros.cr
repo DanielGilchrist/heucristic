@@ -90,20 +90,20 @@ module Heucristic
       end
 
       private def accessor(arg : Crystal::ASTNode, accessor : Accessor, lazy : Bool) : Nil
-        receiver = accessor.receiver
+        sigil = accessor.receiver.instance? ? "@" : "@@"
         case arg
         in Crystal::TypeDeclaration
           var = arg.var
           return unless var.is_a?(Crystal::Var)
           type = Syntax::TypeReader.read(arg.declared_type)
           accessor_defs(var, var.name, type, accessor)
-          return unless receiver.instance?
-
           span = span_of(var, var.name.size)
           return unless span
 
           declared = accessor.bang? || lazy ? nilable(type) : type
-          instance_var("@#{var.name}", declared, span, :declared, arg.value, !arg.value.nil?)
+          instance_var(
+            "#{sigil}#{var.name}", declared, span, :declared, arg.value, !arg.value.nil?
+          )
         in Crystal::Assign
           target = arg.target
           return unless target.is_a?(Crystal::Var)
@@ -111,13 +111,13 @@ module Heucristic
           type = evident.is_a?(Syntax::Type) ? evident : Unrestricted.new
           accessor_defs(target, target.name, type, accessor)
           span = span_of(target, target.name.size)
-          return unless receiver.instance? && span
+          return unless span
 
           if evident.is_a?(Syntax::Type)
-            instance_var("@#{target.name}", evident, span, :assigned)
+            instance_var("#{sigil}#{target.name}", evident, span, :assigned)
           else
             unsupported = Syntax::TypeReader::Unsupported.new("assignment", arg.value.to_s)
-            instance_var("@#{target.name}", unsupported, span, :assigned, arg.value)
+            instance_var("#{sigil}#{target.name}", unsupported, span, :assigned, arg.value)
           end
         in Crystal::Var
           accessor_defs(arg, arg.name, Unrestricted.new, accessor)
