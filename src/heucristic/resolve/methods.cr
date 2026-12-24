@@ -1601,8 +1601,8 @@ module Heucristic
         return false if candidate.yields != other.yields
         return true if fewer_keywords?(candidate, other) && covers?(candidate, call)
 
-        left = candidate.parameters.select(&.kind.positional?)
-        right = other.parameters.select(&.kind.positional?)
+        left = candidate.positional
+        right = other.positional
         return false unless left.size == right.size
 
         strictly = false
@@ -1610,11 +1610,11 @@ module Heucristic
           theirs = right[index]
           strictness = Strictness.of(mine.restriction)
           return false if strictness < Strictness.of(theirs.restriction)
-          if strictness == Strictness.of(theirs.restriction)
-            next if mine.restriction == theirs.restriction
-            return false unless narrows?(candidate, mine, other, theirs) && covers?(candidate, call)
-          end
+          next if mine.restriction == theirs.restriction
           return false if strictness.written? && !settled?(call.types[index]?)
+          if strictness == Strictness.of(theirs.restriction)
+            return false unless covers?(candidate, call) && narrows?(candidate, mine, other, theirs)
+          end
 
           strictly = true
         end

@@ -7,6 +7,9 @@ describe Heucristic::Resolve::Methods, "a def that a later one replaces" do
     {"a : String", "x : String, b = 2"}               => "Char",
     {"a : String, b = 2", "a : String, b = 2, c = 3"} => "Char",
     {"a : String", "a : String, *b"}                  => "Int32",
+    {"a : String, *b", "a : String, b = 2"}           => "Char",
+    {"a : String", "a : Object, *, k = 1"}            => "Int32",
+    {"a : Object, *, k = 1", "a : String"}            => "Char",
   }.each do |(earlier, later), type|
     it "types f(\"a\") with (#{earlier}) then (#{later}) (crystal run: #{type})" do
       prelude = <<-CR
@@ -17,6 +20,24 @@ describe Heucristic::Resolve::Methods, "a def that a later one replaces" do
         end
         CR
       size_receivers(prelude, "d = f(\"a\"); d.size").should eq([type])
+    end
+  end
+end
+
+describe Heucristic::Index::Def, "#replaces?" do
+  {
+    {"a : String", "a : String, b = 2"}     => true,
+    {"a : String, *b", "a : String, b = 2"} => false,
+    {"a : String", "a : String, *b"}        => false,
+  }.each do |(earlier, later), replaced|
+    it "is #{replaced} for (#{later}) after (#{earlier}) (crystal run)" do
+      source = "def f(#{earlier})\nend\ndef f(#{later})\nend\n"
+      tree = Heucristic::Syntax.parse(source, "a.cr")
+      raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+      text = Heucristic::Document::Text.new(source)
+      defs = Heucristic::Index::Collector.collect("a.cr", text, tree, SPEC_CRYSTAL).defs
+      defs[1].replaces?(defs[0]).should eq(replaced)
     end
   end
 end

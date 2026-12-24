@@ -127,9 +127,13 @@ module Heucristic
       def same_identity?(other : Def) : Bool
         name == other.name && owner == other.owner && receiver == other.receiver &&
           parameters.size == other.parameters.size &&
-          parameters.each_with_index.all? do |parameter, index|
-            parameter.same_identity?(other.parameters[index])
+          (0...parameters.size).all? do |index|
+            parameters[index].same_identity?(other.parameters[index])
           end
+      end
+
+      def positional : Array(Parameter)
+        only_positional? ? parameters : parameters.select(&.kind.positional?)
       end
 
       def replaces?(earlier : Def) : Bool
@@ -138,9 +142,10 @@ module Heucristic
         return false unless name == earlier.name && owner == earlier.owner
         return false unless receiver == earlier.receiver && yields == earlier.yields
         return false unless parameters.size >= earlier.parameters.size
-        return false unless (parameters + earlier.parameters).all?(&.kind.positional?)
+        return false unless only_positional? && earlier.only_positional?
 
-        parameters.each_with_index.all? do |parameter, index|
+        (0...parameters.size).all? do |index|
+          parameter = parameters[index]
           matching = earlier.parameters[index]?
           matching ? parameter.restriction == matching.restriction : !parameter.default.nil?
         end
@@ -148,6 +153,10 @@ module Heucristic
 
       def unrestricted_identity : String
         "#{qualified}(#{parameters.map(&.unrestricted_identity).join(", ")})"
+      end
+
+      protected def only_positional? : Bool
+        parameters.all?(&.kind.positional?)
       end
     end
   end

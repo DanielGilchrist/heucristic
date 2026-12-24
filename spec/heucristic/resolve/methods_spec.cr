@@ -1236,6 +1236,40 @@ describe Heucristic::Resolve::Methods, "searching several types at once" do
   end
 end
 
+private def overloaded(count : Int32) : WarmLookup
+  overloads = (0...count).map do |index|
+    "class Node#{index}\nend\nclass Leaf\n  def format(node : Node#{index})\n  end\nend\n"
+  end
+  source = overloads.join
+  tree = Heucristic::Syntax.parse(source, "a.cr")
+  raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+  workspace = Heucristic::Index::Workspace.new
+  workspace.update(
+    Heucristic::Index::Collector.collect(
+      "a.cr", Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
+    )
+  )
+  types = Heucristic::Resolve::Types.new(workspace)
+  leaf = types.resolve(
+    Heucristic::Syntax::Named.new(["Leaf"], false), Heucristic::Resolve::Scope::TOP
+  )
+  open = Heucristic::Resolve::TypeVar.new("T")
+  call = call_shape("format", 1, false, [open] of Heucristic::Resolve::Resolution)
+  methods = Heucristic::Resolve::Methods.new(workspace, types)
+  methods.lookup(leaf, call).size.should eq(count)
+  WarmLookup.new(methods, leaf, call)
+end
+
+describe "Heucristic::Resolve::Methods allocation with an argument whose type is a type variable" do
+  it "grows no faster than the number of overloads" do
+    few = overloaded(10)
+    many = overloaded(80)
+    spent = allocations { many.methods.lookup(many.receiver, many.call) }
+    spent.should be < allocations { few.methods.lookup(few.receiver, few.call) } * 12
+  end
+end
+
 private record Written, path : String, source : String
 
 private def index(workspace : Heucristic::Index::Workspace, file : Written) : Nil
