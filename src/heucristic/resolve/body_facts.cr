@@ -2,6 +2,7 @@ require "compiler/crystal/syntax"
 require "../syntax/assign_targets"
 require "./reassignment"
 require "./local_assignments"
+require "./macro_branch"
 
 module Heucristic
   module Resolve
@@ -10,13 +11,16 @@ module Heucristic
 
       getter? nests : Bool
 
-      def self.of(body : Crystal::ASTNode) : BodyFacts
-        facts = new
+      def self.of(
+        body : Crystal::ASTNode,
+        branches : Array(MacroBranch) = Array(MacroBranch).new,
+      ) : BodyFacts
+        facts = new(branches)
         body.accept(facts)
         facts
       end
 
-      def initialize : Nil
+      def initialize(@branches : Array(MacroBranch)) : Nil
         @assignments = Hash(String, Array(Crystal::ASTNode)).new
         @reassignments = Hash(String, Array(Reassignment)).new
         @rescues = Hash(String, Crystal::Rescue).new
@@ -116,6 +120,11 @@ module Heucristic
 
       def visit(node : Crystal::Def) : Bool
         false
+      end
+
+      def visit(node : Crystal::MacroIf) : Bool
+        @branches.each { |branch| branch.parsed.accept(self) if branch.source.same?(node) }
+        true
       end
 
       def visit(node : Crystal::ASTNode) : Bool

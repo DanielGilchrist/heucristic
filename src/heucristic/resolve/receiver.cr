@@ -14,6 +14,7 @@ require "./precision"
 require "./unify"
 require "./render"
 require "./body_facts"
+require "./macro_branch"
 require "./class_reach"
 require "./memos"
 require "./visit"
@@ -1416,7 +1417,13 @@ module Heucristic
       private def facts_for(context : Syntax::Context) : BodyFacts?
         definition = context.def_node
         body = definition ? definition.body : context.ancestors.first?
-        body ? facts_of(body) : nil
+        return unless body
+
+        branches = MacroBranch.around(context.ancestors)
+        innermost = branches.last?
+        return facts_of(body) unless innermost
+
+        @memos.facts[innermost.parsed.object_id] ||= BodyFacts.of(body, branches)
       end
 
       private def shadowing_block(name : String, context : Syntax::Context) : Int32?
@@ -1467,12 +1474,11 @@ module Heucristic
         steps : Array(Flow::Step),
       ) : Resolution
         definition = frame.context.def_node
-        body = definition ? definition.body : frame.context.ancestors.first?
-        unless body
+        facts = facts_for(frame.context)
+        unless facts
           return Unknown.new(:no_annotation, "#{name} is outside any method or script")
         end
 
-        facts = facts_of(body)
         rescued = facts.rescued(name)
         from_active_rescue(rescued, frame.context) ||
           from_parameter(name, definition, frame.context) ||
