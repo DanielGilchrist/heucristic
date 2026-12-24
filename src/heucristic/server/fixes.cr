@@ -6,6 +6,7 @@ require "../index/sites"
 require "../resolve/receiver"
 require "../resolve/types"
 require "../syntax"
+require "../syntax/path_nodes"
 require "../syntax/type_reader"
 require "../syntax/well_known"
 require "./class_at"
@@ -78,6 +79,8 @@ module Heucristic
           next unless remedy.is_a?(Check::ImplementDef)
 
           node ||= ClassAt.find(sites.tree, remedy.name_span, sites.text)
+          return unless same_defaults?(remedy)
+
           stubs << stub(remedy)
         end
         return unless node
@@ -91,6 +94,21 @@ module Heucristic
         written = "\n#{written}" unless node.body.is_a?(Crystal::Nop)
         title = stubs.size == 1 ? "Implement the abstract method" : "Implement the abstract methods"
         QuickFix.new(title, Insertion.new(point, written), group)
+      end
+
+      private def same_defaults?(remedy : Check::ImplementDef) : Bool
+        here = Resolve::Scope.of(remedy.definition.owner, remedy.definition.path)
+        there = Resolve::Scope.of(remedy.type)
+        remedy.definition.parameters.compact_map(&.default).all? do |default|
+          value = Syntax.parse(default, "")
+          next false if value.is_a?(Syntax::Broken)
+
+          Syntax::PathNodes.in(value).all? do |path|
+            named = Syntax::Named.new(path.names, path.global?)
+            meant = @types.locate_any(named, here)
+            !meant.is_a?(Resolve::Unknown) && @types.locate_any(named, there) == meant
+          end
+        end
       end
 
       private def stub(remedy : Check::ImplementDef) : String

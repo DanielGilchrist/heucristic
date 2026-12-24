@@ -123,6 +123,39 @@ describe Heucristic::Server::Loop, "quick fixes" do
       CR
   end
 
+  {
+    "LIMIT"          => false,
+    "Mode::Fast"     => false,
+    "Shelf::LIMIT"   => true,
+    "[Shelf::Mode]"  => true,
+    "1"              => true,
+    "::Shelf::LIMIT" => true,
+    "Missing"        => false,
+  }.each do |default, offered|
+    it "#{offered ? "offers" : "does not offer"} a stub whose default is #{default}" do
+      source = CORE + <<-CR
+        LIMIT = 99
+
+        module Shelf
+          LIMIT = 3
+
+          enum Mode
+            Fast
+          end
+
+          abstract class Base
+            abstract def go(n = #{default}) : Nil
+          end
+        end
+
+        ‸class Leaf < Shelf::Base
+        end
+
+        CR
+      fixed(source).nil?.should eq(!offered)
+    end
+  end
+
   it "fills an empty class without a leading blank line" do
     source = CORE + <<-CR
       abstract class Base
