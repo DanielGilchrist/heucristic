@@ -153,7 +153,8 @@ module Heucristic
                       Set(String).new
                     end
         at = call.location || Crystal::Location.new(path, 1, 1)
-        tree = Syntax.parse_fragment(found.source, path, at, variables)
+        place = Syntax::FragmentPlace.of(definition)
+        tree = Syntax.parse_fragment(found.source, path, at, place, variables)
         return tree if tree.is_a?(Syntax::Broken)
 
         Expanded.new(tree, Syntax::ExpansionLocals.isolate(tree))

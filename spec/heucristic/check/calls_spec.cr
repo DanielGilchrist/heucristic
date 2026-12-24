@@ -979,3 +979,31 @@ describe Heucristic::Check::Calls, "a delegated method" do
     end
   end
 end
+
+describe Heucristic::Check::Calls, "an instance variable set from a local in a macro branch" do
+  {
+    "once { b = 1; @free = b }"          => 0,
+    "once { b, c = {1, 2}; @free = c }"  => 0,
+    "once { b = 1; @free = missing }"    => 1,
+    "once { once { b = 1 }; @free = b }" => 1,
+  }.each do |body, count|
+    it "finds #{count} in #{body.inspect} (crystal build)" do
+      source = <<-CR
+        class Shop
+          @free : Int32 = 0
+
+          def once(&) : Nil
+            yield
+          end
+
+          def run : Nil
+            {% if true %}
+              #{body}
+            {% end %}
+          end
+        end
+        CR
+      found(source).size.should eq(count)
+    end
+  end
+end

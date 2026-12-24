@@ -625,6 +625,12 @@ describe Heucristic::Index::Collector, "macros and mixins" do
     end
   end
 
+  it "reads a local set in a macro branch of a method as a local" do
+    branch = "{% if true %}\n  count = 1\n  @count = count\n{% end %}"
+    file = index("class Tally\n  def fill\n    #{branch}\n  end\nend\n")
+    file.instance_vars.map(&.expression.class).should eq([Crystal::Var])
+  end
+
   it "changes its fingerprint when a macro starts wrapping its block" do
     splicing = index("macro shape\n  {{ yield }}\nend\n")
     wrapping = index("macro shape\n  class Inner\n    {{ yield }}\n  end\nend\n")

@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "./syntax/broken"
+require "./syntax/fragment_parser"
 require "./syntax/recovered"
 require "./syntax/recovery"
 
@@ -13,9 +14,10 @@ module Heucristic
       source : String,
       path : String,
       at : Crystal::Location,
+      place : FragmentPlace,
       variables : Set(String) = Set(String).new,
     ) : Crystal::ASTNode | Broken
-      parser = Crystal::Parser.new(source, nil, [variables])
+      parser = FragmentParser.new(source, variables, place)
       parser.filename = path
       parser.wants_doc = true
       parser.line_number = at.line_number

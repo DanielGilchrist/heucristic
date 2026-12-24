@@ -114,7 +114,8 @@ module Heucristic
                     else
                       Set(String).new
                     end
-        fragment = Syntax.parse_fragment(expanded.text, "", expanded.at, variables)
+        place = FragmentPlace.of(definition)
+        fragment = Syntax.parse_fragment(expanded.text, "", expanded.at, place, variables)
         fragment.accept(self) unless fragment.is_a?(Syntax::Broken)
         false
       end

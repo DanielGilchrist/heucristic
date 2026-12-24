@@ -339,7 +339,8 @@ module Heucristic
           return false
         end
 
-        fragment = Syntax.parse_fragment(expanded.text, @path, expanded.at)
+        place = @definitions.empty? ? Syntax::FragmentPlace::Body : Syntax::FragmentPlace::Method
+        fragment = Syntax.parse_fragment(expanded.text, @path, expanded.at, place)
         fragment.accept(self) unless fragment.is_a?(Syntax::Broken)
         false
       end
