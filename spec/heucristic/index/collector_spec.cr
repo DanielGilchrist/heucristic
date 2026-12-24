@@ -732,6 +732,17 @@ describe Heucristic::Index::Collector, "lazy accessor macros" do
     ivars.should eq([{"@cache", "String?"}])
     file.defs.map(&.signature).should eq(["def cache : String"])
   end
+
+  it "records what the block of an untyped accessor assigns, in a method" do
+    source = "class Node\n  property(data) { {} of String => Int32 }\n  getter?(on) { 1 }\n  " \
+             "class_getter(all) { other }\n  setter(only) { 1 }\nend\n"
+    file = index(source)
+    file.defs.compact_map(&.reads).map(&.asserted).should eq([true, true])
+    recorded = file.instance_vars
+    recorded.map(&.name).should eq(["@data", "@on", "@@all"])
+    recorded.first(2).map(&.type.to_s).should eq(["::Hash(String, Int32)", "::Int32"])
+    recorded.none?(&.never_nil?).should be_true
+  end
 end
 
 describe Heucristic::Index::Collector, "generic records" do

@@ -22,6 +22,8 @@ private VARIABLES = {
   {"parameter assigned a call too", "Holder", "@param_call", "Int32"},
   {"parameter of a free type", "Holder", "@free", "Array(Int32)"},
   {"accessor default", "Holder", "@mode", "Mode"},
+  {"lazy accessor", "Holder", "@built", "Hash(String, Int32) | Nil"},
+  {"lazy class accessor", "Holder", "@@shared", "Array(Int32) | Nil"},
   {"accessor default literal", "Holder", "@sizes", "Array(Int32)"},
   {"hash literal", "Holder", "@names", "Hash(Int32, String)"},
   {"generic type constructed with a block", "Holder", "@filled", "Hash(Int32, String)"},
@@ -77,6 +79,8 @@ private SOURCE = <<-CR
   end
 
   class Holder
+    property(built) { {} of String => Int32 }
+    class_getter(shared) { [1] }
     getter mode = Mode::Fast
     getter sizes = [1, 2]
     @declared : Int32 | String = 1

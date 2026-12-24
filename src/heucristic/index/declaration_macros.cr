@@ -26,8 +26,7 @@ module Heucristic
       end
 
       def accessors(node : Crystal::Call, accessor : Accessor) : Nil
-        lazy = !node.block.nil?
-        node.args.each { |arg| accessor(arg, accessor, lazy) }
+        node.args.each { |arg| accessor(arg, accessor, node.block) }
       end
 
       def delegates(node : Crystal::Call) : Nil
@@ -89,7 +88,11 @@ module Heucristic
         )
       end
 
-      private def accessor(arg : Crystal::ASTNode, accessor : Accessor, lazy : Bool) : Nil
+      private def accessor(
+        arg : Crystal::ASTNode,
+        accessor : Accessor,
+        block : Crystal::Block?,
+      ) : Nil
         sigil = accessor.receiver.instance? ? "@" : "@@"
         case arg
         in Crystal::TypeDeclaration
@@ -100,7 +103,7 @@ module Heucristic
           span = span_of(var, var.name.size)
           return unless span
 
-          declared = accessor.bang? || lazy ? nilable(type) : type
+          declared = accessor.bang? || block ? nilable(type) : type
           instance_var(
             "#{sigil}#{var.name}", declared, span, :declared, arg.value, !arg.value.nil?
           )
@@ -119,16 +122,35 @@ module Heucristic
             unsupported = Syntax::TypeReader::Unsupported.new("assignment", arg.value.to_s)
             instance_var("#{sigil}#{target.name}", unsupported, span, :assigned, arg.value)
           end
-        in Crystal::Var
-          accessor_defs(arg, arg.name, Unrestricted.new, accessor)
+        in Crystal::Var then named_accessor(arg, arg.name, accessor, block)
         in Crystal::Call
-          return unless arg.obj.nil? && arg.args.empty?
-
-          accessor_defs(arg, arg.name, Unrestricted.new, accessor)
+          named_accessor(arg, arg.name, accessor, block) if arg.obj.nil? && arg.args.empty?
         in Crystal::SymbolLiteral, Crystal::StringLiteral
-          accessor_defs(arg, arg.value, Unrestricted.new, accessor)
+          named_accessor(arg, arg.value, accessor, block)
         in Crystal::ASTNode then nil
         end
+      end
+
+      private def named_accessor(
+        node : Crystal::ASTNode,
+        name : String,
+        accessor : Accessor,
+        block : Crystal::Block?,
+      ) : Nil
+        accessor_defs(node, name, Unrestricted.new, accessor, block)
+        return unless block && accessor.lazy?
+        span = argument_span(node, name)
+        return unless span
+
+        sigil = accessor.receiver.instance? ? "@" : "@@"
+        value = block.body
+        evident = Evident.type(value)
+        unread = Syntax::TypeReader::Unsupported.new("block", value.to_s)
+        type = evident.is_a?(Syntax::Type) ? evident : unread
+        name = "#{sigil}#{name}"
+        @instance_vars << InstanceVar.new(
+          name, @owner, type, @path, span, :assigned, value, false, InMethod.new
+        )
       end
 
       private def accessor_defs(
@@ -136,6 +158,7 @@ module Heucristic
         name : String,
         type : Restriction,
         accessor : Accessor,
+        block : Crystal::Block? = nil,
       ) : Nil
         span = argument_span(node, name)
         return unless span
@@ -144,7 +167,7 @@ module Heucristic
         if accessor.reads?
           reader = "#{name}#{accessor.reader_suffix}"
           none = Array(Parameter).new
-          plain = read_of(name, receiver, false)
+          plain = read_of(name, receiver, !block.nil?)
           if accessor.bang?
             add_def("#{name}?", receiver, span, none, nilable(type), :accessor, plain)
             add_def(

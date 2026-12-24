@@ -80,6 +80,10 @@ module Heucristic
         !setter? && !class_setter?
       end
 
+      def lazy? : Bool
+        reads? && !bang?
+      end
+
       def writes? : Bool
         case self
         in .property?, .property_query?, .property_bang?, .setter?, .class_property?,
