@@ -394,14 +394,36 @@ module Heucristic
           return Skip::TypeHasSubclasses if Resolve::ClassReach.of(call.obj).subclasses?
         end
         return virtual_definitions(receiver, type, call, context) if @settled.extended?(type)
+        if receiver.is_a?(Resolve::TypeRef)
+          if @methods.never_included?(type)
+            return Skip::ModuleNeverIncluded unless @methods.extends_itself?(type)
+
+            receiver = Resolve::MetaRef.new(receiver)
+          end
+          return Skip::AnyClass if receiver.is_a?(Resolve::TypeRef) && receiver.is?(:class)
+        end
 
         defs = @methods.named_on(receiver, call.name, context.path)
+        if defs.empty? && receiver.is_a?(Resolve::TypeRef) && @workspace.module?(type)
+          return Skip::TypeHasSubclasses if included_somewhere?(receiver, call, context)
+        end
         return defs unless call.obj.nil?
         return Skip::ProgramUnsettled unless @settled.program?
         return Skip::YieldScopeUnknown if @receiver.yield_scope(context).is_a?(Resolve::Unknown)
 
         defs.concat(top_level(call.name, context))
         top_level_mixed_in(call.name, defs)
+      end
+
+      private def included_somewhere?(
+        receiver : Resolve::TypeRef,
+        call : Crystal::Call,
+        context : Syntax::Context,
+      ) : Bool
+        @methods.types_below(receiver.identity).any? do |below|
+          !@settled.type?(below) ||
+            !@methods.named_on(as_descendant(receiver, below), call.name, context.path).empty?
+        end
       end
 
       private def virtual_definitions(

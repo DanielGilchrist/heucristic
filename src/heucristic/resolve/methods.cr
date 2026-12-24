@@ -503,6 +503,10 @@ module Heucristic
         found.reject! { |entry| !own?(entry, caller_path) }
       end
 
+      def never_included?(type : Index::Identity) : Bool
+        @workspace.module?(type) && types_below(type).empty?
+      end
+
       def extends_itself?(type : Index::Identity) : Bool
         @workspace.mixins_of(type).any? do |mixin|
           mixin.kind.extend? && extended_module(mixin, type) == type
@@ -579,6 +583,7 @@ module Heucristic
               ancestor?(argument.identity, restriction.identity) ||
               autocast?(argument, restriction) ||
               (admission.check? && widens?(argument, restriction)) ||
+              (admission.check? && mixable?(argument.identity, restriction.identity)) ||
               (!admission.overload? && descends?(restriction.identity, argument.identity)) ||
               (!admission.overload? && included_below?(argument.identity, restriction.identity))
           in UnionRef then false
@@ -901,6 +906,10 @@ module Heucristic
           types_below(ancestor).any? { |below| descends?(below, type) }
       end
 
+      private def mixable?(first : Index::Identity, second : Index::Identity) : Bool
+        never_included?(first) || (@workspace.module?(first) && @workspace.module?(second))
+      end
+
       private def separable?(call : CallShape) : Bool
         call.types.any? do |argument|
           subtyped?(argument) || (call.implicit? && argument.is_a?(UnionRef))
@@ -985,8 +994,9 @@ module Heucristic
           return true if wanted.is_a?(TypeVar) || given.is_a?(TypeVar)
 
           wanted.identity == given.identity || ancestor?(given.identity, wanted.identity)
-        in TypeVar                       then true
-        in TypeRef, ProgramRef, UnionRef then false
+        in TypeVar              then true
+        in TypeRef              then never_included?(argument.identity)
+        in ProgramRef, UnionRef then false
         end
       end
 

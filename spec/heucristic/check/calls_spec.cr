@@ -612,10 +612,39 @@ end
 
 describe Heucristic::Check::Calls, "code whose receiver only the compiler knows" do
   {
+    "module Extra\n  def self.make : Nil\n  end\n\n" \
+    "  def go : Nil\n    nope\n  end\nend" => 0,
+    "module Extra\n  extend self\n\n" \
+    "  def go : Nil\n    nope\n  end\nend" => 1,
+    "module Extra\n  extend self\n\n" \
+    "  def self.make : Nil\n  end\n\n" \
+    "  def go : Nil\n    go\n    make\n  end\nend" => 0,
+    "module Extra\n  def self.make : Nil\n    nope\n  end\nend" => 1,
+    "class Shop\n  def go : Nil\n    nope\n  end\nend"          => 1,
+    "class Shop\nend\n\ndef take(shop : Shop) : Nil\nend\n\n" \
+    "module Extra\n  def go : Nil\n    take(self)\n  end\nend" => 0,
+    "struct Value < Object\nend\n\n" \
+    "struct Class < Value\nend\n\n" \
+    "def build(kind : Class) : Nil\n  kind.build\nend" => 0,
     "macro test(&block)\n  target = 1\n  {{ block.body }}\nend\n\n" \
     "test do\n  target\nend" => 0,
     "macro test(&block)\n  {{ block.body }}\nend\n\n" \
     "test do\n  target\nend" => 1,
+    "module Left\nend\n\nmodule Right\nend\n\nclass Shop\n  include Left\nend\n\n" \
+    "def take(right : Right) : Nil\nend\n\n" \
+    "def go(left : Left) : Nil\n  take(left)\nend" => 0,
+    "module Left\nend\n\nclass Shop\nend\n\n" \
+    "def take(shop : Shop) : Nil\nend\n\n" \
+    "def go(left : Left) : Nil\n  take(left)\nend" => 0,
+    "module Left\nend\n\nclass Shop\nend\n\nclass Other\n  include Left\nend\n\n" \
+    "def take(shop : Shop) : Nil\nend\n\n" \
+    "def go(left : Left) : Nil\n  take(left)\nend" => 1,
+    "module Extra\n  def go : Nil\n    self.size\n  end\nend\n\n" \
+    "class Shop\n  def size : Nil\n  end\nend\n\n" \
+    "class Below < Shop\n  include Extra\nend" => 0,
+    "module Extra\n  def go : Nil\n    self.size\n  end\nend\n\n" \
+    "class Shop\nend\n\n" \
+    "class Below < Shop\n  include Extra\nend" => 1,
   }.each do |source, count|
     it "finds #{count} in #{source.inspect}" do
       found(source).size.should eq(count)

@@ -17,6 +17,8 @@ module Heucristic
       YieldScopeUnknown
       PendingSpec
       FileNotCompiled
+      ModuleNeverIncluded
+      AnyClass
       Unreachable
 
       def label : String
