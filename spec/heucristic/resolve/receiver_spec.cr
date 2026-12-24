@@ -1328,6 +1328,9 @@ describe Heucristic::Resolve::Receiver, "tuple packs and zip" do
       def first?
       end
 
+      def last?
+      end
+
       def map(& : Union(*T) -> U) : Array(U) forall U
       end
     end
@@ -1339,6 +1342,7 @@ describe Heucristic::Resolve::Receiver, "tuple packs and zip" do
       def run(pair : Tuple(Int32, String), names : Array(String), counts : Array(Int32)) : Nil
         pair.first.size
         pair.first?.size
+        pair.last?.size
         pair.map { |member| "x" }.size
         pair.each { |member| member.size }
         names.zip(counts).size
@@ -1349,7 +1353,8 @@ describe Heucristic::Resolve::Receiver, "tuple packs and zip" do
 
   it "types the first element of a tuple" do
     receiver_of_size(source, "pair.first.size").should eq("Int32")
-    receiver_of_size(source, "pair.first?.size").should eq("Int32 | Nil")
+    receiver_of_size(source, "pair.first?.size").should eq("Int32")
+    receiver_of_size(source, "pair.last?.size").should eq("String")
   end
 
   it "maps a tuple to a tuple of the block result" do

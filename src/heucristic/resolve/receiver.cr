@@ -979,8 +979,6 @@ module Heucristic
           end
         in .tuple_first?        then tuple_members(receiver).try(&.first?)
         in .tuple_last?         then tuple_members(receiver).try(&.last?)
-        in .tuple_first_or_nil? then nilable_member(tuple_members(receiver).try(&.first?))
-        in .tuple_last_or_nil?  then nilable_member(tuple_members(receiver).try(&.last?))
         in .tuple_map?          then tuple_mapped(entry, receiver, arguments, site)
         in .tuple_reverse?      then tuple_reversed(receiver)
         in .dig?                then dug("dig", receiver, arguments, site)

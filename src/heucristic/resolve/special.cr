@@ -11,8 +11,6 @@ module Heucristic
       ProcCall
       TupleFirst
       TupleLast
-      TupleFirstOrNil
-      TupleLastOrNil
       TupleMap
       TupleReverse
       Dig
