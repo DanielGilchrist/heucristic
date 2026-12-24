@@ -526,8 +526,10 @@ module Heucristic
 
         located = locate_name(params.text_document.uri.to_s, params.position)
         case located
-        in Located                  then renamed(request.id, params, located)
-        in Answer, Syntax::NoTarget then reply(request.id, nil)
+        in Located
+          @references.remembering { renamed(request.id, params, located) }
+        in Answer, Syntax::NoTarget
+          reply(request.id, nil)
         end
       end
 

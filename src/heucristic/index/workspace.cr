@@ -24,6 +24,7 @@ module Heucristic
       end
 
       getter crystal_version : CrystalVersion::Detected
+      getter sites_revision : UInt64
 
       def initialize : Nil
         @crystal_version = CrystalVersion::Unknown.new("Crystal version not detected")
@@ -43,6 +44,7 @@ module Heucristic
         @block_members = Table(Identity, BlockMember).new
         @aliases_by_owner = Table(Owner, Alias).new
         @sites = Hash(String, Sites).new
+        @sites_revision = 0_u64
         @private_counts = Hash(String, Int32).new
         @call_uses = Table(String, CallUse).new
         @path_uses = Table(String, PathUse).new
@@ -50,6 +52,7 @@ module Heucristic
       end
 
       def crystal_version=(version : CrystalVersion::Detected) : CrystalVersion::Detected
+        @sites_revision += 1
         @crystal_version = version
       end
 
@@ -84,6 +87,7 @@ module Heucristic
 
       def update_sites(sites : Sites) : Nil
         remove_sites(sites.path)
+        @sites_revision += 1
         @sites[sites.path] = sites
         sites.calls.each do |site|
           @call_uses.add(site.call.name, CallUse.new(sites, site.call, site.context))
@@ -101,6 +105,7 @@ module Heucristic
         previous = @sites.delete(path)
         return unless previous
 
+        @sites_revision += 1
         previous.calls.each do |site|
           @call_uses.drop(site.call.name, &.sites.path.==(path))
         end

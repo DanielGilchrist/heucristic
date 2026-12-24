@@ -12,14 +12,14 @@ require "../syntax/macro_words"
 require "../syntax/method_mentions"
 require "../syntax/parameter_name"
 require "../syntax/well_known"
-require "../syntax/instance_var_uses"
 require "../syntax/unfolded"
 require "../syntax/variable_places"
 require "./extent"
 require "./located"
 require "./placed_use"
-require "./uri"
 require "./reach"
+require "./uri"
+require "./variable_mentions"
 
 module Heucristic
   module Server
@@ -37,6 +37,10 @@ module Heucristic
         end
       end
 
+      alias Reached = Hash(UInt64, Array(Index::Def) | Resolve::Unknown)
+
+      @remembered : Reached?
+
       record Callers, uses : Array(Index::CallUse), untyped : Int32, capped : Bool
 
       def initialize(
@@ -45,6 +49,15 @@ module Heucristic
         @methods : Resolve::Methods,
         @receiver : Resolve::Receiver,
       ) : Nil
+        @mentions = VariableMentions.new(@workspace)
+        @remembered = nil
+      end
+
+      def remembering(& : -> T) : T forall T
+        @remembered = Reached.new
+        yield
+      ensure
+        @remembered = nil
       end
 
       def of_entries(
@@ -375,7 +388,7 @@ module Heucristic
       end
 
       def owners_sharing(name : String, owner : Index::Identity) : Set(Index::Identity)
-        sharing(name, owner, mentions(name, Everywhere.new))
+        sharing(name, owner, @mentions.of(name, Everywhere.new))
       end
 
       private def each_path_use(
@@ -410,7 +423,7 @@ module Heucristic
       ) : Nil
         understood = Set({String, Document::Point}).new
         @workspace.call_uses(name).each do |use|
-          next if @receiver.of_call(use.call, use.context).is_a?(Resolve::Unknown)
+          next if reached(use).is_a?(Resolve::Unknown)
 
           use.call.name_location.try { |start| understand(understood, use.sites.path, start) }
         end
@@ -420,8 +433,8 @@ module Heucristic
           use.location.try { |start| understand(understood, use.sites.path, start) }
         end
         if name.starts_with?('@')
-          mentions(name, Everywhere.new).each do |sites, owned|
-            understand(understood, sites.path, owned.use.location)
+          @mentions.of(name, Everywhere.new).each do |mention|
+            understand(understood, mention.sites.path, mention.owned.use.location)
           end
         end
         @workspace.each_sites do |sites|
@@ -505,35 +518,19 @@ module Heucristic
         extent : Extent,
         & : Index::Sites, Syntax::VariableUse ->
       ) : Nil
-        mentions = mentions(name, extent)
+        mentions = @mentions.of(name, extent)
         sharing = sharing(name, owner, mentions)
-        mentions.each do |sites, owned|
-          yield sites, owned.use if sharing.includes?(owned.owner)
+        mentions.each do |mention|
+          yield mention.sites, mention.owned.use if sharing.includes?(mention.owned.owner)
         end
-      end
-
-      private def mentions(
-        name : String,
-        extent : Extent,
-      ) : Array({Index::Sites, Syntax::InstanceVarUses::Owned})
-        mentions = Array({Index::Sites, Syntax::InstanceVarUses::Owned}).new
-        @workspace.each_sites do |sites|
-          next unless extent.covers?(sites.path) && sites.text.source.includes?(name)
-
-          tree = Syntax::Unfolded.of(sites.tree, sites.text, name).tree
-          Syntax::InstanceVarUses.of(
-            tree, sites.path, sites.text, name, @workspace.crystal_version
-          ).each { |owned| mentions << {sites, owned} }
-        end
-        mentions
       end
 
       private def sharing(
         name : String,
         owner : Index::Identity,
-        mentions : Array({Index::Sites, Syntax::InstanceVarUses::Owned}),
+        mentions : Array(VariableMentions::Mention),
       ) : Set(Index::Identity)
-        others = mentions.map { |_, owned| owned.owner }
+        others = mentions.map(&.owned.owner)
         others.concat(accessor_owners(name)).uniq!
         found = Set{owner}
         pending = [owner]
@@ -624,6 +621,13 @@ module Heucristic
       end
 
       private def reached(use : Index::CallUse) : Array(Index::Def) | Resolve::Unknown
+        remembered = @remembered
+        return resolve(use) unless remembered
+
+        remembered[use.call.object_id] ||= resolve(use)
+      end
+
+      private def resolve(use : Index::CallUse) : Array(Index::Def) | Resolve::Unknown
         receiver = @receiver.of_call(use.call, use.context)
         return receiver if receiver.is_a?(Resolve::Unknown)
 

@@ -35,4 +35,19 @@ describe Heucristic::Server::ResolverCaches do
     first.should contain("Int32")
     second.should contain("String")
   end
+
+  it "looks a call up again after a rename and an edit" do
+    source = "class A\n  def go : Nil; end\nend\nclass B\n  def go : Nil; end\nend\n"
+    client = LspClient.in_process
+    client.initialize!("/tmp/heucristic-spec-empty")
+    client.await_notification(Heucristic::Server::Notice::Indexed)
+    client.open(DEFS, "#{source}def make : A; end\n")
+    client.open(MAIN, "make.go\n")
+    client.await_diagnostics
+    client.rename(DEFS, 1, 6, "run").error.should be_nil
+    client.references(DEFS, 1, 6).result.try(&.as_a.size).should eq(1)
+    client.change(DEFS, 2, [{"text" => "#{source}def make : B; end\n"}])
+    client.references(DEFS, 4, 6).result.try(&.as_a.size).should eq(1)
+    client.shutdown
+  end
 end
