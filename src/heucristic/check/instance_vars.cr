@@ -80,7 +80,7 @@ module Heucristic
 
         actual = @receiver.typed(assign.value, site.context.inside(assign.value))
         return if actual.is_a?(Resolve::Unknown)
-        return if @fit.fits?(expected, actual, Resolve::Precision.of(assign.value))
+        return if @fit.fits?(expected, actual, Resolve::Precision.of(assign.value, actual))
 
         message = String.build do |io|
           io << "instance variable '" << site.node.name << "' of " << declared[0].owner

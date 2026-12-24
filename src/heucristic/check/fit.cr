@@ -35,7 +35,8 @@ module Heucristic
           return members.any? { |member| member_fits?(expected, member) }
         end
 
-        @methods.admits?(expected, actual)
+        @methods.admits?(expected, actual) ||
+          (!precision.exact? && @methods.admits?(expected, actual, :subtype))
       end
 
       def member_fits?(expected : Resolve::Resolution, member : Resolve::Resolution) : Bool

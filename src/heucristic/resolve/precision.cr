@@ -1,4 +1,6 @@
 require "compiler/crystal/syntax"
+require "../syntax/well_known"
+require "./resolution"
 
 module Heucristic
   module Resolve
@@ -20,6 +22,16 @@ module Heucristic
           both(of(node.then), of(node.else))
         in Crystal::ASTNode then Bound
         end
+      end
+
+      def self.of(node : Crystal::ASTNode?, type : Resolution) : Precision
+        type.is_a?(TypeRef) && constructs?(node) ? Exact : of(node)
+      end
+
+      def self.constructs?(node : Crystal::ASTNode?) : Bool
+        return false unless node.is_a?(Crystal::Call) && Syntax::WellKnown::New.named?(node.name)
+
+        node.obj.is_a?(Crystal::Path) || node.obj.is_a?(Crystal::Generic)
       end
 
       def self.both(left : Precision, right : Precision) : Precision
