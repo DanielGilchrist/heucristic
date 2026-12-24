@@ -1,4 +1,5 @@
 require "compiler/requires"
+require "../../src/heucristic/index/macro_tail"
 require "./scoped_yields"
 
 module Semantic
@@ -35,6 +36,18 @@ module Semantic
         definition.double_splat,
       )
       header.to_s.lines.first.chomp
+    end
+
+    def leaving(definition : Crystal::Macro) : String?
+      tails = Heucristic::Index::MacroTail.of(definition).map do |tail|
+        case tail
+        in Heucristic::Index::MacroTail::Leaves then "return"
+        in Heucristic::Index::MacroTail::Calls  then tail.name
+        in Heucristic::Index::MacroTail::Open   then return
+        end
+      end
+      tails.uniq!
+      tails.reverse.reduce { |rest, tail| "{% if true %}#{tail}{% else %}#{rest}{% end %}" }
     end
 
     SCOPED_YIELD = "with uninitialized ::NoReturn yield"

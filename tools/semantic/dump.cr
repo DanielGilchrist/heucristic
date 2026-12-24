@@ -58,6 +58,7 @@ module Semantic
 
     private def collect(program : Crystal::Program, declared : MacroDeclarations) : Nil
       types = all_types(program)
+      emit_top_level_macros(program)
       emit_top_level(program)
       program.file_modules.each_value { |file_module| emit_top_level(file_module) }
       types.each do |type|
@@ -270,13 +271,24 @@ module Semantic
       variables.each { |variable| emit_variable(type, variable) }
       parents.reverse_each { |parent| emit("  include ::#{parent}") }
       extended.reverse_each { |parent| emit("  extend ::#{parent}") }
-      macros.each do |entry|
-        emit("  #{Header.macro(entry)}")
-        emit("  end")
-      end
+      macros.each { |entry| emit_macro(entry, "  ") }
       generated.each { |item| emit_def(item, type.to_s, @private_files[type]?, "  ") }
       emit("end")
       emit("")
+    end
+
+    private def emit_top_level_macros(program : Crystal::Program) : Nil
+      program.macros.try &.each_value do |overloads|
+        overloads.each do |entry|
+          emit_macro(entry, "") if entry.location.try(&.filename).is_a?(Crystal::VirtualFile)
+        end
+      end
+    end
+
+    private def emit_macro(entry : Crystal::Macro, indent : String) : Nil
+      emit("#{indent}#{Header.macro(entry)}")
+      Header.leaving(entry).try { |leaving| emit("#{indent}  #{leaving}") }
+      emit("#{indent}end")
     end
 
     private def emit_top_level(scope : Crystal::ModuleType) : Nil

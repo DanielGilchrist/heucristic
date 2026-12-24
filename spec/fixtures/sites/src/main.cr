@@ -77,3 +77,28 @@ fetch_one("a")
 {% end %}
 
 scoped_one { size }
+
+module Halting
+  macro stopping(name)
+    macro {{ name.id }}(code = 1)
+      return
+    end
+  end
+
+  macro staying(name)
+    macro {{ name.id }}(code = 1)
+      code
+    end
+  end
+
+  stopping stops
+  staying stays
+end
+
+macro defining(name)
+  macro {{ name.id }}(code = 1)
+    return
+  end
+end
+
+defining topmost

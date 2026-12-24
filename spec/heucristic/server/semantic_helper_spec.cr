@@ -78,6 +78,15 @@ describe "the semantic helper's site table" do
       ])
     end
 
+    it "says when a macro that a macro defines returns for its caller" do
+      expanded.source.to_s.should contain(
+        "  macro stops(code = 1)\n    return\n  end\n  macro stays(code = 1)\n    code\n  end\n"
+      )
+    end
+
+    it "writes a macro that a top-level macro defines" do
+      expanded.source.to_s.should contain("macro topmost(code = 1)\n  return\nend\n")
+    end
     it "says when a method a macro defines yields with a scope" do
       expanded.source.to_s.should contain(
         "def scoped_one(&)\n  with uninitialized ::NoReturn yield\nend\n"
