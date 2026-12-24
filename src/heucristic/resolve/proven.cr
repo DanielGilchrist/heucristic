@@ -6,7 +6,9 @@ require "./returned_values"
 module Heucristic
   module Resolve
     class Proven < Receiver
-      @narrowed = Hash(Index::Def, Resolution).new
+      record Unproven
+
+      @narrowed = Hash(Index::Def, Resolution | Unproven).new
       @entered = Array(Index::Def).new
 
       def return_type(
@@ -21,29 +23,51 @@ module Heucristic
         return TypeRef.of(:no_return) if @entered.last? == entry
         return declared if @entered.includes?(entry)
 
-        @narrowed.fetch(entry) do
+        found = @narrowed.fetch(entry) do
           @entered << entry
-          found = returned(entry, declared)
+          proven = returned(entry, declared)
           @entered.pop
-          @narrowed[entry] = found
+          @narrowed[entry] = proven
+        end
+        case found
+        in Resolution then found
+        in Unproven   then without_unpassed(entry, receiver, declared, arguments)
         end
       end
 
-      private def returned(entry : Index::Def, declared : UnionRef) : Resolution
+      private def without_unpassed(
+        entry : Index::Def,
+        receiver : Resolved,
+        declared : UnionRef,
+        arguments : Array(Resolution),
+      ) : Resolution
+        unpassed = Array(Resolution).new
+        arguments.each_with_index do |argument, index|
+          next if argument.is_a?(Unknown)
+          accepted = @methods.expected_at(entry, Syntax::PositionalSlot.new(index), receiver)
+          next unless accepted.is_a?(UnionRef)
+
+          unpassed.concat(accepted.members - UnionRef.members_of(argument))
+        end
+        kept = declared.members.reject { |member| unpassed.includes?(member) }
+        kept.empty? ? declared : @unions.union(kept)
+      end
+
+      private def returned(entry : Index::Def, declared : UnionRef) : Resolution | Unproven
         owner = entry.owner
-        return declared unless entry.free_vars.empty?
-        return declared if owner.is_a?(Index::Identity) && !@types.type_vars_of(owner).empty?
+        return Unproven.new unless entry.free_vars.empty?
+        return Unproven.new if owner.is_a?(Index::Identity) && !@types.type_vars_of(owner).empty?
 
         sites = @workspace.sites(entry.path)
-        return declared unless sites
+        return Unproven.new unless sites
 
         definition = sites.defs.find { |site| written_at?(site, sites.text, entry) }
-        return declared unless definition
+        return Unproven.new unless definition
 
         kept = Array(Resolution).new
         ReturnedValues.new(self).of(definition, sites).each do |value|
           UnionRef.members_of(value.type).each do |member|
-            return declared if member.is_a?(Unknown)
+            return Unproven.new if member.is_a?(Unknown)
             next if member.is_a?(TypeRef) && member.is?(:no_return)
 
             declared.members.each { |allowed| kept << allowed if overlap?(allowed, member) }

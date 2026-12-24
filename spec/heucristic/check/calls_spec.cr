@@ -756,6 +756,44 @@ describe Heucristic::Check::Calls, "a macro with the name of a method subclasses
   end
 end
 
+describe Heucristic::Check::Calls, "a method returning a nilable argument" do
+  prelude = <<-CR
+    struct Value < Object
+    end
+
+    struct Nil < Value
+    end
+
+    class Shop
+      def go : Nil
+      end
+    end
+
+    def lookup(key)
+      key
+    end
+
+    def fetch(key : Shop, default : Shop?) : Shop?
+      lookup(key)
+    end
+
+    def find(key : Shop) : Shop?
+      lookup(key)
+    end
+
+    CR
+
+  {
+    "fetch(Shop.new, Shop.new).go" => 0,
+    "fetch(Shop.new, nil).go"      => 1,
+    "find(Shop.new).go"            => 1,
+  }.each do |call, count|
+    it "finds #{count} in #{call.inspect}" do
+      found(prelude + call).size.should eq(count)
+    end
+  end
+end
+
 describe Heucristic::Check::Calls, "a macro that defines a method of its own name" do
   job = <<-CR
     class Job
