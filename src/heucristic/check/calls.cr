@@ -91,7 +91,11 @@ module Heucristic
           precedence = @receiver.macro_precedence(call, site.context)
           return Skip::MacroInvocation if precedence.undecided?
           if precedence.macro? || !method_named?(call.name, site.context)
-            return macro_call(call, visible(macros, call, site.context), span, findings)
+            within = visible(macros, call, site.context)
+            if within.none?(&.accepts?(call)) && defined_below?(call, site.context)
+              return Skip::TypeHasSubclasses
+            end
+            return macro_call(call, within, span, findings)
           end
         end
 
@@ -199,6 +203,16 @@ module Heucristic
         macros.select do |entry|
           owner = entry.owner
           owner.is_a?(Index::TopLevel) || levels.includes?(owner)
+        end
+      end
+
+      private def defined_below?(call : Crystal::Call, context : Syntax::Context) : Bool
+        receiver = @receiver.of_call(call, context)
+        type = receiver.is_a?(Resolve::MetaRef) ? receiver.of : receiver
+        return false unless type.is_a?(Resolve::TypeRef)
+
+        @settled.descendants(type.identity).any? do |descendant|
+          !@methods.named_on(as_descendant(type, descendant), call.name, context.path).empty?
         end
       end
 

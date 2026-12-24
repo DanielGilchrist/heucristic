@@ -708,3 +708,26 @@ describe Heucristic::Check::Calls, "self after a type test" do
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a macro with the name of a method subclasses define" do
+  {
+    "class Plus < Operator\n  def name : Nil\n  end\nend" => 0,
+    "class Plus < Operator\nend"                          => 1,
+  }.each do |below, count|
+    it "finds #{count} with #{below.inspect} (crystal build)" do
+      source = <<-CR
+        abstract class Operator
+          macro name(text)
+          end
+
+          def show : Nil
+            name
+          end
+        end
+
+        #{below}
+        CR
+      found(source).size.should eq(count)
+    end
+  end
+end
