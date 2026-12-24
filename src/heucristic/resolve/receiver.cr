@@ -1916,8 +1916,12 @@ module Heucristic
           return inherited.is_a?(Unknown) ? located : @unions.metaclass_of(inherited)
         end
 
-        constants = @workspace.constants(located)
-        return @unions.metaclass_of(@types.resolve(named, scope)) if constants.empty?
+        declared = @workspace.constants(located)
+        return @unions.metaclass_of(@types.resolve(named, scope)) if declared.empty?
+        constants = declared.reject { |entry| @workspace.wrapped?(entry) }
+        misplaced = @types.misplaced(located)
+        return misplaced if misplaced && constants.empty?
+
         visit = ConstantVisit.new(located)
         return visit.cycle if visiting.includes?(visit)
 

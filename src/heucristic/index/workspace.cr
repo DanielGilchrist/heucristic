@@ -240,6 +240,14 @@ module Heucristic
         nil
       end
 
+      def wrapped?(constant : Constant) : Bool
+        return false unless @block_members.has_key?(constant.identity)
+
+        @block_members.entries(constant.identity).any? do |entry|
+          entry.path == constant.path && wraps_block?(entry.macro_name)
+        end
+      end
+
       def wraps_block?(macro_name : String) : Bool
         wraps_block?(macro_name, Set(String).new)
       end
