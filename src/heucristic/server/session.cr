@@ -33,6 +33,7 @@ require "./answerer"
 require "./source_paths"
 require "./crystal_detection"
 require "./references"
+require "./highlights"
 require "./implementations"
 require "./type_definitions"
 require "./parameter_hint"
@@ -107,6 +108,7 @@ module Heucristic
         @renaming = Renaming.new(
           @workspace, @types, @methods, @references, @answerer, @sources
         )
+        @highlights = Highlights.new(@references, @answerer)
         @implementations = Implementations.new(@workspace, @methods)
         @type_definitions = TypeDefinitions.new(@workspace, @types, @methods, @receiver)
         @symbols = Symbols.new(@workspace)
@@ -144,6 +146,7 @@ module Heucristic
         in .signature_help?      then signature_help(request)
         in .rename?              then rename(request)
         in .prepare_rename?      then prepare_rename(request)
+        in .document_highlight?  then highlight(request)
         in .inlay_hint?          then inlay_hints(request)
         in .workspace_symbol?    then workspace_symbols(request)
         in .document_formatting? then formatting(request)
@@ -174,7 +177,7 @@ module Heucristic
         in .initialize?, .shutdown?, .hover?, .definition?, .implementation?,
            .type_definition?, .references?, .document_symbol?,
            .completion?, .signature_help?, .rename?, .prepare_rename?,
-           .workspace_symbol?, .document_formatting?,
+           .document_highlight?, .workspace_symbol?, .document_formatting?,
            .code_action?, .publish_diagnostics?, .progress?, .work_done_progress_create?,
            .register_capability?, .inlay_hint?, .inlay_hint_refresh?
           Log.info("#{notification.method} arrived as a notification and was ignored")
@@ -326,6 +329,7 @@ module Heucristic
               trigger_characters: Signatures::TRIGGERS
             ),
             rename_provider: Options.rename(params.capabilities),
+            document_highlight_provider: true,
             workspace_symbol_provider: true,
             document_formatting_provider: true,
             code_action_provider: true,
@@ -568,6 +572,18 @@ module Heucristic
         return if from.is_a?(Document::OutOfRange) || to.is_a?(Document::OutOfRange)
 
         text.source.byte_slice(from, to - from)
+      end
+
+      private def highlight(request : Protocol::Request) : Outcome
+        params = DecodedParams.decode(request.params, LSProtocol::DocumentHighlightParams)
+        return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
+
+        located = locate(params.text_document.uri.to_s, params.position)
+        return reply(request.id, nil) unless located.is_a?(Located)
+        return reply(request.id, nil) if @published.broken?(located.uri)
+
+        highlights = @highlights.of(located, answer_of(located).entries)
+        reply(request.id, highlights.empty? ? nil : highlights)
       end
 
       private def rename_spots(

@@ -24,6 +24,7 @@ module Heucristic
       SignatureHelp
       Rename
       PrepareRename
+      DocumentHighlight
       InlayHint
       InlayHintRefresh
       WorkspaceSymbol
@@ -60,6 +61,7 @@ module Heucristic
         in .signature_help?            then LSProtocol::TEXT_DOCUMENT_SIGNATURE_HELP
         in .rename?                    then LSProtocol::TEXT_DOCUMENT_RENAME
         in .prepare_rename?            then LSProtocol::TEXT_DOCUMENT_PREPARE_RENAME
+        in .document_highlight?        then LSProtocol::TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT
         in .inlay_hint?                then LSProtocol::TEXT_DOCUMENT_INLAY_HINT
         in .inlay_hint_refresh?        then LSProtocol::WORKSPACE_INLAY_HINT_REFRESH
         in .workspace_symbol?          then LSProtocol::WORKSPACE_SYMBOL

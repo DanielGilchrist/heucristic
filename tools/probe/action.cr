@@ -11,12 +11,13 @@ module Probe
   record Signature
   record Symbols
   record Prepare
+  record Highlight
   record Rename, name : String
   record Workspace, query : String
 
   alias Action = Hover | Definition | Implementation | TypeDefinition | Both | References |
                  Complete | Signature | Symbols | Rename | Prepare |
-                 Workspace
+                 Highlight | Workspace
 
   module Actions
     extend self
@@ -32,6 +33,7 @@ module Probe
       when "complete"       then Complete.new
       when "signature"      then Signature.new
       when "prepare"        then Prepare.new
+      when "highlight"      then Highlight.new
       when "symbols"        then Symbols.new
       else
         if text.starts_with?("rename:")

@@ -65,6 +65,8 @@ module Probe
     in Prepare
       found = client.prepare_rename(uri, line, character)
       puts "prepare: #{(found.result || found.error).to_pretty_json}"
+    in Highlight
+      puts "highlights: #{client.highlights(uri, line, character).result.to_pretty_json}"
     in Symbols
       puts "symbols: #{client.document_symbols(uri).result.to_pretty_json}"
     in Workspace

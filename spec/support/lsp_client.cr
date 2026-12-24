@@ -189,6 +189,10 @@ class LspClient
     request(:prepare_rename, position_params(uri, line, character))
   end
 
+  def highlights(uri : String, line : Int32, character : Int32) : Heucristic::Protocol::Response
+    request(:document_highlight, position_params(uri, line, character))
+  end
+
   def shutdown : Nil
     request(:shutdown, nil)
     notify(:exit, nil)
