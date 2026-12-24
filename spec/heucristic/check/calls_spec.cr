@@ -731,3 +731,26 @@ describe Heucristic::Check::Calls, "a macro with the name of a method subclasses
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a macro that defines a method of its own name" do
+  job = <<-CR
+    class Job
+      def self.queue : Nil
+      end
+
+      macro queue(name)
+      end
+    end
+
+    CR
+
+  {"queue 1" => 0, "queue 1, 2" => 1}.each do |call, count|
+    it "finds #{count} in #{call.inspect} (crystal build)" do
+      files = {
+        "/project/a.cr"  => "#{job}class Mail < Job\n  #{call}\nend",
+        "<macros: main>" => "class ::Mail\n  def self.queue : Nil\n  end\nend",
+      }
+      codes_across(files, "/project/a.cr").size.should eq(count)
+    end
+  end
+end

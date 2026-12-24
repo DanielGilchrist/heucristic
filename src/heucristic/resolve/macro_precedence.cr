@@ -1,6 +1,7 @@
 require "compiler/crystal/syntax"
 require "../index/workspace"
 require "../index/macro_def"
+require "../index/macro_target"
 require "./methods"
 require "./resolution"
 
@@ -72,7 +73,8 @@ module Heucristic
         path : String?,
       ) : Bool
         @workspace.named(name).any? do |entry|
-          entry.owner == level && entry.receiver == kind && @methods.own?(entry, path)
+          entry.owner == level && entry.receiver == kind && @methods.own?(entry, path) &&
+            !Index::MacroTarget.generated?(entry.path)
         end
       end
 
