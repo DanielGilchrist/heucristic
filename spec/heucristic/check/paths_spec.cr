@@ -75,3 +75,17 @@ describe Heucristic::Check::Paths, "a name the compiler never looks up" do
     end
   end
 end
+
+describe Heucristic::Check::Paths, "an abstract method" do
+  {
+    "abstract def one(value : Missing) : Object"       => 0,
+    "abstract def one(value : Object) : Missing"       => 1,
+    "def one(value : Missing) : Object\n    self\nend" => 1,
+  }.each do |definition, count|
+    it "finds #{count} in #{definition.inspect} (crystal build)" do
+      source = "class Object\nend\n\nclass Reference < Object\nend\n\n"
+      source += "abstract class Shape\n  #{definition}\nend"
+      undefined_constants(source).size.should eq(count)
+    end
+  end
+end

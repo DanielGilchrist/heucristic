@@ -41,6 +41,7 @@ module Heucristic
         return if MacroArguments.within?(site.context.ancestors, site.context, @environment)
         return if site.context.in_pending?
         return if inside_lib?(site.context) || inside_unused?(site.context)
+        return if abstract_parameter?(site.context)
 
         scope = Resolve::Scope.of(site.context)
         named = Syntax::Named.new(path.names, path.global?)
@@ -65,6 +66,14 @@ module Heucristic
         return false if @workspace.lib?(head)
 
         @settled.namespace?(head)
+      end
+
+
+      private def abstract_parameter?(context : Syntax::Context) : Bool
+        definition = context.def_node
+        return false unless definition && definition.abstract?
+
+        context.ancestors.any?(Crystal::Arg)
       end
 
       private def inside_unused?(context : Syntax::Context) : Bool
