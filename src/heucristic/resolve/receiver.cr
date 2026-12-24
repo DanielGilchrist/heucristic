@@ -315,7 +315,8 @@ module Heucristic
         in Syntax::TypeReader::Unsupported
           Unknown.new(:unsupported, restriction.source)
         in Syntax::Type
-          restricted_type(restriction, entry, special, receiver, arguments, site)
+          declared = restricted_type(restriction, entry, special, receiver, arguments, site)
+          entry.assigns_argument? ? assigned_value(declared, arguments) : declared
         end
       end
 
@@ -831,6 +832,22 @@ module Heucristic
       private def tuple_reversed(receiver : Resolved) : Resolution?
         members = tuple_members(receiver)
         TypeRef.of(:tuple, members.reverse) if members
+      end
+
+      private def assigned_value(
+        declared : Resolution,
+        arguments : Array(Resolution),
+      ) : Resolution
+        argument = arguments[0]?
+        return declared unless argument
+
+        allowed = UnionRef.members_of(declared)
+        kept = UnionRef.members_of(argument).all? do |member|
+          member.is_a?(TypeRef) && allowed.any? do |type|
+            type.is_a?(TypeRef) && @methods.literal_fit(type, member).own?
+          end
+        end
+        kept ? argument : declared
       end
 
       private def constructed_type(

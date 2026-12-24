@@ -88,6 +88,10 @@ module Heucristic
         )
       end
 
+      def assigns_argument? : Bool
+        origin.accessor? && name.ends_with?('=')
+      end
+
       def callable?(with_block : Bool) : Bool
         !forwards_to.nil? || yields == with_block
       end
