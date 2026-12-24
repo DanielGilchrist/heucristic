@@ -51,6 +51,23 @@ private SOURCE = <<-CR
     unknown
     shape
   end
+
+  abstract class Lone
+    abstract def wait : Nil
+  end
+
+  def linger(lone : Lone) : Nil
+    lone.wait
+  end
+
+  struct Nil
+  end
+
+  class Tiny < Square
+    def self.area : Int32
+      3
+    end
+  end
   CR
 
 private def lines_of(response : Heucristic::Protocol::Response) : Array(Int32)
@@ -68,11 +85,13 @@ describe Heucristic::Server::Loop, "go to implementation" do
     {"abstract def draw", "draw"}  => [19],
     {"abstract def area", "area"}  => [15, 29],
     {"def name", "name"}           => [7, 33],
-    {"abstract class Shape", "Sh"} => [12, 28],
+    {"abstract class Shape", "Sh"} => [12, 28, 62],
     {"module Drawable", "Draw"}    => [12],
     {"shape.area", "area"}         => [15, 29],
     {"drawn.draw(1)", "draw("}     => [19],
     {"shape.name", "name"}         => [7, 33],
+    {"abstract def wait", "wait"}  => Array(Int32).new,
+    {"lone.wait", "wait"}          => Array(Int32).new,
     {"missing(1)", "missing"}      => Array(Int32).new,
   }.each do |(text, inside), expected|
     it "goes from `#{inside}` in `#{text}` to lines #{expected}" do
