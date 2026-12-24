@@ -12,8 +12,8 @@ module Heucristic
         listed = places.first(SHOWN).map { |place| shown(place, root) }
         rest = places.size - listed.size
         listed << "#{rest} more" if rest > 0
-        left = places.size == 1 ? "1 place was" : "#{places.size} places were"
-        "#{left} left alone because the type there is not known: #{listed.join(", ")}"
+        left = places.size == 1 ? "1 place" : "#{places.size} places"
+        "#{left} left unchanged that may need the new name too: #{listed.join(", ")}"
       end
 
       private def self.shown(place : LSProtocol::Location, root : String) : String

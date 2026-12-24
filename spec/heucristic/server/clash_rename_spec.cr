@@ -84,4 +84,52 @@ describe Heucristic::Server::Loop, "rename to a name that is taken" do
     setter = source.sub("def name=", "def ‸name=")
     renamed(setter, "title=").should eq(source.gsub("name", "title"))
   end
+
+  it "renames every method one call can reach" do
+    source = <<-CR
+      class A
+        def foo : Nil
+        end
+      end
+
+      class B
+        def foo : Nil
+        end
+      end
+
+      class C
+        def foo : Nil
+        end
+      end
+
+      def f(either : A | B, only : A) : Nil
+        either.foo
+        only.foo
+        C.new.foo
+      end
+      CR
+    expected = source.gsub("foo", "bar").sub("class C\n  def bar", "class C\n  def foo")
+      .sub("C.new.bar", "C.new.foo")
+    renamed(source.sub("only.foo", "only.fo‸o"), "bar").should eq(expected)
+  end
+
+  it "leaves a named argument that another overload may take" do
+    source = <<-CR
+      class A
+        def foo(x : Int32) : Nil
+          x
+        end
+
+        def foo(x : String) : Nil
+        end
+      end
+
+      def f(a : A, v) : Nil
+        a.foo(x: 1)
+        a.foo(x: v)
+      end
+      CR
+    expected = source.sub("x : Int32) : Nil\n    x", "y : Int32) : Nil\n    y").sub("x: 1", "y: 1")
+    renamed(source.sub("Nil\n    x", "Nil\n    x‸"), "y").should eq(expected)
+  end
 end

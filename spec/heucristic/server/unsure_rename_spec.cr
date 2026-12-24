@@ -28,7 +28,7 @@ describe Heucristic::Server::Unsure do
   it "warns once about a call it cannot place, whatever the project calls it on" do
     found = warnings({"src/a.cr" => "def f(drink)\n  drink.price\n  drink.price(1)\nend\n"})
     found.should eq([
-      "1 place was left alone because the type there is not known: src/a.cr:2",
+      "1 place left unchanged that may need the new name too: src/a.cr:2",
     ])
   end
 
@@ -36,12 +36,30 @@ describe Heucristic::Server::Unsure do
     calls = "  drink.price\n" * 5
     found = warnings({"src/a.cr" => "def f(drink)\n#{calls}end\n"})
     found.should eq([
-      "5 places were left alone because the type there is not known: " \
+      "5 places left unchanged that may need the new name too: " \
       "src/a.cr:2, src/a.cr:3, src/a.cr:4, 2 more",
     ])
   end
 
   it "does not count a shard's calls" do
     warnings({"lib/shard/a.cr" => "def f(drink)\n  drink.price\nend\n"}).should be_empty
+  end
+
+  it "lists what names the method without calling it" do
+    text = <<-CR
+      class Shelf
+        @drink = Drink.new
+        delegate price, to: @drink
+      end
+
+      def f(drink : Drink) : Nil
+        drink.price if drink.responds_to?(:price)
+        ->drink.price
+      end
+      CR
+    warnings({"src/a.cr" => text}).should eq([
+      "3 places left unchanged that may need the new name too: " \
+      "src/a.cr:7, src/a.cr:8, src/a.cr:3",
+    ])
   end
 end

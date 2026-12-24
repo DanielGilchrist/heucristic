@@ -98,14 +98,16 @@ module Heucristic
           owner = target.context.owner
           family.add_variable(assigned, owner) if owner.is_a?(Index::Identity)
         end
+        join_calls(family) if extent.is_a?(Everywhere)
         refused = refusal(family, entries, root)
         return refused if refused
 
         spots = Array(RenameSpot).new
-        methods(family, extent, spots)
+        doubtful = Array(LSProtocol::Location).new
+        methods(family, extent, spots, doubtful)
         types(family, extent, spots) { |path| yield path }
-        family.variables.each { |variable| spots.concat(variable(variable, extent)) }
-        unsure = unsure(family, extent, root)
+        family.variables.each { |variable| spots.concat(variable(variable, extent, doubtful)) }
+        unsure = unsure(family, extent, root, doubtful)
         symbols(family, extent, root, spots, unsure)
         spots.empty? ? NothingToRename.new : Plan.new(spots, unsure, family)
       end
@@ -138,12 +140,35 @@ module Heucristic
         family : RenameFamily,
         extent : Extent,
         root : String,
+        doubtful : Array(LSProtocol::Location),
       ) : Array(LSProtocol::Location)
         case extent
         in InFile then Array(LSProtocol::Location).new
         in Everywhere
           roots = Untyped::Roots.new(root, Array(String).new)
-          @references.untyped_calls(family.defs) { |path| roots.owns?(path) }
+          found = @references.untyped_calls(family.defs) { |path| roots.owns?(path) }
+          found.concat(@references.mentions_of(family.defs) { |path| roots.owns?(path) })
+          found.concat(delegates(family, roots)).concat(doubtful).uniq! do |location|
+            {location.uri, location.range.start.line, location.range.start.character}
+          end
+        end
+      end
+
+      private def delegates(
+        family : RenameFamily,
+        roots : Untyped::Roots,
+      ) : Array(LSProtocol::Location)
+        names = family.defs.map(&.name).uniq!
+        names.flat_map { |name| @workspace.named(name) }.compact_map do |entry|
+          @answerer.locate(entry) if entry.origin.forwarded? && roots.owns?(entry.path)
+        end
+      end
+
+      private def join_calls(family : RenameFamily) : Nil
+        until (joined = @references.reached_with(family.defs)).empty?
+          before = family.defs.size
+          joined.each { |entry| family.add(entry) }
+          break if family.defs.size == before
         end
       end
 
@@ -166,25 +191,29 @@ module Heucristic
         definition = target.context.def_node
         return Plan.new(spots, Array(LSProtocol::Location).new, subject) unless definition
 
+        unsure = Array(LSProtocol::Location).new
         @references.declared_parameters(target, located).each do |declared|
-          @references.of_argument(
+          arguments = @references.of_argument(
             definition, located.path, target.name, declared, extent
-          ).each { |location| spots << RenameSpot.new(location, :local) }
+          )
+          arguments.certain.each { |location| spots << RenameSpot.new(location, :local) }
+          unsure.concat(arguments.unsure)
         end
-        Plan.new(spots, Array(LSProtocol::Location).new, subject)
+        Plan.new(spots, unsure, subject)
       end
 
       private def variable(
         variable : RenameFamily::Variable,
         extent : Extent,
+        doubtful : Array(LSProtocol::Location),
       ) : Array(RenameSpot)
         form = Form.of_variable(variable.name)
         spots = @references.of_instance_var(variable.name, variable.owner, extent).map do |use|
           RenameSpot.new(use.location, form)
         end
-        @references.arguments_of(variable.name, variable.owner, extent).each do |location|
-          spots << RenameSpot.new(location, :bare)
-        end
+        arguments = @references.arguments_of(variable.name, variable.owner, extent)
+        arguments.certain.each { |location| spots << RenameSpot.new(location, :bare) }
+        doubtful.concat(arguments.unsure)
         @references.parameter_reads(variable.name, variable.owner, extent).each do |location|
           spots << RenameSpot.new(location, :parameter)
         end
@@ -195,6 +224,7 @@ module Heucristic
         family : RenameFamily,
         extent : Extent,
         spots : Array(RenameSpot),
+        doubtful : Array(LSProtocol::Location),
       ) : Nil
         family.defs.group_by(&.name).each do |name, group|
           form = family.form_of(group[0])
@@ -206,7 +236,7 @@ module Heucristic
             next unless extent.covers?(entry.path)
 
             declared(entry, form).try { |spot| spots << spot }
-            constructor_arguments(entry, extent, spots) if entry.origin.field?
+            constructor_arguments(entry, extent, spots, doubtful) if entry.origin.field?
           end
         end
       end
@@ -228,6 +258,7 @@ module Heucristic
         field : Index::Def,
         extent : Extent,
         spots : Array(RenameSpot),
+        doubtful : Array(LSProtocol::Location),
       ) : Nil
         return if field.name.ends_with?('=')
 
@@ -237,9 +268,9 @@ module Heucristic
             builders << entry if entry.origin.derived?
           end
         end
-        @references.named_arguments(builders, field.name, extent).each do |location|
-          spots << RenameSpot.new(location, :bare)
-        end
+        arguments = @references.named_arguments(builders, field.name, extent)
+        arguments.certain.each { |location| spots << RenameSpot.new(location, :bare) }
+        doubtful.concat(arguments.unsure)
       end
 
       private def without_equals(location : LSProtocol::Location) : LSProtocol::Location

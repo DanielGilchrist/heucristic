@@ -5,6 +5,7 @@ require "../resolve/types"
 require "../resolve/receiver"
 require "../syntax/target"
 require "../syntax/local_uses"
+require "../syntax/method_mentions"
 require "../syntax/parameter_name"
 require "../syntax/well_known"
 require "../syntax/instance_var_uses"
@@ -17,6 +18,19 @@ require "./reach"
 module Heucristic
   module Server
     class References
+      record Arguments,
+        certain : Array(LSProtocol::Location),
+        unsure : Array(LSProtocol::Location) do
+        def self.none : Arguments
+          new(Array(LSProtocol::Location).new, Array(LSProtocol::Location).new)
+        end
+
+        def concat(other : Arguments) : Nil
+          certain.concat(other.certain)
+          unsure.concat(other.unsure)
+        end
+      end
+
       record Callers, uses : Array(Index::CallUse), untyped : Int32, capped : Bool
 
       def initialize(
@@ -59,6 +73,37 @@ module Heucristic
             next unless yield(use.sites.path) && reach(use, entries).untyped?
 
             add(found, use.sites, use.call.name_location, name.size)
+          end
+        end
+        found
+      end
+
+      def reached_with(entries : Array(Index::Def)) : Array(Index::Def)
+        found = Array(Index::Def).new
+        entries.map(&.name).uniq!.each do |name|
+          @workspace.call_uses(name).each do |use|
+            defs = reached(use)
+            next if defs.is_a?(Resolve::Unknown) || !defs.any? { |entry| among?(entry, entries) }
+
+            defs.each { |entry| found << entry unless among?(entry, entries) }
+          end
+        end
+        found.uniq!
+      end
+
+      def mentions_of(
+        entries : Array(Index::Def),
+        & : String -> Bool
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        names = entries.map(&.name).uniq!
+        @workspace.each_sites do |sites|
+          source = sites.text.source
+          next unless source.includes?("responds_to?") || source.includes?("->")
+          next unless yield(sites.path) && names.any? { |name| source.includes?(name) }
+
+          Syntax::MethodMentions.of(sites.tree, names).each do |location|
+            add(found, sites, location, 1)
           end
         end
         found
@@ -126,11 +171,11 @@ module Heucristic
         name : String,
         declared : Crystal::Location,
         extent : Extent,
-      ) : Array(LSProtocol::Location)
+      ) : Arguments
         argument = definition.args.find do |candidate|
           candidate.external_name == name && candidate.location == declared
         end
-        return Array(LSProtocol::Location).new unless argument
+        return Arguments.none unless argument
 
         named_arguments(@workspace.defs_at(path, definition), name, extent)
       end
@@ -139,16 +184,23 @@ module Heucristic
         entries : Array(Index::Def),
         name : String,
         extent : Extent,
-      ) : Array(LSProtocol::Location)
-        found = Array(LSProtocol::Location).new
+      ) : Arguments
+        found = Arguments.none
         entries.map { |entry| called_as(entry) }.uniq!.each do |called|
           @workspace.call_uses(called).each do |use|
             next unless extent.covers?(use.sites.path)
 
             given = use.call.named_args.try(&.find(&.name.==(name)))
-            next unless given && reach(use, entries).reaches?
+            next unless given
 
-            add(found, use.sites, given.location, name.size)
+            defs = reached(use)
+            if defs.is_a?(Resolve::Unknown)
+              add(found.unsure, use.sites, given.location, name.size)
+            elsif defs.any? { |entry| among?(entry, entries) }
+              certain = defs.all? { |entry| among?(entry, entries) }
+              place = certain ? found.certain : found.unsure
+              add(place, use.sites, given.location, name.size)
+            end
           end
         end
         found
@@ -170,8 +222,8 @@ module Heucristic
         name : String,
         owner : Index::Identity,
         extent : Extent,
-      ) : Array(LSProtocol::Location)
-        found = Array(LSProtocol::Location).new
+      ) : Arguments
+        found = Arguments.none
         parameter = name.lstrip('@')
         each_shared(name, owner, extent) do |sites, use|
           next unless use.access.write?
@@ -336,19 +388,26 @@ module Heucristic
       end
 
       private def reach(use : Index::CallUse, entries : Array(Index::Def)) : Reach
-        receiver = @receiver.of_call(use.call, use.context)
-        if receiver.is_a?(Resolve::Unknown)
+        defs = reached(use)
+        if defs.is_a?(Resolve::Unknown)
           arity = use.call.args.size
           return entries.any?(&.arity.accepts?(arity)) ? Reach::Untyped : Reach::Elsewhere
         end
 
-        shape = @receiver.shape_of(use.call, use.context)
-        reached = @receiver.implementations(receiver, shape).any? do |candidate|
-          entries.any? do |entry|
-            entry.path == candidate.path && entry.name_span == candidate.name_span
-          end
+        defs.any? { |entry| among?(entry, entries) } ? Reach::Reaches : Reach::Elsewhere
+      end
+
+      private def reached(use : Index::CallUse) : Array(Index::Def) | Resolve::Unknown
+        receiver = @receiver.of_call(use.call, use.context)
+        return receiver if receiver.is_a?(Resolve::Unknown)
+
+        @receiver.implementations(receiver, @receiver.shape_of(use.call, use.context))
+      end
+
+      private def among?(candidate : Index::Def, entries : Array(Index::Def)) : Bool
+        entries.any? do |entry|
+          entry.path == candidate.path && entry.name_span == candidate.name_span
         end
-        reached ? Reach::Reaches : Reach::Elsewhere
       end
 
       private def names?(use : Index::PathUse, identity : Index::Identity) : Bool
