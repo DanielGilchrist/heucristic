@@ -60,6 +60,7 @@ script/build-semantic                                # bin/heucristic-semantic, 
 script/build-compiler-types                          # bin/compiler-types, for score --types, needs llvm-config
 bin/probe <file.cr> <line>:<col> [action]           # real binary over stdio, 1-based; actions in tools/probe/action.cr
 bin/shims-check                                      # orphans, redundant and now-declared generated shims must all be zero
+bin/shims-check --verify                             # compiles tools/shims_check/probes.cr without running it, mismatches and widened must be zero
 bin/score <project> [flags]
 ```
 

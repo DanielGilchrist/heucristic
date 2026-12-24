@@ -20,14 +20,14 @@ module ShimsCheck
 
     CHECKER = <<-'CR'
 
-      def __heucristic_check(line : Int32, actual : T.class, expected : U.class) : Nil forall T, U
-        {% if !(T <= U) %}
-          puts "#{line}\tmismatch\t#{T}\t#{U}"
-        {% elsif U.union_types.any? { |want| !T.union_types.any? { |have| have <= want } } %}
-          puts "#{line}\twider\t#{T}\t#{U}"
-        {% else %}
-          puts "#{line}\tok"
-        {% end %}
+      def __heucristic_check(line : L.class, is : T.class, said : U.class) : Nil forall L, T, U
+        {%
+          verdict = "ok"
+          extra = U.union_types.reject { |want| T.union_types.any? { |have| have <= want } }
+          verdict = "wider" unless extra.empty?
+          verdict = "mismatch" unless T <= U
+          puts "#{L.type_vars[1]}\t#{verdict.id}\t#{T}\t#{U}"
+        %}
       end
 
       CR
@@ -233,11 +233,11 @@ module ShimsCheck
       File.write(path, CHECKER + replaced(source, probes))
       output = IO::Memory.new
       errors = IO::Memory.new
-      arguments = ["run", "--no-color", path]
+      arguments = ["build", "--no-codegen", "--no-color", path]
       status = Process.run("crystal", arguments, output: output, error: errors, input: :close)
       unless status.success?
         puts "the compiler rejected the verification program:"
-        puts errors.to_s.lines.reject(&.includes?("warning")).first(20).join("\n")
+        puts errors.to_s.lines.last(20).join("\n")
         return
       end
 
@@ -264,7 +264,8 @@ module ShimsCheck
       lines = source.lines(chomp: false)
       ordered = probes.sort_by { |probe| {-probe.start.line_number, -probe.start.column_number} }
       ordered.each do |probe|
-        check = "__heucristic_check(#{probe.line}, typeof(#{probe.source}), #{probe.expected})"
+        line = "StaticArray(Nil, #{probe.line})"
+        check = "__heucristic_check(#{line}, typeof(#{probe.source}), #{probe.expected})"
         first = probe.start.line_number - 1
         last = probe.finish.line_number - 1
         head = lines[first][0, probe.start.column_number - 1]
