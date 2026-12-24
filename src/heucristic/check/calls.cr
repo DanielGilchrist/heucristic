@@ -24,6 +24,7 @@ module Heucristic
   module Check
     class Calls
       record Virtual, defs : Array(Index::Def), complete : Bool
+      record Below, levels : Resolve::SharedLevels, complete : Bool
 
       @workspace : Index::Workspace
       @types : Resolve::Types
@@ -40,6 +41,7 @@ module Heucristic
         @settled = @environment.settled
         @fit = @environment.fit
         @mixed_in = Hash(String, Array(Index::Def)).new
+        @below = Hash(Index::Identity, Below).new
       end
 
       def run(sites : Index::Sites) : Outcome
@@ -505,19 +507,34 @@ module Heucristic
         return Skip::TypeHasSubclasses if call.obj.nil?
 
         defs = @methods.named_on(receiver, call.name, context.path)
-        complete = true
-        @settled.descendants(type).each do |descendant|
-          unless @settled.type?(descendant) || @settled.declared?(descendant)
-            return Skip::TypeUnsettled if defs.empty?
+        below = @below[type] ||= settled_below(type)
+        defs.concat(below_named(below, receiver, call.name, context.path))
+        return Skip::TypeUnsettled if defs.empty? && !below.complete
 
-            complete = false
-            next
-          end
+        Virtual.new(defs.uniq!(&.object_id), below.complete && @settled.project_type?(type))
+      end
 
-          below = as_descendant(receiver, descendant)
-          defs.concat(@methods.named_on(below, call.name, context.path))
+      private def settled_below(type : Index::Identity) : Below
+        descendants = @settled.descendants(type)
+        settled = descendants.select do |descendant|
+          @settled.type?(descendant) || @settled.declared?(descendant)
         end
-        Virtual.new(defs.uniq!, complete && @settled.project_type?(type))
+        Below.new(@methods.shared_levels(settled), settled.size == descendants.size)
+      end
+
+      private def below_named(
+        below : Below,
+        receiver : Resolve::Resolved,
+        name : String,
+        path : String?,
+      ) : Array(Index::Def)
+        unless receiver.is_a?(Resolve::MetaRef)
+          return @methods.named_in(below.levels, name, :instance, path)
+        end
+        found = @methods.named_in(below.levels, name, :metaclass, path)
+        return found unless Syntax::WellKnown::New.named?(name)
+
+        found.concat(@methods.constructors_of(below.levels, path))
       end
 
       private def as_descendant(

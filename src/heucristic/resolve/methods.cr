@@ -1,3 +1,4 @@
+require "./shared_levels"
 require "./admission"
 require "./literal_fit"
 require "./precision"
@@ -496,6 +497,44 @@ module Heucristic
                   of ? metaclass_named(of, name, caller_path) : Array(Index::Def).new
                 in UnionRef, TypeVar then Array(Index::Def).new
                 end
+        found.reject! { |entry| !own?(entry, caller_path) }
+      end
+
+      def shared_levels(types : Array(Index::Identity)) : SharedLevels
+        shared = Set(Index::Identity).new
+        extended = Array(Index::Identity).new
+        constructed = Array(Index::Identity).new
+        initializing = Set(Index::Identity).new
+        types.each do |type|
+          level = levels(type).find { |candidate| initializes?(candidate) }
+          constructed << type if level.nil? || initializing.add?(level)
+          shared.concat(levels(type))
+          each_extended(type) { |module_name| extended << module_name }
+        end
+        SharedLevels.new(shared, extended.uniq!, constructed)
+      end
+
+      def named_in(
+        shared : SharedLevels,
+        name : String,
+        kind : Index::Receiver,
+        caller_path : String?,
+      ) : Array(Index::Def)
+        found = @workspace.named(name).select do |entry|
+          entry.receiver == kind && shared.levels.includes?(entry.owner)
+        end
+        if kind.metaclass?
+          shared.extended.each { |module_name| found.concat(instance_named(module_name, name)) }
+        end
+        found.reject! { |entry| !own?(entry, caller_path) }
+      end
+
+      def constructors_of(
+        shared : SharedLevels,
+        caller_path : String?,
+      ) : Array(Index::Def)
+        found = Array(Index::Def).new
+        shared.constructed.each { |type| found.concat(constructors(type, caller_path)) }
         found.reject! { |entry| !own?(entry, caller_path) }
       end
 
@@ -1611,27 +1650,39 @@ module Heucristic
         found = @workspace.named(name).select do |entry|
           entry.receiver.metaclass? && searched.includes?(entry.owner)
         end
+        each_extended(type) { |module_name| found.concat(instance_named(module_name, name)) }
+        found.concat(instance_named(CoreType::Class.identity, name))
+        found.concat(constructors(type, caller_path)) if Syntax::WellKnown::New.named?(name)
+        found.uniq!
+      end
+
+      private def each_extended(type : Index::Identity, & : Index::Identity ->) : Nil
         extending_levels(type).each do |level|
           @workspace.mixins_of(level).each do |mixin|
             next unless mixin.kind.extend?
 
             module_name = extended_module(mixin, level)
-            found.concat(instance_named(module_name, name)) if module_name
+            yield module_name if module_name
           end
         end
-        found.concat(instance_named(CoreType::Class.identity, name))
-        found.concat(constructors(type, caller_path)) if Syntax::WellKnown::New.named?(name)
-        found.uniq!
       end
 
       private def extending_levels(type : Index::Identity) : Array(Index::Identity)
         levels(type).reject { |level| level != type && @workspace.module?(level) }
       end
 
+      private def initializes?(level : Index::Identity) : Bool
+        @workspace.each_named(Syntax::WellKnown::Initialize.method_name, level) do |entry|
+          return true if entry.receiver.instance?
+        end
+        false
+      end
+
       private def constructors(type : Index::Identity, caller_path : String?) : Array(Index::Def)
         levels(type).each do |level|
-          declared = @workspace.defs_of(level).select do |entry|
-            entry.receiver.instance? && Syntax::WellKnown::Initialize.named?(entry.name)
+          declared = Array(Index::Def).new
+          @workspace.each_named(Syntax::WellKnown::Initialize.method_name, level) do |entry|
+            declared << entry if entry.receiver.instance?
           end
           return declared unless declared.empty?
         end

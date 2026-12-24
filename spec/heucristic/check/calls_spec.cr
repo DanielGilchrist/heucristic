@@ -1357,3 +1357,22 @@ describe Heucristic::Check::Calls, "a parameter declared as a union" do
     codes_across(files, "/project/a.cr").should eq(["undefined_on_member"])
   end
 end
+
+describe Heucristic::Check::Calls, "a class with many subclasses" do
+  it "does not search every subclass again for each call" do
+    few = allocations { found(called_with_subclasses(5)) }
+    many = allocations { found(called_with_subclasses(100)) }
+
+    many.should be < few * 2
+  end
+end
+
+private def called_with_subclasses(count : Int32) : String
+  String.build do |io|
+    io << "class Base\n  def initialize(a : Int32) : Nil\n  end\n  def go : Nil\n  end\nend\n"
+    count.times { |index| io << "class Kid" << index << " < Base\nend\n" }
+    io << "def call(base : Base, kind : Base.class) : Nil\n"
+    100.times { io << "  base.go\n  kind.new(1)\n" }
+    io << "end\n"
+  end
+end

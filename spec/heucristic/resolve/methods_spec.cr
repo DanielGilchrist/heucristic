@@ -1123,3 +1123,115 @@ describe "Heucristic::Resolve::Methods allocation" do
     end
   end
 end
+
+private SUBCLASSES = {
+  "/p/src/main.cr" => <<-CR,
+    class Class
+    end
+    module Lent
+      def make(a : Int32) : Nil
+      end
+    end
+    module Shared
+      def go(a : Int32) : Nil
+      end
+    end
+    class Base
+      def initialize(a : Int32) : Nil
+      end
+      def self.make : Nil
+      end
+      def go : Nil
+      end
+    end
+    class Plain < Base
+    end
+    class Lender < Base
+      extend Lent
+      def initialize(a : Int32, b : Int32) : Nil
+      end
+    end
+    class Sharer < Base
+      include Shared
+      def go(b : String) : Nil
+      end
+      def self.go : Nil
+      end
+      def make : Nil
+      end
+    end
+    class Deep < Sharer
+      def initialize(c : String) : Nil
+      end
+      def self.make(b : String) : Nil
+      end
+    end
+    class Loose
+    end
+    class Looser < Loose
+    end
+    CR
+  "/p/src/extra.cr" => <<-CR,
+    class Plain
+      def initialize(extra : Bool) : Nil
+      end
+      def self.make(extra : Bool) : Nil
+      end
+      def go(extra : Bool) : Nil
+      end
+    end
+    CR
+}
+
+private def subclass_methods : Heucristic::Resolve::Methods
+  workspace = Heucristic::Index::Workspace.new
+  SUBCLASSES.each do |path, source|
+    tree = Heucristic::Syntax.parse(source, path)
+    raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+    text = Heucristic::Document::Text.new(source)
+    workspace.update(Heucristic::Index::Collector.collect(path, text, tree, SPEC_CRYSTAL))
+  end
+  methods = Heucristic::Resolve::Methods.new(workspace, Heucristic::Resolve::Types.new(workspace))
+  targets = {Heucristic::Index::MacroTarget::Main => Set{"/p/src/main.cr"}}
+  methods.compiled(Heucristic::Resolve::Compiled.new(targets, Array(String).new))
+  methods
+end
+
+private def described(defs : Array(Heucristic::Index::Def)) : Array(String)
+  defs.map(&.identity).uniq!.sort!
+end
+
+describe Heucristic::Resolve::Methods, "searching several types at once" do
+  {
+    %w[Plain Lender Sharer Deep],
+    %w[Plain Sharer],
+    %w[Deep Lender],
+    %w[Looser],
+    %w[Loose Looser],
+  }.each do |names|
+    {"/p/src/main.cr", nil}.each do |caller_path|
+      it "finds what each of #{names.join(", ")} has, called from #{caller_path || "nowhere"}" do
+        methods = subclass_methods
+        shared = methods.shared_levels(names.map { |name| public_type(name) })
+
+        {"go", "make", "missing"}.each do |name|
+          each_one = names.flat_map { |type| methods.named_on(type_ref(type), name, caller_path) }
+          found = methods.named_in(shared, name, :instance, caller_path)
+          described(found).should eq(described(each_one))
+
+          each_class = names.flat_map do |type|
+            methods.named_on(Heucristic::Resolve::MetaRef.new(type_ref(type)), name, caller_path)
+          end
+          found = methods.named_in(shared, name, :metaclass, caller_path)
+          described(found).should eq(described(each_class))
+        end
+
+        built = names.flat_map do |type|
+          methods.named_on(Heucristic::Resolve::MetaRef.new(type_ref(type)), "new", caller_path)
+        end
+        described(methods.constructors_of(shared, caller_path)).should eq(described(built))
+      end
+    end
+  end
+end
