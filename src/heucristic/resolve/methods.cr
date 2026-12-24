@@ -899,7 +899,7 @@ module Heucristic
 
       private def included_below?(type : Index::Identity, ancestor : Index::Identity) : Bool
         if @workspace.module?(type)
-          return @descendants.of(ancestor).any? { |below| descends?(below, type) }
+          return types_below(type).any? { |below| ancestor?(below, ancestor) }
         end
 
         @workspace.module?(ancestor) &&

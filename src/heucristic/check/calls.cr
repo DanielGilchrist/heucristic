@@ -450,8 +450,12 @@ module Heucristic
         end
 
         defs = @methods.named_on(receiver, call.name, context.path)
-        if defs.empty? && receiver.is_a?(Resolve::TypeRef) && @workspace.module?(type)
-          return Skip::TypeHasSubclasses if included_somewhere?(receiver, call, context)
+        if receiver.is_a?(Resolve::TypeRef) && @workspace.module?(type)
+          if defs.empty?
+            return Skip::TypeHasSubclasses if included_somewhere?(receiver, call, context)
+          elsif call.obj
+            defs = defs | included_definitions(receiver, call, context)
+          end
         end
         return defs unless call.obj.nil?
         return Skip::ProgramUnsettled unless @settled.program?
@@ -469,6 +473,16 @@ module Heucristic
         @methods.types_below(receiver.identity).any? do |below|
           !@settled.type?(below) ||
             !@methods.named_on(as_descendant(receiver, below), call.name, context.path).empty?
+        end
+      end
+
+      private def included_definitions(
+        receiver : Resolve::TypeRef,
+        call : Crystal::Call,
+        context : Syntax::Context,
+      ) : Array(Index::Def)
+        @methods.types_below(receiver.identity).flat_map do |below|
+          @methods.named_on(as_descendant(receiver, below), call.name, context.path)
         end
       end
 

@@ -900,6 +900,51 @@ describe Heucristic::Check::Calls, "new on an abstract class" do
   end
 end
 
+describe Heucristic::Check::Calls, "a value typed as a module" do
+  prelude = <<-CR
+    struct Value < Object
+    end
+
+    struct Nil < Value
+    end
+
+    module Lister
+      def each : Nil
+      end
+
+      def once : Nil
+      end
+    end
+
+    class Names
+      include Lister
+
+      def each(& : Int32 ->) : Nil
+      end
+    end
+
+    def same(other : Reference) : Nil
+    end
+
+    def same(other : Nil) : Nil
+    end
+
+    CR
+
+  {
+    "list.each { }" => 0,
+    "list.each"     => 0,
+    "list.once { }" => 1,
+    "same(list)"    => 0,
+    "same(maybe)"   => 0,
+  }.each do |call, count|
+    it "finds #{count} in #{call} (crystal build, called with a Names)" do
+      source = "#{prelude}def run(list : Lister, maybe : Lister?) : Nil\n  #{call}\nend"
+      found(source).size.should eq(count)
+    end
+  end
+end
+
 describe Heucristic::Check::Calls, "a delegated method" do
   {
     "Shop.new.open(1, at: 2)" => 0,
