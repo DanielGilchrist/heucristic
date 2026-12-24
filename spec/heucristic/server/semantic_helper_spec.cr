@@ -78,6 +78,12 @@ describe "the semantic helper's site table" do
       ])
     end
 
+    it "says when a method a macro defines yields with a scope" do
+      expanded.source.to_s.should contain(
+        "def scoped_one(&)\n  with uninitialized ::NoReturn yield\nend\n"
+      )
+    end
+
     it "includes the module a shard's macro includes into a stdlib type" do
       lines = expanded.source.try(&.lines) || Array(String).new
       opened = lines.index("struct ::Char")

@@ -1,4 +1,5 @@
 require "compiler/requires"
+require "./scoped_yields"
 
 module Semantic
   module Header
@@ -36,7 +37,10 @@ module Semantic
       header.to_s.lines.first.chomp
     end
 
+    SCOPED_YIELD = "with uninitialized ::NoReturn yield"
+
     def body(definition : Crystal::Def) : String?
+      return SCOPED_YIELD if ScopedYields.within?(definition)
       return if definition.return_type || definition.block_arity || !definition.args.empty?
 
       body = definition.body

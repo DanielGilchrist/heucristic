@@ -69,3 +69,11 @@ require "shown"
 {% end %}
 
 fetch_one("a")
+
+{% for name in %w(scoped_one) %}
+  def {{ name.id }}(&)
+    with "a" yield
+  end
+{% end %}
+
+scoped_one { size }
