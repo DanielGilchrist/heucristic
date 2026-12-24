@@ -709,6 +709,30 @@ describe Heucristic::Check::Calls, "self after a type test" do
   end
 end
 
+describe Heucristic::Check::Calls, "super in a class method" do
+  {"find" => 0, "seek" => 1}.each do |name, count|
+    it "finds #{count} in one named #{name} below an extended module (crystal build)" do
+      source = <<-CR
+        module Finders
+          def find : Nil
+          end
+        end
+
+        class Record
+          extend Finders
+        end
+
+        class Post < Record
+          def self.#{name} : Nil
+            super
+          end
+        end
+        CR
+      found(source).size.should eq(count)
+    end
+  end
+end
+
 describe Heucristic::Check::Calls, "a macro with the name of a method subclasses define" do
   {
     "class Plus < Operator\n  def name : Nil\n  end\nend" => 0,

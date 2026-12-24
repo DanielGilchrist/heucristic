@@ -252,7 +252,7 @@ module Heucristic
           found = @workspace.named(definition.name).any? do |entry|
             entry.receiver.metaclass? == metaclass && above.includes?(entry.owner)
           end
-          return true if found
+          return true if found || (metaclass && extended_with?(owner, definition.name))
 
           top = above.reverse.find { |level| superclass_level?(level) } || above.last
           message = "undefined method '#{definition.name}' for #{top}"
@@ -269,6 +269,11 @@ module Heucristic
           return false
         end
         true
+      end
+
+      private def extended_with?(owner : Index::Identity, name : String) : Bool
+        type = Resolve::TypeRef.new(owner, Array(Resolve::Resolution).new)
+        @methods.named_on(Resolve::MetaRef.new(type), name).any?(&.receiver.instance?)
       end
 
       private def macro_made?(owner : Index::Identity) : Bool
