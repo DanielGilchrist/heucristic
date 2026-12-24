@@ -143,6 +143,11 @@ module Heucristic
         condition(cond, positive)
       end
 
+      def collect_assigned(cond : Crystal::ASTNode, prefix : Array(Crystal::ASTNode)) : Nil
+        enter(prefix, prefix.size)
+        assigned(cond)
+      end
+
       def walk(body : Crystal::ASTNode, prefix : Array(Crystal::ASTNode)) : Nil
         enter(prefix, prefix.size)
         statements = body.is_a?(Crystal::Expressions) ? body.expressions : [body]
@@ -326,13 +331,48 @@ module Heucristic
 
       private def case_statement(statement : Crystal::Case) : Nil
         subject = unwrapped(statement.cond)
-        guard(subject) if subject
+        return conditions(statement) unless subject
+
+        guard(subject)
         tests = CaseTests.of(subject, @name)
         otherwise = statement.else
         assigns = statement.whens.any? { |branch| assigns?(branch) } ||
                   (!otherwise.nil? && assigns?(otherwise))
         exits = tests.tested? && statement.whens.any? { |branch| exits?(branch.body) }
         merged_case(statement, tests) if assigns || exits
+      end
+
+      private def conditions(statement : Crystal::Case) : Nil
+        exits = statement.whens.any? { |branch| exits?(branch.body) }
+        return unless exits || assigns?(statement)
+
+        paths = Array(Array(Step)).new(statement.whens.size + 1)
+        earlier = Array(Step).new
+        statement.whens.each do |branch|
+          unless exits?(branch.body)
+            taken = earlier + tested(branch, true)
+            paths << continued(taken, branch.body, here(branch, branch.body))
+          end
+          earlier.concat(tested(branch, false))
+        end
+        otherwise = statement.else
+        if otherwise.nil?
+          paths << earlier
+        elsif !exits?(otherwise)
+          paths << continued(earlier, otherwise, here(otherwise))
+        end
+        @steps << Merged.new(paths)
+      end
+
+      private def tested(branch : Crystal::When, positive : Bool) : Array(Step)
+        flow = Flow.new(@name, @exits, @facts)
+        conds = branch.conds
+        if positive && conds.size > 1
+          conds.each { |cond| flow.collect_assigned(cond, here(branch)) }
+        else
+          conds.each { |cond| flow.collect(cond, positive, here(branch)) }
+        end
+        flow.steps
       end
 
       private def merged_case(statement : Crystal::Case, tests : CaseTests) : Nil
@@ -472,7 +512,8 @@ module Heucristic
 
       private def case_branch(parent : Crystal::Case, child : Crystal::ASTNode) : Nil
         subject = unwrapped(parent.cond)
-        return if subject.nil? || parent.cond.same?(child)
+        return if parent.cond.same?(child)
+        return condition_branch(parent, child) unless subject
 
         guard(subject)
         parent.whens.each do |branch|
@@ -484,6 +525,14 @@ module Heucristic
           return @steps.concat(tests.taken(branch.conds)) if branch.same?(child)
 
           @steps.concat(tests.passed(branch.conds))
+        end
+      end
+
+      private def condition_branch(parent : Crystal::Case, child : Crystal::ASTNode) : Nil
+        parent.whens.each do |branch|
+          return @steps.concat(tested(branch, true)) if branch.same?(child)
+
+          @steps.concat(tested(branch, false))
         end
       end
 
