@@ -35,9 +35,9 @@ module Heucristic
         in Syntax::Generic
           return unless argument.is_a?(TypeRef)
           base = types.resolve(restriction.base, scope)
-          return unless base.is_a?(TypeRef) && base.identity == argument.identity
+          return unless base.is_a?(TypeRef)
 
-          restriction.arguments.zip?(argument.arguments) do |inner, value|
+          restriction.arguments.zip?(types.arguments_as(base.identity, argument)) do |inner, value|
             bind(inner, value, free_vars, bindings, types, scope) if value
           end
         in Syntax::Nilable
@@ -91,9 +91,7 @@ module Heucristic
         types : Types,
         scope : Scope,
       ) : Nil
-        bare = restriction.members.select(Syntax::Named).find do |member|
-          member.names.size == 1 && free_vars.includes?(member.names[0])
-        end
+        bare = restriction.members.select(Syntax::Named).find { |member| free?(member, free_vars) }
         if argument.is_a?(Unknown)
           bind(bare, argument, free_vars, bindings, types, scope) if bare
           return
@@ -103,13 +101,31 @@ module Heucristic
         end
         return unless argument.is_a?(TypeRef) || argument.is_a?(ProgramRef)
 
-        shaped = restriction.members.select(Syntax::Generic).find do |member|
-          base = types.resolve(member.base, scope)
-          base.is_a?(TypeRef) && base.identity == argument.identity
+        first = restriction.members.find do |member|
+          case member
+          when Syntax::Named   then free?(member, free_vars)
+          when Syntax::Generic then shaped?(member, argument, types, scope)
+          end
         end
-        return bind(shaped, argument, free_vars, bindings, types, scope) if shaped
+        bind(first, argument, free_vars, bindings, types, scope) if first
+      end
 
-        bind(bare, argument, free_vars, bindings, types, scope) if bare
+      private def free?(restriction : Syntax::Named, free_vars : Array(String)) : Bool
+        restriction.names.size == 1 && free_vars.includes?(restriction.names[0])
+      end
+
+      private def shaped?(
+        restriction : Syntax::Generic,
+        argument : TypeRef | ProgramRef,
+        types : Types,
+        scope : Scope,
+      ) : Bool
+        base = types.resolve(restriction.base, scope)
+        return false unless base.is_a?(TypeRef)
+        return true if base.identity == argument.identity
+
+        chain = types.ancestors(argument.identity)
+        !chain.is_a?(Unknown) && chain.includes?(base.identity)
       end
 
       private def bind_remaining(

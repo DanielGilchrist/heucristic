@@ -2381,9 +2381,14 @@ module Heucristic
         scope : Scope,
       ) : Nil
         restriction = entry.parameters.find(&.kind.splat?).try(&.restriction)
-        return unless restriction.is_a?(Syntax::Splat)
+        return unless restriction.is_a?(Syntax::Type)
 
-        Unify.bind(restriction.inner, packed(arguments, offset), free_vars, bindings, @types, scope)
+        given = packed(arguments, offset)
+        if restriction.is_a?(Syntax::Splat)
+          return Unify.bind(restriction.inner, given, free_vars, bindings, @types, scope)
+        end
+        first = given.is_a?(Unknown) ? given : arguments[offset]?
+        Unify.bind(restriction, first, free_vars, bindings, @types, scope) if first
       end
 
       private def packed(arguments : Array(Resolution), offset : Int32) : Resolution
@@ -2426,8 +2431,9 @@ module Heucristic
         bindings : Array(Binding),
         scope : Scope,
       ) : Nil
+        options = entry.parameters.find(&.kind.double_splat?)
         named.each do |argument|
-          parameter = entry.parameters.find(&.external_name.==(argument.name))
+          parameter = entry.parameters.find(&.external_name.==(argument.name)) || options
           restriction = parameter.try(&.restriction)
           next unless restriction.is_a?(Syntax::Type)
 
