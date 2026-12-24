@@ -7,9 +7,16 @@ module Heucristic
 
       def self.of(args : Array(Crystal::Arg), splat_index : Int32?) : Arity
         positional = splat_index ? args[0, splat_index] : args
+        return new(positional.size + 1, 0, true) if splat_index && filled?(args[splat_index])
+
         required = positional.count(&.default_value.nil?)
         variadic = !splat_index.nil? && !args[splat_index].name.empty?
         new(required, positional.size - required, variadic)
+      end
+
+      private def self.filled?(splat : Crystal::Arg) : Bool
+        restriction = splat.restriction
+        !restriction.nil? && !restriction.is_a?(Crystal::Splat)
       end
 
       def self.anything : Arity

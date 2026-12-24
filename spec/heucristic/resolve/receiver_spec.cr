@@ -4174,7 +4174,7 @@ describe Heucristic::Resolve::Receiver, "constructor calls with a class-level ne
   it "types a constructor call from the new the compiler picks, not as an instance by default" do
     receiver_of_size(source, "Plain.new(1).size").should eq("Plain")
     receiver_of_size(source, "Child.new(1).size").should eq("Int32")
-    receiver_of_size(source, "Factory.new(1).size").should start_with("unknown")
+    receiver_of_size(source, "Factory.new(1).size").should eq("Int32")
   end
 
   it "types a variable assigned from a constructor call the same way on every reference" do
@@ -4984,6 +4984,10 @@ private RANKED_OVERLOADS = {
   {"a free variable over _", "x : T", "x : _", "text", "Int32"},
   {"a single parameter over a splat", "*x : _", "x : _", "text", "Char"},
   {"_, when the type does not fit", "x : String", "x : _", "number", "Char"},
+  {
+    "the first written, when each is stricter on a different parameter",
+    "x : String, y : _", "x : String | Int32, y : Int32", "text, number", "Int32",
+  },
 }
 
 private UNRANKED_OVERLOADS = {
@@ -4991,10 +4995,6 @@ private UNRANKED_OVERLOADS = {
   {"part of the argument is unknown", "x : String", "x : _", "flag ? text : mystery"},
   {"the argument is a type variable", "x : String", "x : _", "free"},
   {"part of the argument is a type variable", "x : String", "x : _", "flag ? text : free"},
-  {
-    "each is stricter on a different parameter",
-    "x : String, y : _", "x : String | Int32, y : Int32", "text, number",
-  },
   {"the argument is a type variable and one is unrestricted", "x : String", "x", "free"},
 }
 

@@ -24,7 +24,7 @@ describe Heucristic::Resolve::Methods, "a def that a later one replaces" do
   end
 end
 
-describe Heucristic::Index::Def, "#replaces?" do
+describe Heucristic::Resolve::OverloadOrder, "#replaces?" do
   {
     {"a : String", "a : String, b = 2"}     => true,
     {"a : String, *b", "a : String, b = 2"} => false,
@@ -36,8 +36,11 @@ describe Heucristic::Index::Def, "#replaces?" do
       raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
 
       text = Heucristic::Document::Text.new(source)
-      defs = Heucristic::Index::Collector.collect("a.cr", text, tree, SPEC_CRYSTAL).defs
-      defs[1].replaces?(defs[0]).should eq(replaced)
+      index = Heucristic::Index::Collector.collect("a.cr", text, tree, SPEC_CRYSTAL)
+      workspace = Heucristic::Index::Workspace.new
+      workspace.update(index)
+      order = Heucristic::Resolve::OverloadOrder.new(Heucristic::Resolve::Types.new(workspace))
+      order.replaces?(index.defs[1], index.defs[0]).should eq(replaced)
     end
   end
 end

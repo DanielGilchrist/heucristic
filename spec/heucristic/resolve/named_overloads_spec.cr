@@ -62,6 +62,9 @@ private PRELUDE = <<-CR
 
   def split : Int32 | String
   end
+
+  def mystery
+  end
   CR
 
 describe Heucristic::Resolve::Receiver, "overloads told apart by a named argument" do
@@ -83,5 +86,9 @@ describe Heucristic::Resolve::Receiver, "overloads told apart by a named argumen
     it "keeps both overloads for `#{call}` (crystal run: Int32 | String)" do
       size_receivers(PRELUDE, "d = #{call}; d.size")[0].should contain("2 overloads")
     end
+  end
+
+  it "keeps both overloads when nothing states the type of the named argument" do
+    size_receivers(PRELUDE, "d = key(by: mystery); d.size")[0].should contain("2 overloads")
   end
 end

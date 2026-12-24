@@ -139,7 +139,7 @@ module Heucristic
           written << entry
         end
         own = written.find { |entry| entry.path == path && entry.name_span == span }
-        !own.nil? && written.any?(&.replaces?(own))
+        !own.nil? && !@methods.unredefined(written).includes?(own)
       end
 
       private def closed?(owner : Index::Identity) : Bool

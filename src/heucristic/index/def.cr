@@ -43,7 +43,7 @@ module Heucristic
         receiver : Receiver = Receiver::Instance,
         parameters : Array(Parameter) = Array(Parameter).new,
         return_type : Restriction = Unrestricted.new,
-        arity : Arity = Arity.new(parameters.size, 0, false),
+        arity : Arity = Arity.new(parameters.count(&.kind.positional?), 0, false),
         visibility : Visibility = Visibility::Public,
         reads : InstanceVarRead? = nil,
       ) : Def
@@ -132,31 +132,18 @@ module Heucristic
           end
       end
 
-      def positional : Array(Parameter)
-        only_positional? ? parameters : parameters.select(&.kind.positional?)
+      def needs_splat? : Bool
+        arity.required > positional.size
       end
 
-      def replaces?(earlier : Def) : Bool
-        return false unless earlier.path == path && earlier.name_span.before?(name_span)
-        return true if same_identity?(earlier)
-        return false unless name == earlier.name && owner == earlier.owner
-        return false unless receiver == earlier.receiver && yields == earlier.yields
-        return false unless parameters.size >= earlier.parameters.size
-        return false unless only_positional? && earlier.only_positional?
+      def positional : Array(Parameter)
+        return parameters if parameters.all?(&.kind.positional?)
 
-        (0...parameters.size).all? do |index|
-          parameter = parameters[index]
-          matching = earlier.parameters[index]?
-          matching ? parameter.restriction == matching.restriction : !parameter.default.nil?
-        end
+        parameters.select(&.kind.positional?)
       end
 
       def unrestricted_identity : String
         "#{qualified}(#{parameters.map(&.unrestricted_identity).join(", ")})"
-      end
-
-      protected def only_positional? : Bool
-        parameters.all?(&.kind.positional?)
       end
     end
   end

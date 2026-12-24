@@ -87,17 +87,13 @@ describe Heucristic::Resolve::Receiver, "overloads that all accept the arguments
     SizedAs.new("d = class_last(either); d.size", ["Char | Int32"]),
     SizedAs.new("d = class_last(wide); d.size", ["Char | Int32"]),
     SizedAs.new("d = module_first(Child.new); d.size", ["Char"]),
+    SizedAs.new("d = crossed(Child.new, Child.new); d.size", ["Int32"]),
     SizedAs.new("d = bare; d.size", ["Char"]),
     SizedAs.new("d = bare(by: 2); d.size", ["Int32"]),
   ].each do |row|
-    it "types `#{row.body}` by the narrowest (crystal run: #{row.types.join(", ")})" do
+    it "types `#{row.body}` as the compiler sorts it (crystal run: #{row.types.join(", ")})" do
       size_receivers(PRELUDE, row.body).should eq(row.types)
     end
-  end
-
-  it "keeps both when neither is narrower in every parameter" do
-    body = "d = crossed(Child.new, Child.new); d.size"
-    size_receivers(PRELUDE, body)[0].should contain("2 overloads of `crossed`")
   end
 
   it "does not choose when no overload takes the declared type (crystal build: no overload)" do

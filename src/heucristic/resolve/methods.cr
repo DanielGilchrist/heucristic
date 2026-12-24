@@ -12,7 +12,7 @@ require "../index/restriction"
 require "../syntax/well_known"
 require "./types"
 require "./descendants"
-require "./strictness"
+require "./overload_order"
 
 module Heucristic
   module Resolve
@@ -120,6 +120,7 @@ module Heucristic
             parameter.default.nil? && named?(parameter.external_name)
           end
           return false if given + by_name > positional.size && !entry.arity.splat
+          return given >= entry.arity.required if entry.needs_splat?
 
           given >= required - required_by_name
         end
@@ -147,6 +148,7 @@ module Heucristic
 
       def initialize(@workspace : Index::Workspace, @types : Types) : Nil
         @including = Array(Index::Identity).new
+        @order = OverloadOrder.new(@types)
         @includers = nil
         @compiled = Compiled::NONE
         @descendants = Descendants.new(@workspace, @types)
@@ -167,6 +169,7 @@ module Heucristic
 
       def invalidate : Nil
         @includers = nil
+        @order.invalidate
         @descendants.invalidate
         @concrete.clear
         @levels.clear
@@ -415,7 +418,7 @@ module Heucristic
 
       def compatible?(entry : Index::Def, call : CallShape, receiver : Resolution? = nil) : Bool
         rejected_argument(entry, call, receiver: receiver).nil? &&
-          names_fit?(entry, call, receiver)
+          names_fit?(entry, call, receiver, :subtype)
       end
 
       def rejected_argument(
@@ -624,6 +627,14 @@ module Heucristic
       def includers_of(type : Index::Identity) : Array(Index::Identity)
         includers = @includers ||= collect_includers
         includers[type]? || Array(Index::Identity).new
+      end
+
+      def unredefined(found : Array(Index::Def)) : Array(Index::Def)
+        return found if found.size < 2
+
+        found.reject do |entry|
+          found.any? { |later| @order.replaces?(later, entry) }
+        end
       end
 
       def levels(type : Index::Identity) : Array(Index::Identity)
@@ -1570,21 +1581,18 @@ module Heucristic
         gathered.empty? ? most_specific(unredefined(declared), call) : gathered
       end
 
-      private def unredefined(found : Array(Index::Def)) : Array(Index::Def)
-        return found if found.size < 2
-
-        found.reject do |entry|
-          found.any?(&.replaces?(entry))
-        end
-      end
-
       private def most_specific(found : Array(Index::Def), call : CallShape) : Array(Index::Def)
         return found if found.size < 2
 
-        fixed = found.reject(&.arity.splat)
-        found = fixed unless fixed.empty?
+        exact = found.select { |entry| exact?(entry, call) }
+        sorted = @order.sorted(found) unless exact.empty?
+        if sorted
+          first = sorted.index { |entry| exact.includes?(entry) }
+          return sorted.first(first + 1) if first
+        end
+
         found.reject do |entry|
-          found.any? { |other| other != entry && stricter?(other, entry, call) }
+          exact.any? { |other| other != entry && @order.before?(other, entry) }
         end
       end
 
@@ -1597,34 +1605,23 @@ module Heucristic
         bound.is_a?(Unknown) ? none : bound
       end
 
-      private def stricter?(candidate : Index::Def, other : Index::Def, call : CallShape) : Bool
-        return false if candidate.yields != other.yields
-        return true if fewer_keywords?(candidate, other) && covers?(candidate, call)
+      private def exact?(entry : Index::Def, call : CallShape) : Bool
+        return false unless call.types.size == call.given
 
-        left = candidate.positional
-        right = other.positional
-        return false unless left.size == right.size
-
-        strictly = false
-        left.each_with_index do |mine, index|
-          theirs = right[index]
-          strictness = Strictness.of(mine.restriction)
-          return false if strictness < Strictness.of(theirs.restriction)
-          next if mine.restriction == theirs.restriction
-          return false if strictness.written? && !settled?(call.types[index]?)
-          if strictness == Strictness.of(theirs.restriction)
-            return false unless covers?(candidate, call) && narrows?(candidate, mine, other, theirs)
-          end
-
-          strictly = true
+        splat = entry.parameters.find(&.kind.splat?)
+        positional = entry.positional
+        placed = call.types.each_with_index.all? do |type, index|
+          restriction = (positional[index]? || splat).try(&.restriction)
+          settled?(type) || !restriction.is_a?(Syntax::Type)
         end
-        strictly
+        placed && compatible?(entry, call) && names_fit?(entry, call, nil, :overload)
       end
 
       private def names_fit?(
         entry : Index::Def,
         call : CallShape,
         receiver : Resolution?,
+        admission : Admission,
       ) : Bool
         return true if call.named.empty?
 
@@ -1635,12 +1632,17 @@ module Heucristic
           next true unless restriction.is_a?(Syntax::Type)
 
           expected = @types.resolve(restriction, scope)
-          UnionRef.members_of(given.value).any? do |member|
-            next true if member.is_a?(Unknown)
-
-            admits?(expected, member, :subtype) || converts?(expected, member)
+          members = UnionRef.members_of(given.value)
+          if admission.reaches_subtypes?
+            members.any? { |member| fits?(expected, member, admission) }
+          else
+            settled?(given.value) && members.all? { |member| fits?(expected, member, admission) }
           end
         end
+      end
+
+      private def fits?(expected : Resolution, given : Resolution, admission : Admission) : Bool
+        given.is_a?(Unknown) || admits?(expected, given, admission) || converts?(expected, given)
       end
 
       private def converts?(expected : Resolution, given : Resolution) : Bool
@@ -1659,61 +1661,6 @@ module Heucristic
           bindings += [Binding.new("self", instance_of(receiver))]
         end
         Scope.new(owner, entry.free_vars + owner_vars, bindings, entry.path)
-      end
-
-      private def fewer_keywords?(candidate : Index::Def, other : Index::Def) : Bool
-        candidate.parameters.empty? && other.parameters.any?(&.kind.keyword?)
-      end
-
-      private def covers?(candidate : Index::Def, call : CallShape) : Bool
-        call.types.all? { |type| settled?(type) } && compatible?(candidate, call)
-      end
-
-      private def narrows?(
-        candidate : Index::Def,
-        mine : Index::Parameter,
-        other : Index::Def,
-        theirs : Index::Parameter,
-      ) : Bool
-        narrow = parameter_type(candidate, mine)
-        wide = parameter_type(other, theirs)
-        return false unless narrow && wide && narrow != wide
-
-        narrower?(narrow, wide)
-      end
-
-      private def narrower?(narrow : Resolution, wide : Resolution) : Bool
-        return false if narrow.is_a?(TypeVar) || narrow.is_a?(Unknown)
-        return true if wide.is_a?(TypeVar)
-        return narrow.members.all? { |member| within?(member, wide) } if narrow.is_a?(UnionRef)
-
-        case wide
-        in UnionRef                     then within?(narrow, wide)
-        in Unknown, TypeVar, ProgramRef then false
-        in MetaRef                      then narrow.is_a?(MetaRef) && narrower?(narrow.of, wide.of)
-        in TypeRef
-          case narrow
-          in MetaRef    then wide.is?(:class)
-          in TypeRef    then inherits?(narrow.identity, wide.identity)
-          in ProgramRef then false
-          end
-        end
-      end
-
-      private def inherits?(type : Index::Identity, candidate : Index::Identity) : Bool
-        chain = @types.ancestors(type)
-        !chain.is_a?(Unknown) && chain.includes?(candidate)
-      end
-
-      private def within?(member : Resolution, wide : Resolution) : Bool
-        UnionRef.members_of(wide).any? { |other| member == other || narrower?(member, other) }
-      end
-
-      private def parameter_type(entry : Index::Def, parameter : Index::Parameter) : Resolution?
-        restriction = parameter.restriction
-        return unless restriction.is_a?(Syntax::Type)
-
-        @types.resolve(restriction, parameter_scope(entry, nil))
       end
 
       private def settled?(argument : Resolution?) : Bool
