@@ -7,10 +7,14 @@ require "../resolve/receiver"
 require "../syntax/target"
 require "../syntax/field_macro"
 require "../syntax/local_uses"
+require "../syntax/macro_paths"
+require "../syntax/macro_words"
 require "../syntax/method_mentions"
 require "../syntax/parameter_name"
 require "../syntax/well_known"
 require "../syntax/instance_var_uses"
+require "../syntax/unfolded"
+require "../syntax/variable_places"
 require "./extent"
 require "./located"
 require "./placed_use"
@@ -156,9 +160,8 @@ module Heucristic
         found = Array(LSProtocol::Location).new
         qualified = entries.compact_map { |entry| qualified_name(entry) }.uniq!
         qualified.each do |identity|
-          last = identity.last
-          @workspace.path_uses(last).each do |use|
-            next unless extent.covers?(use.sites.path) && names?(use, identity)
+          each_path_use(identity.last, extent) do |use|
+            next unless names?(use, identity)
 
             add(found, use.sites, use.location, use.name.size)
           end
@@ -170,7 +173,7 @@ module Heucristic
         old : Index::Identity,
         renamed : Index::Identity,
       ) : Index::Identity?
-        @workspace.path_uses(old.last).each do |use|
+        each_path_use(old.last, Everywhere.new) do |use|
           next unless names?(use, old)
 
           scope = Resolve::Scope.of(use.context)
@@ -182,10 +185,9 @@ module Heucristic
           nearer = nearest(names, use, scope, renamed)
           return nearer if nearer && nearer != renamed
         end
-        @workspace.path_uses(renamed.last).each do |use|
+        each_path_use(renamed.last, Everywhere.new) do |use|
           scope = Resolve::Scope.of(use.context)
-          named = Syntax::Named.new(use.named, use.path.global?)
-          current = @types.locate_at(named, use.path, use.context)
+          current = @types.locate_at(use.syntax, use.path, use.context)
           next if current.is_a?(Resolve::Unknown)
 
           return current if nearest(use.named, use, scope, renamed) == renamed
@@ -199,6 +201,56 @@ module Heucristic
           bare = Syntax::VariableUse.new(after(use.location, sigils), use.access)
           placed(bare, located.path, located.text, target.name.size)
         end
+      end
+
+      def local_mentions(
+        target : Syntax::OnVar,
+        located : Located,
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        definition = target.context.def_node
+        within = definition ? Document::Region.of(definition) : nil
+        pattern = Syntax::MacroWords.local(target.name)
+        points = Array(Document::Point).new
+        Syntax::MacroRegions.of(located.tree).each do |conditional|
+          next if within.is_a?(Document::Region) && !within.includes?(conditional.region.first)
+
+          points.concat(Syntax::MacroWords.of(conditional.node, located.text, pattern))
+        end
+        return found if points.empty?
+
+        tree = Syntax::Unfolded.of(located.tree, located.text, target.name).tree
+        variables = Syntax::VariablePlaces.in(tree)
+        points.each do |point|
+          next if variables.includes?(point)
+
+          place(located.path, located.text, point, target.name.size).try do |location|
+            found << location
+          end
+        end
+        found
+      end
+
+      def macro_mentions(
+        defs : Array(Index::Def),
+        variables : Array(String),
+        types : Array(Index::Identity),
+        & : String -> Bool
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        defs.map(&.name.rchop('=')).uniq!.each do |name|
+          pattern = Syntax::MacroWords.called(name)
+          words(name, pattern, found) { |path| yield path }
+        end
+        variables.uniq.each do |name|
+          pattern = Syntax::MacroWords.variable(name)
+          words(name, pattern, found) { |path| yield path }
+        end
+        types.map(&.last).uniq!.each do |name|
+          pattern = Syntax::MacroWords.constant(name)
+          words(name, pattern, found) { |path| yield path }
+        end
+        found
       end
 
       def assigned_by(target : Syntax::OnVar, located : Located) : String?
@@ -302,7 +354,8 @@ module Heucristic
             end
             next unless declares
 
-            Syntax::LocalUses.of(site.node, sites.text, parameter, use.location).each do |read|
+            tree = Syntax::Unfolded.of(sites.tree, sites.text, parameter).tree
+            Syntax::LocalUses.of(tree, sites.text, parameter, use.location).each do |read|
               next if read.access.declaration?
 
               add(found, sites, read.location, parameter.size)
@@ -323,6 +376,88 @@ module Heucristic
 
       def owners_sharing(name : String, owner : Index::Identity) : Set(Index::Identity)
         sharing(name, owner, mentions(name, Everywhere.new))
+      end
+
+      private def each_path_use(
+        name : String,
+        extent : Extent,
+        & : Index::PathUse ->
+      ) : Nil
+        @workspace.path_uses(name).each { |use| yield use if extent.covers?(use.sites.path) }
+        @workspace.each_sites do |sites|
+          next unless extent.covers?(sites.path) && has_macros?(sites, name)
+
+          Syntax::MacroPaths.of(
+            sites.tree, sites.text, sites.path, name, @workspace.crystal_version
+          ).each do |site|
+            Index::PathUse.each_of(sites, site) { |use| yield use if use.name == name }
+          end
+        end
+      end
+
+      private def has_macros?(sites : Index::Sites, name : String) : Bool
+        source = sites.text.source
+        return false unless source.includes?(name)
+
+        source.includes?("{%") || source.includes?("{{") || source.includes?("macro ")
+      end
+
+      private def words(
+        name : String,
+        pattern : Regex,
+        found : Array(LSProtocol::Location),
+        & : String -> Bool
+      ) : Nil
+        understood = Set({String, Document::Point}).new
+        @workspace.call_uses(name).each do |use|
+          next if @receiver.of_call(use.call, use.context).is_a?(Resolve::Unknown)
+
+          use.call.name_location.try { |start| understand(understood, use.sites.path, start) }
+        end
+        each_path_use(name, Everywhere.new) do |use|
+          next if @types.locate_at(use.syntax, use.path, use.context).is_a?(Resolve::Unknown)
+
+          use.location.try { |start| understand(understood, use.sites.path, start) }
+        end
+        if name.starts_with?('@')
+          mentions(name, Everywhere.new).each do |sites, owned|
+            understand(understood, sites.path, owned.use.location)
+          end
+        end
+        @workspace.each_sites do |sites|
+          next unless has_macros?(sites, name) && yield(sites.path)
+
+          points = Syntax::MacroWords.of(sites.tree, sites.text, pattern)
+          next if points.empty?
+
+          tree = Syntax::Unfolded.of(sites.tree, sites.text, name).tree
+          variables = Syntax::VariablePlaces.in(tree)
+          points.each do |point|
+            next if variables.includes?(point) || understood.includes?({sites.path, point})
+
+            place(sites.path, sites.text, point, name.size).try { |location| found << location }
+          end
+        end
+      end
+
+      private def understand(
+        places : Set({String, Document::Point}),
+        path : String,
+        location : Crystal::Location,
+      ) : Nil
+        places << {path, Document::Point.from(location)}
+      end
+
+      private def place(
+        path : String,
+        text : Document::Text,
+        point : Document::Point,
+        size : Int32,
+      ) : LSProtocol::Location?
+        span = text.span(point, point.advance(size))
+        return unless span.is_a?(Document::Span)
+
+        LSProtocol::Location.new(range: span.to_range, uri: URI.parse(Uri.from_path(path)))
       end
 
       private def fields(
@@ -385,8 +520,9 @@ module Heucristic
         @workspace.each_sites do |sites|
           next unless extent.covers?(sites.path) && sites.text.source.includes?(name)
 
+          tree = Syntax::Unfolded.of(sites.tree, sites.text, name).tree
           Syntax::InstanceVarUses.of(
-            sites.tree, sites.path, sites.text, name, @workspace.crystal_version
+            tree, sites.path, sites.text, name, @workspace.crystal_version
           ).each { |owned| mentions << {sites, owned} }
         end
         mentions
@@ -440,7 +576,8 @@ module Heucristic
         location = target.location
         return Array(Syntax::VariableUse).new unless location
 
-        Syntax::LocalUses.of(located.tree, located.text, target.name, location)
+        tree = Syntax::Unfolded.of(located.tree, located.text, target.name).tree
+        Syntax::LocalUses.of(tree, located.text, target.name, location)
       end
 
       private def placed(
@@ -500,8 +637,7 @@ module Heucristic
       end
 
       private def names?(use : Index::PathUse, identity : Index::Identity) : Bool
-        named = Syntax::Named.new(use.named, use.path.global?)
-        located = @types.locate_at(named, use.path, use.context)
+        located = @types.locate_at(use.syntax, use.path, use.context)
         located == identity
       end
 

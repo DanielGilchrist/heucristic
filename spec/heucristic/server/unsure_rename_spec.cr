@@ -69,4 +69,49 @@ describe Heucristic::Server::Unsure do
       "1 place left unchanged that may need the new name too: src/a.cr:5",
     ])
   end
+
+  it "lists what macro code may expand to a call of the method" do
+    text = <<-CR
+      macro show(drink)
+        {{ drink }}.price # the price
+        price: 1 # price of {{ drink }}
+      end
+
+      class Other
+        def price : Int32
+          1
+        end
+      end
+
+      def f(price : Int32, drink : Drink) : Nil
+        {% if flag?(:never) %}
+          drink.price
+        {% else %}
+          drink.price
+          Other.new.price
+          price + 1
+        {% end %}
+      end
+      CR
+    warnings({"src/a.cr" => text}).should eq([
+      "2 places left unchanged that may need the new name too: src/a.cr:2, src/a.cr:14",
+    ])
+  end
+
+  it "lists a local that a branch may use where it cannot tell" do
+    client = LspClient.in_process
+    client.initialize!(ROOT)
+    client.await_notification(Heucristic::Server::Notice::Indexed)
+    uri = "file://#{ROOT}/src/a.cr"
+    branch = "{% for op in [:+, :-] %} x {{ op.id }} x {% end %}"
+    client.open(uri, "def f(x)\n  x\n  #{branch}\nend\n\ndef g(x)\n  #{branch}\nend\n")
+    client.rename(uri, 1, 2, "y").error.should be_nil
+    client.open("file://#{ROOT}/src/marker.cr", "1")
+    sent = client.notifications_until_diagnostics("file://#{ROOT}/src/marker.cr")
+    client.shutdown
+    shown = sent.select(&.method.==("window/showMessage"))
+    shown.map(&.params.try(&.["message"].as_s)).should eq([
+      "1 place left unchanged that may need the new name too: src/a.cr:3",
+    ])
+  end
 end

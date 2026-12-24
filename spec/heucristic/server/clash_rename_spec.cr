@@ -10,6 +10,10 @@ describe Heucristic::Server::Loop, "rename to a name that is taken" do
     {"def f(a‸, b)\n  a\nend", "b", "b does not parse here"},
     {"x = 1\n[2].each { |y| x‸ + y }", "y", "y already means something else here"},
     {"def foo : Int32\n  1\nend\nbar = 2\nfoo‸ + bar", "bar", "bar is a local variable at a.cr:5"},
+    {
+      "def foo : Nil\nend\nbar = 2\n{% if flag?(:x) %}\n{% else %}\n  foo\n{% end %}\nfoo‸()",
+      "bar", "bar is a local variable at a.cr:6",
+    },
     {PAIR + "A.new.foo‸", "bar", "A#bar already exists"},
     {PAIR + "class B < A\n  def baz : Nil\n  end\nend\nB.new.baz‸", "bar", "A#bar already exists"},
     {PAIR + "class B < A\n  def baz : Nil\n  end\nend\nA.new.foo‸", "baz", "B#baz already exists"},

@@ -4,6 +4,7 @@ require "../index/entry"
 require "../index/workspace"
 require "../syntax"
 require "../syntax/local_uses"
+require "../syntax/unfolded"
 require "../syntax/variable_places"
 require "./extent"
 require "./preview"
@@ -32,7 +33,9 @@ module Heucristic
         return unparsed(new_name) if tree.is_a?(Syntax::Broken)
 
         location = Crystal::Location.new("", first[1].line, first[1].column)
-        uses = Syntax::LocalUses.of(tree, preview.text, new_name, location)
+        uses = Syntax::LocalUses.of(
+          Syntax::Unfolded.of(tree, preview.text, new_name).tree, preview.text, new_name, location
+        )
         return if uses.size == preview.places.size
 
         Rename::Refused.new("#{new_name} already means something else here")
@@ -66,12 +69,12 @@ module Heucristic
             return already("#{written} in #{variable.owner.name}")
           end
         end
-        family.types.each do |entry|
-          identity = renamed(entry.identity, family.type_form.written(new_name))
-          next if identity == entry.identity
+        family.types.map(&.identity).uniq!.each do |current|
+          identity = renamed(current, family.type_form.written(new_name))
+          next if identity == current
           return already(identity.name) if declared?(identity)
 
-          other = @references.hidden_by(entry.identity, identity)
+          other = @references.hidden_by(current, identity)
           next unless other
 
           if other == identity
@@ -99,7 +102,9 @@ module Heucristic
           tree = Syntax.parse(preview.text.source, "")
           return unparsed(new_name) if tree.is_a?(Syntax::Broken)
 
-          variables = Syntax::VariablePlaces.in(tree)
+          variables = Syntax::VariablePlaces.in(
+            Syntax::Unfolded.of(tree, preview.text, new_name).tree
+          )
           caught = preview.places.find do |spot, point|
             spot.form.method? && variables.includes?(point)
           end

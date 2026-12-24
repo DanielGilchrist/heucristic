@@ -21,6 +21,10 @@ module Heucristic
         path.names[0..segment]
       end
 
+      def syntax : Syntax::Named
+        Syntax::Named.new(named, path.global?)
+      end
+
       def location : Crystal::Location?
         start = path.location
         return unless start

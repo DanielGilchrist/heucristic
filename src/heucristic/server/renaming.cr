@@ -151,6 +151,11 @@ module Heucristic
           roots = Untyped::Roots.new(root, Array(String).new)
           found = @references.untyped_calls(family.defs) { |path| roots.owns?(path) }
           found.concat(@references.macro_arguments(family.defs) { |path| roots.owns?(path) })
+          variables = family.variables.map(&.name)
+          types = family.types.map(&.identity)
+          found.concat(@references.macro_mentions(family.defs, variables, types) do |path|
+            roots.owns?(path)
+          end)
           found.concat(@references.mentions_of(family.defs) { |path| roots.owns?(path) })
           found.concat(delegates(family, roots)).concat(doubtful).uniq! do |location|
             {location.uri, location.range.start.line, location.range.start.character}
@@ -191,11 +196,11 @@ module Heucristic
         end
         return NothingToRename.new if spots.empty?
 
+        unsure = @references.local_mentions(target, located)
         subject = Local.new(located.text, spots.dup)
         definition = target.context.def_node
-        return Plan.new(spots, Array(LSProtocol::Location).new, subject) unless definition
+        return Plan.new(spots, unsure, subject) unless definition
 
-        unsure = Array(LSProtocol::Location).new
         @references.declared_parameters(target, located).each do |declared|
           arguments = @references.of_argument(
             definition, located.path, target.name, declared, extent
@@ -293,10 +298,11 @@ module Heucristic
         & : String -> Document::Text?
       ) : Nil
         form = family.type_form
+        named = Array(Index::Entry).new.concat(family.types)
+        @references.of_names(named, extent).each do |location|
+          spots << RenameSpot.new(location, form)
+        end
         family.types.each do |entry|
-          @references.of_names([entry] of Index::Entry, extent).each do |location|
-            spots << RenameSpot.new(location, form)
-          end
           next unless extent.covers?(entry.path)
 
           location = @answerer.locate(entry)
