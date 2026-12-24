@@ -91,7 +91,7 @@ module Heucristic
           precedence = @receiver.macro_precedence(call, site.context)
           return Skip::MacroInvocation if precedence.undecided?
           if precedence.macro? || !method_named?(call.name, site.context)
-            return macro_call(call, macros, span, findings)
+            return macro_call(call, visible(macros, call, site.context), span, findings)
           end
         end
 
@@ -181,6 +181,25 @@ module Heucristic
         complaint = macros[0].complaint(call)
         findings << Finding.new(:macro_argument, complaint, span) if complaint
         nil
+      end
+
+      private def visible(
+        macros : Array(Index::MacroDef),
+        call : Crystal::Call,
+        context : Syntax::Context,
+      ) : Array(Index::MacroDef)
+        within = @receiver.of_call(call, context)
+        within = within.of if within.is_a?(Resolve::MetaRef)
+        levels = if within.is_a?(Resolve::TypeRef)
+                   @methods.levels(within.identity)
+                 else
+                   Array(Index::Identity).new
+                 end
+        levels += @methods.top_level_modules
+        macros.select do |entry|
+          owner = entry.owner
+          owner.is_a?(Index::TopLevel) || levels.includes?(owner)
+        end
       end
 
       private def method_named?(name : String, context : Syntax::Context) : Bool

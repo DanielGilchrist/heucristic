@@ -630,6 +630,7 @@ describe Heucristic::Check::Calls, "code whose receiver only the compiler knows"
     "test do\n  target\nend" => 0,
     "macro test(&block)\n  {{ block.body }}\nend\n\n" \
     "test do\n  target\nend" => 1,
+    "module Extra\n  macro build(kind)\n  end\nend\n\nbuild" => 0,
     "module Left\nend\n\nmodule Right\nend\n\nclass Shop\n  include Left\nend\n\n" \
     "def take(right : Right) : Nil\nend\n\n" \
     "def go(left : Left) : Nil\n  take(left)\nend" => 0,
@@ -645,6 +646,7 @@ describe Heucristic::Check::Calls, "code whose receiver only the compiler knows"
     "module Extra\n  def go : Nil\n    self.size\n  end\nend\n\n" \
     "class Shop\nend\n\n" \
     "class Below < Shop\n  include Extra\nend" => 1,
+    "macro build(kind)\nend\n\nbuild" => 1,
   }.each do |source, count|
     it "finds #{count} in #{source.inspect}" do
       found(source).size.should eq(count)
