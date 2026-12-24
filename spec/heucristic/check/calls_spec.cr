@@ -1041,6 +1041,44 @@ describe Heucristic::Check::Calls, "a restriction named like a type of an includ
   end
 end
 
+describe Heucristic::Check::Calls, "a call in a block a macro takes" do
+  source = <<-CR
+    class Object
+    end
+
+    class Reference < Object
+    end
+
+    class Routes
+      def socket : Nil
+      end
+    end
+
+    class Router
+      def draw(&) : Nil
+        with Routes.new yield
+      end
+    end
+
+    macro handing(&block)
+      Router.new.draw do
+        {{ block.body }}
+      end
+    end
+
+    macro pasting(&block)
+      {{ block.body }}
+    end
+
+    CR
+
+  {"handing" => 0, "pasting" => 1}.each do |name, count|
+    it "finds #{count} in the block of #{name} (crystal build)" do
+      found("#{source}\n#{name} do\n  socket\nend").size.should eq(count)
+    end
+  end
+end
+
 describe Heucristic::Check::Calls, "a union of a module that extends itself" do
   source = <<-CR
     class Object

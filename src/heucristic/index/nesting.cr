@@ -12,7 +12,7 @@ module Heucristic
       ABSTRACT  = /\babstract[ \t]+\z/
       COMMENT   = /#(?!\{)[^\n]*/
       STRING    = /"(?:\\.|[^"\\\n])*"/
-      CALLER    = /\A\s*(?:[A-Z][\w:]*\.)?([a-z_]\w*[?!]?)(?=[\s(])/
+      CALLER    = /\A\s*(?:[@\w:.?!]+\.)?([a-z_]\w*[?!]?)(?=[\s(])/
 
       def initialize : Nil
         @open = Array(Opener).new

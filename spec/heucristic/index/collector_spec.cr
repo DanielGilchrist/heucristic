@@ -611,6 +611,7 @@ describe Heucristic::Index::Collector, "macros and mixins" do
     {"a do block", "other(name) do\n{{ yield }}\nend", %w[other]},
     {"a do block after an expression", "other({{ name }}) do\n{{ yield }}\nend", %w[other]},
     {"a do block on a type's macro", "Some::Type.other do\n{{ yield }}\nend", %w[other]},
+    {"a do block on a value", "router.other {{ name }} do\n{{ yield }}\nend", %w[other]},
     {"a brace block", "other { {{ yield }} }", %w[other]},
     {"nested blocks", "outer do\ninner(1) do\n{{ yield }}\nend\nend", %w[outer inner]},
     {"the block itself", "other({{ name }}) {{ block }}", %w[other]},
