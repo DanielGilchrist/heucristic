@@ -713,7 +713,7 @@ module Heucristic
           visibility: visibility_of(node),
           private_path: @privacy.private_path(node),
           exit_call: traits.exit_call,
-          constructs: traits.constructs,
+          construction: traits.construction,
           captures_block: node.uses_block_arg?,
           reads: read_instance_var(node),
         )

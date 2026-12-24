@@ -980,7 +980,33 @@ module Heucristic
         return if @types.unapplied_generic?(instance)
 
         constructors = @methods.named_on(receiver, entry.name)
-        instance if constructors.all? { |candidate| builds?(candidate, receiver) }
+        reached = Array(Index::Def).new
+        pending = [entry]
+        while (candidate = pending.pop?)
+          next if reached.includes?(candidate)
+          return unless builds?(candidate, receiver)
+
+          reached << candidate
+          pending.concat(constructed_by(candidate, constructors))
+        end
+        instance
+      end
+
+      private def constructed_by(
+        entry : Index::Def,
+        constructors : Array(Index::Def),
+      ) : Array(Index::Def)
+        construction = entry.construction
+        case construction
+        in Index::Construction::Elsewhere  then return Array(Index::Def).new
+        in Index::Construction::ThroughAny then return constructors
+        in Index::Construction::Through
+          unknown = Unknown.new(:no_annotation, "an argument")
+          named = construction.names.map { |name| Binding.new(name, unknown) }
+          shape = Methods::CallShape.new(entry.name, construction.given, false, named: named)
+        end
+        accepting = constructors.select { |candidate| shape.accepts?(candidate) }
+        accepting.empty? ? constructors : accepting
       end
 
       private def builds?(entry : Index::Def, receiver : MetaRef) : Bool
@@ -988,7 +1014,7 @@ module Heucristic
 
         restriction = annotated(entry).return_type
         case restriction
-        in Index::Unrestricted             then entry.constructs
+        in Index::Unrestricted             then entry.constructs?
         in Syntax::TypeReader::Unsupported then false
         in Syntax::Type
           scope = owner_scope(entry, receiver)
@@ -1068,8 +1094,9 @@ module Heucristic
           end
           return read.asserted ? @narrowing.truthy(value) : value
         end
-        if entry.constructs && receiver.is_a?(MetaRef) && (built = always_built(receiver, entry))
-          return built
+        if entry.constructs? && receiver.is_a?(MetaRef)
+          built = always_built(receiver, entry)
+          return built if built
         end
 
         Unknown.new(

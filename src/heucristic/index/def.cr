@@ -6,6 +6,7 @@ require "./parameter"
 require "./signature"
 require "./receiver"
 require "./visibility"
+require "./construction"
 require "./instance_var_read"
 require "./shared_record"
 
@@ -30,7 +31,7 @@ module Heucristic
       visibility : Visibility = Visibility::Public,
       private_path : String? = nil,
       exit_call : String? = nil,
-      constructs : Bool = false,
+      construction : Construction::Kind = Construction::Elsewhere.new,
       captures_block : Bool = false,
       reads : InstanceVarRead? = nil,
       origin : DefOrigin = DefOrigin::Written do
@@ -130,6 +131,10 @@ module Heucristic
           (0...parameters.size).all? do |index|
             parameters[index].same_identity?(other.parameters[index])
           end
+      end
+
+      def constructs? : Bool
+        !construction.is_a?(Construction::Elsewhere)
       end
 
       def needs_splat? : Bool

@@ -1,5 +1,5 @@
 require "compiler/crystal/syntax"
-require "../syntax/well_known"
+require "./construction"
 
 module Heucristic
   module Index
@@ -8,7 +8,7 @@ module Heucristic
         with_yield : Bool,
         macro_body : Bool,
         exit_call : String?,
-        constructs : Bool
+        construction : Construction::Kind
 
       def self.of(node : Crystal::Def) : Traits
         visitor = new
@@ -17,7 +17,7 @@ module Heucristic
           visitor.with_yield?,
           visitor.macro_body?,
           exit_call(node.body),
-          !visitor.returns_early? && !visitor.macro_body? && constructs?(node),
+          visitor.construction(node),
         )
       end
 
@@ -28,24 +28,7 @@ module Heucristic
         last.name
       end
 
-      def self.constructs?(node : Crystal::Def) : Bool
-        return false unless node.receiver && Syntax::WellKnown::New.named?(node.name)
-
-        last = last_of(node.body)
-        return false unless last.is_a?(Crystal::Call) && last.block.nil?
-
-        obj = last.obj
-        if obj.is_a?(Crystal::Var)
-          return Syntax::WellKnown::SelfName.named?(obj.name) &&
-            Syntax::WellKnown::New.named?(last.name)
-        end
-
-        obj.nil? && (
-          Syntax::WellKnown::New.named?(last.name) || Syntax::WellKnown::Super.named?(last.name)
-        )
-      end
-
-      private def self.last_of(body : Crystal::ASTNode) : Crystal::ASTNode?
+      def self.last_of(body : Crystal::ASTNode) : Crystal::ASTNode?
         body.is_a?(Crystal::Expressions) ? body.expressions.last? : body
       end
 
@@ -57,6 +40,12 @@ module Heucristic
         @with_yield = false
         @macro_body = false
         @returns_early = false
+      end
+
+      def construction(node : Crystal::Def) : Construction::Kind
+        return Construction::Elsewhere.new if returns_early? || macro_body?
+
+        Construction.of(node, BodyTraits.last_of(node.body))
       end
 
       def visit(node : Crystal::Return) : Bool
