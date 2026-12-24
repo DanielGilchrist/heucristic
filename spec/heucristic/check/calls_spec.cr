@@ -631,6 +631,8 @@ describe Heucristic::Check::Calls, "code whose receiver only the compiler knows"
     "macro test(&block)\n  {{ block.body }}\nend\n\n" \
     "test do\n  target\nend" => 1,
     "module Extra\n  macro build(kind)\n  end\nend\n\nbuild" => 0,
+    "module Extra\n  def go : Nil\n  end\nend\n\n" \
+    "extend Extra\ngo\nnope" => 1,
     "module Left\nend\n\nmodule Right\nend\n\nclass Shop\n  include Left\nend\n\n" \
     "def take(right : Right) : Nil\nend\n\n" \
     "def go(left : Left) : Nil\n  take(left)\nend" => 0,

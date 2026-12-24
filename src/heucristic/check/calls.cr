@@ -389,7 +389,6 @@ module Heucristic
       private def mixed_in(name : String) : Array(Index::Def)
         found = Array(Index::Def).new
         @workspace.mixins_of(Index::TopLevel.new).each do |mixin|
-          next unless mixin.kind.include?
           target = mixin.target
           next unless target.is_a?(Syntax::Type)
 
