@@ -456,6 +456,37 @@ describe Heucristic::Check::Calls, "the question methods of a flags enum" do
   end
 end
 
+describe Heucristic::Check::Calls, "a union argument" do
+  source = <<-CR
+    struct Nil
+    end
+
+    class Page
+      def like?(other : Page) : Bool
+      end
+
+      def like?(other : Nil) : Bool
+      end
+    end
+
+    class Reader
+      @other : Page | Nil = nil
+      @wrong : Page | Bool = false
+
+      def go(page : Page) : Nil
+        page.like?(@other)
+        page.like?(@wrong)
+      end
+    end
+    CR
+
+  it "splits its members between overloads (crystal build: only the second call fails)" do
+    found(source).map(&.message.lines.first).should eq([
+      "no overload matches 'Page#like?' with type Page | Bool",
+    ])
+  end
+end
+
 private RETURNED = <<-CR
   struct Value < Object
   end
@@ -485,6 +516,23 @@ describe Heucristic::Check::Calls, "a method that never returns part of its decl
   }.each do |source, count|
     it "finds #{count} in #{source.inspect} (crystal build)" do
       found(RETURNED + source).size.should eq(count)
+    end
+  end
+end
+
+describe Heucristic::Check::Calls, "a call with more combinations of types than are tried" do
+  types = Array.new(5) { |index| "class T#{index}\nend\n" }.join
+  union = Array.new(5) { |index| "T#{index}" }.join(" | ")
+
+  { {1, 1}, {2, 1}, {3, 0} }.each do |arguments, count|
+    it "finds #{count} with #{arguments} arguments of 5 types" do
+      wanted = Array.new(arguments) { |index| "a#{index} : Shop" }.join(", ")
+      given = Array.new(arguments) { |index| "  @b#{index} : #{union} = T0.new\n" }.join
+      passed = Array.new(arguments) { |index| "@b#{index}" }.join(", ")
+      source = "#{types}class Shop\nend\n\ndef take(#{wanted}) : Nil\nend\n\n" \
+               "def take(#{wanted.gsub("Shop", "T0")}) : Nil\nend\n\n" \
+               "class Reader\n#{given}\n  def go : Nil\n    take(#{passed})\n  end\nend"
+      found(source).size.should eq(count)
     end
   end
 end

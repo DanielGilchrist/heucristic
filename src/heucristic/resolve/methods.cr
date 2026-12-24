@@ -16,7 +16,8 @@ require "./strictness"
 module Heucristic
   module Resolve
     class Methods
-      LEAF_LIMIT = 64
+      LEAF_LIMIT  = 64
+      SPLIT_LIMIT = 64
 
       record Rejected, index : Int32, expected : Resolution, actual : Resolved
 
@@ -419,6 +420,24 @@ module Heucristic
           return Rejected.new(index, expected, argument)
         end
         nil
+      end
+
+      def shared_between?(entries : Array(Index::Def), call : CallShape) : Bool
+        combinations = 1
+        choices = call.types.map do |type|
+          members = UnionRef.members_of(type)
+          combinations *= members.size
+          return true if combinations > SPLIT_LIMIT
+
+          members
+        end
+        return false if combinations == 1
+
+        Indexable.each_cartesian(choices) do |types|
+          split = call.with_types(types)
+          return false if entries.all? { |entry| rejected_argument(entry, split, :check) }
+        end
+        true
       end
 
       def lookup(receiver : Resolution, call : CallShape) : Array(Index::Def)

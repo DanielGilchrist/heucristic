@@ -547,6 +547,7 @@ module Heucristic
 
           rejections << rejected
         end
+        return if fitting.size > 1 && @methods.shared_between?(fitting, shape)
 
         qualified = fitting[0].qualified
         message = String.build do |io|
