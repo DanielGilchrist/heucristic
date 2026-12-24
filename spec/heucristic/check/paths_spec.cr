@@ -76,6 +76,22 @@ describe Heucristic::Check::Paths, "a name the compiler never looks up" do
   end
 end
 
+describe Heucristic::Check::Paths, "a name looked up before a nearer module exists" do
+  held = "module Clear\n  alias Any = PG::Numeric\n  class Held < Box(Any)\n  end\nend\n\n"
+  nearer = "module Clear\n  module PG\n  end\nend\n"
+
+  {
+    "module PG\n  class Numeric\n  end\nend\n\n" => 0,
+    "module PG\nend\n\n"                         => 1,
+    ""                                           => 1,
+  }.each do |outer, count|
+    it "finds #{count} with #{outer.inspect} outside (crystal build)" do
+      source = "class Object\nend\n\nclass Reference < Object\nend\n\nclass Box(T)\nend\n\n"
+      undefined_constants(source + outer + held + nearer).size.should eq(count)
+    end
+  end
+end
+
 describe Heucristic::Check::Paths, "an abstract method" do
   {
     "abstract def one(value : Missing) : Object"       => 0,

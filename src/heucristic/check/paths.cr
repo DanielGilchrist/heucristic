@@ -63,11 +63,20 @@ module Heucristic
 
         head = @types.locate_any(Syntax::Named.new(path.names[0...-1], path.global?), scope)
         return false if head.is_a?(Resolve::Unknown)
-        return false if @workspace.lib?(head)
+        return false if @workspace.lib?(head) || further_out?(path, scope)
 
         @settled.namespace?(head)
       end
 
+      private def further_out?(path : Crystal::Path, scope : Resolve::Scope) : Bool
+        return false if path.global?
+
+        heads = @types.candidates(Syntax::Named.new(path.names[0, 1], false), scope)
+        heads.any? do |head|
+          names = head.name.split("::") + path.names[1..]
+          !@types.locate_any(Syntax::Named.new(names, true), scope).is_a?(Resolve::Unknown)
+        end
+      end
 
       private def abstract_parameter?(context : Syntax::Context) : Bool
         definition = context.def_node
