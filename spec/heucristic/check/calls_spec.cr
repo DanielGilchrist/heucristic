@@ -487,6 +487,30 @@ describe Heucristic::Check::Calls, "a union argument" do
   end
 end
 
+describe Heucristic::Check::Calls, "a class typed as a module's class" do
+  source = <<-CR
+    module Mark
+    end
+
+    class Marked
+      include Mark
+
+      def initialize(@size : Int32)
+      end
+    end
+
+    def build(type : Mark.class)
+      type.new(1)
+    end
+
+    Mark.nope
+    CR
+
+  it "leaves the call to the classes that include it (crystal build: only nope fails)" do
+    found(source).map(&.message).should eq(["undefined method 'nope' for Mark.class"])
+  end
+end
+
 private RETURNED = <<-CR
   struct Value < Object
   end

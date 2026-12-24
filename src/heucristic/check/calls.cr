@@ -374,6 +374,9 @@ module Heucristic
         context : Syntax::Context,
       ) : Array(Index::Def) | Skip | Virtual
         return Skip::TypeUnsettled unless @settled.type?(type)
+        if receiver.is_a?(Resolve::MetaRef) && @workspace.module?(type)
+          return Skip::TypeHasSubclasses if Resolve::ClassReach.of(call.obj).subclasses?
+        end
         return virtual_definitions(receiver, type, call, context) if @settled.extended?(type)
 
         defs = @methods.named_on(receiver, call.name, context.path)
