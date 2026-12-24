@@ -1,9 +1,11 @@
 require "lsprotocol"
 require "../index/workspace"
 require "../index/entry"
+require "../resolve/methods"
 require "../resolve/types"
 require "../resolve/receiver"
 require "../syntax/target"
+require "../syntax/field_macro"
 require "../syntax/local_uses"
 require "../syntax/method_mentions"
 require "../syntax/parameter_name"
@@ -36,6 +38,7 @@ module Heucristic
       def initialize(
         @workspace : Index::Workspace,
         @types : Resolve::Types,
+        @methods : Resolve::Methods,
         @receiver : Resolve::Receiver,
       ) : Nil
       end
@@ -59,6 +62,7 @@ module Heucristic
 
             add(found, use.sites, use.call.name_location, name.size)
           end
+          fields(entries, name, extent, found)
         end
         found
       end
@@ -89,6 +93,25 @@ module Heucristic
           end
         end
         found.uniq!
+      end
+
+      def macro_arguments(
+        entries : Array(Index::Def),
+        & : String -> Bool
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
+        entries.map(&.name).uniq!.each do |name|
+          @workspace.call_uses(name).each do |use|
+            next unless use.context.def_node.nil? && use.call.obj.nil?
+
+            parent = use.context.ancestors[-2]?
+            next unless parent.is_a?(Crystal::Call) && parent.args.any?(&.same?(use.call))
+            next unless @workspace.macros(parent.name).any? { |entry| yield entry.path }
+
+            add(found, use.sites, use.call.name_location, name.size)
+          end
+        end
+        found
       end
 
       def mentions_of(
@@ -161,7 +184,8 @@ module Heucristic
         end
         @workspace.path_uses(renamed.last).each do |use|
           scope = Resolve::Scope.of(use.context)
-          current = @types.locate_any(Syntax::Named.new(use.named, use.path.global?), scope)
+          named = Syntax::Named.new(use.named, use.path.global?)
+          current = @types.locate_at(named, use.path, use.context)
           next if current.is_a?(Resolve::Unknown)
 
           return current if nearest(use.named, use, scope, renamed) == renamed
@@ -299,6 +323,35 @@ module Heucristic
 
       def owners_sharing(name : String, owner : Index::Identity) : Set(Index::Identity)
         sharing(name, owner, mentions(name, Everywhere.new))
+      end
+
+      private def fields(
+        entries : Array(Index::Def),
+        name : String,
+        extent : Extent,
+        found : Array(LSProtocol::Location),
+      ) : Nil
+        Syntax::FieldMacro::NAMES.each do |macro_name|
+          @workspace.call_uses(macro_name).each do |use|
+            next unless extent.covers?(use.sites.path) && reads?(use, name, entries)
+
+            Syntax::FieldMacro.fields(use.call, name).each do |start|
+              location = Crystal::Location.new(use.sites.path, start.line, start.column)
+              add(found, use.sites, location, name.size)
+            end
+          end
+        end
+      end
+
+      private def reads?(
+        use : Index::CallUse,
+        name : String,
+        entries : Array(Index::Def),
+      ) : Bool
+        owner = use.context.owner
+        return false unless owner.is_a?(Index::Identity)
+
+        @methods.readers(owner, name).any? { |entry| among?(entry, entries) }
       end
 
       private def nearest(
@@ -447,8 +500,8 @@ module Heucristic
       end
 
       private def names?(use : Index::PathUse, identity : Index::Identity) : Bool
-        scope = Resolve::Scope.of(use.context)
-        located = @types.locate_any(Syntax::Named.new(use.named, use.path.global?), scope)
+        named = Syntax::Named.new(use.named, use.path.global?)
+        located = @types.locate_at(named, use.path, use.context)
         located == identity
       end
 

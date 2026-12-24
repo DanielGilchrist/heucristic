@@ -105,6 +105,13 @@ module Heucristic
           return receiver.copy_with(detail: detail)
         end
 
+        if call.name == "[]" && receiver.is_a?(MetaRef)
+          member_of = receiver.of
+          if member_of.is_a?(TypeRef) && @types.enum?(member_of.identity)
+            return @target.choose(own, [member_of] of Resolution)
+          end
+        end
+
         shape = unconverted(call, @receiver.shape_of(call, context))
         found = @receiver.implementations(receiver, shape)
         if found.empty?

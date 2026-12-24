@@ -62,4 +62,11 @@ describe Heucristic::Server::Unsure do
       "src/a.cr:7, src/a.cr:8, src/a.cr:3",
     ])
   end
+
+  it "lists a bare name given to one of the project's macros" do
+    text = "macro show(name)\nend\n\nclass Drink\n  show price\nend\n"
+    warnings({"src/a.cr" => text}).should eq([
+      "1 place left unchanged that may need the new name too: src/a.cr:5",
+    ])
+  end
 end

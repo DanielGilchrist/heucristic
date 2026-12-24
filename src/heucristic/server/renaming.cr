@@ -11,6 +11,7 @@ require "./clashes"
 require "./extent"
 require "./located"
 require "./member_symbols"
+require "./place"
 require "./references"
 require "./rename"
 require "./rename_family"
@@ -109,6 +110,8 @@ module Heucristic
         family.variables.each { |variable| spots.concat(variable(variable, extent, doubtful)) }
         unsure = unsure(family, extent, root, doubtful)
         symbols(family, extent, root, spots, unsure)
+        edited = spots.map { |spot| Place.of(spot.location) }.to_set
+        unsure.reject! { |location| edited.includes?(Place.of(location)) }
         spots.empty? ? NothingToRename.new : Plan.new(spots, unsure, family)
       end
 
@@ -147,6 +150,7 @@ module Heucristic
         in Everywhere
           roots = Untyped::Roots.new(root, Array(String).new)
           found = @references.untyped_calls(family.defs) { |path| roots.owns?(path) }
+          found.concat(@references.macro_arguments(family.defs) { |path| roots.owns?(path) })
           found.concat(@references.mentions_of(family.defs) { |path| roots.owns?(path) })
           found.concat(delegates(family, roots)).concat(doubtful).uniq! do |location|
             {location.uri, location.range.start.line, location.range.start.character}

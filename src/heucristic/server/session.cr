@@ -102,7 +102,7 @@ module Heucristic
         @receiver = Resolve::Receiver.new(@workspace, @shims, @types, @methods)
         @caches = ResolverCaches.new(@types, @methods, @receiver)
         @macros = MacroState.new(events, @transport, @workspace, @shims, @methods, @caches)
-        @references = References.new(@workspace, @types, @receiver)
+        @references = References.new(@workspace, @types, @methods, @receiver)
         @hints = ParameterHint.new(@workspace, @types, @receiver, @references)
         @sources = SourcePaths.new
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)

@@ -18,6 +18,7 @@ require "../syntax"
 require "../resolve/implemented"
 require "../syntax/parameter_name"
 require "../syntax/name_start"
+require "../syntax/field_macro"
 require "../syntax/target"
 require "./answer"
 require "./macro_lookup"
@@ -191,6 +192,12 @@ module Heucristic
 
       private def answer_call(target : Syntax::OnCall, root : String) : Answer
         call = target.node
+        owner = target.context.owner
+        if owner.is_a?(Index::Identity) && Syntax::FieldMacro.field?(call, target.context)
+          readers = Array(Index::Entry).new.concat(@methods.readers(owner, call.name))
+          return Answer.of(readers) unless readers.empty?
+        end
+
         enclosing = target.context.ancestors[0...-1]
         macro_call = Index::MacroCall.enclosing(enclosing, @workspace)
         if macro_call && call.obj.nil? && statement_of?(macro_call, enclosing)
@@ -284,9 +291,8 @@ module Heucristic
       private def answer_path(target : Syntax::OnPath, root : String) : Answer
         node = target.node
         context = target.context
-        scope = Resolve::Scope.of(context)
         names = node.names[0, target.segment + 1]
-        located = @types.locate_any(Syntax::Named.new(names, node.global?), scope)
+        located = @types.locate_at(Syntax::Named.new(names, node.global?), node, context)
         return Answer.note(located.to_s) if located.is_a?(Resolve::Unknown)
 
         entries = Array(Index::Entry).new

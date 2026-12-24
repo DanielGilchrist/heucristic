@@ -497,6 +497,17 @@ module Heucristic
         end
       end
 
+      def readers(owner : Index::Identity, name : String) : Array(Index::Def)
+        found = Array(Index::Def).new
+        levels(owner).each do |level|
+          @workspace.each_named(name, level) do |entry|
+            found << entry if entry.receiver.instance? && entry.arity.accepts?(0)
+          end
+          return found unless found.empty?
+        end
+        found
+      end
+
       def levels(type : Index::Identity) : Array(Index::Identity)
         @levels[type] ||= compute_levels(type)
       end

@@ -25,7 +25,7 @@ module Score
         origins : Hash(String, Heucristic::Index::MacroSite),
         root : String,
       ) : Inquiry
-        references = Heucristic::Server::References.new(workspace, types, receiver)
+        references = Heucristic::Server::References.new(workspace, types, methods, receiver)
         hints = Heucristic::Server::ParameterHint.new(workspace, types, receiver, references)
         answerer = Heucristic::Server::Answerer.new(
           workspace, types, methods, receiver, hints, OriginLookup.new(origins),

@@ -1,5 +1,6 @@
 require "../index/workspace"
 require "../index/restriction"
+require "../syntax/enum_call"
 require "./resolution"
 require "./scope"
 require "./builtins"
@@ -88,6 +89,27 @@ module Heucristic
 
       def locate_any(path : Syntax::Named, scope : Scope) : Index::Identity | Unknown
         locate(path, scope, :any)
+      end
+
+      def locate_at(
+        named : Syntax::Named,
+        node : Crystal::Path,
+        context : Syntax::Context,
+      ) : Index::Identity | Unknown
+        scope = Scope.of(context)
+        receiver = Syntax::EnumCall.receiver_of(node, context)
+        if receiver
+          owner = locate_any(Syntax::Named.new(receiver.names, receiver.global?), scope)
+          if owner.is_a?(Index::Identity) && @workspace.enum?(owner)
+            member = child_of(owner, named.names[0], :any)
+            return member if member
+          end
+        end
+        locate_any(named, scope)
+      end
+
+      def enum?(identity : Index::Identity) : Bool
+        @workspace.enum?(identity)
       end
 
       def declared?(identity : Index::Identity) : Bool
