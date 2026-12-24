@@ -99,9 +99,14 @@ module Heucristic
           owner = target.context.owner
           family.add_variable(assigned, owner) if owner.is_a?(Index::Identity)
         end
-        join_calls(family) if extent.is_a?(Everywhere)
         refused = refusal(family, entries, root)
         return refused if refused
+
+        if extent.is_a?(Everywhere)
+          join_calls(family)
+          refused = refusal(family, entries, root)
+          return refused if refused
+        end
 
         spots = Array(RenameSpot).new
         doubtful = Array(LSProtocol::Location).new
