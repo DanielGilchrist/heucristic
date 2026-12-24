@@ -47,7 +47,11 @@ module Heucristic
       end
     end
 
-    record InstanceVarVisit, name : String
+    record InstanceVarVisit, owner : Index::Identity, name : String do
+      def cycle : Unknown
+        Unknown.new(:cycle, "#{owner} #{name}")
+      end
+    end
 
     record IncluderVisit, owner : Index::Identity
 

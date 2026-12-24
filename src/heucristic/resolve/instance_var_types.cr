@@ -11,6 +11,7 @@ require "./resolution"
 require "./scope"
 require "./typer"
 require "./not_declared"
+require "./open_variables"
 require "./types"
 require "./unions"
 require "./visit"
@@ -26,6 +27,7 @@ module Heucristic
         @unions : Unions,
         @typer : Typer,
       ) : Nil
+        @open = OpenVariables.new
       end
 
       def of(name : String, context : Syntax::Context, visiting : Array(Visit)) : Resolution
@@ -103,7 +105,10 @@ module Heucristic
 
         from_includers = includers(name, owner, visiting)
         return from_includers if from_includers
-        return guessed(guesses, visiting + [InstanceVarVisit.new(name)]) unless guesses.empty?
+        unless guesses.empty?
+          key = OpenVariables::Key.new(InstanceVarVisit.new(owner, name), within)
+          return @open.type(key, OpenVariables.kept(visiting)) { |inner| guessed(guesses, inner) }
+        end
 
         Unknown.new(
           :no_annotation, "#{name} is never declared or assigned an evident type in #{owner}"
@@ -280,7 +285,7 @@ module Heucristic
       ) : Resolution?
         return unless @workspace.module?(owner)
         visit = IncluderVisit.new(owner)
-        return if visiting.includes?(visit)
+        return if @open.cut?(visit, OpenVariables.kept(visiting))
 
         found = Array(Resolution).new
         @workspace.each_mixin do |mixin|
