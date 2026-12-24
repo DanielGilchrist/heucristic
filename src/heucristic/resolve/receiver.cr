@@ -2408,7 +2408,7 @@ module Heucristic
         frame : Frame,
       ) : Resolution
         key = variable_key(name, frame.context)
-        bound = seeded(frame.locals, name, current)
+        bound = seeded(frame.locals, name, current, Binding.at_step(step.within))
         seeded_frame = frame.at(step.within).visited(key).with_locals(bound)
         typed = value_type(step.value, frame.locals) ||
                 remember_value(step.value, type_of(step.value, seeded_frame), frame.locals)
@@ -2570,7 +2570,7 @@ module Heucristic
         key = variable_key(name, frame.context)
         values = Array(Resolution).new(step.values.size + 1)
         values << current unless step.definite
-        bound = seeded(frame.locals, name, current)
+        bound = seeded(frame.locals, name, current, Binding.at_step(step.within))
         seeded_frame = frame.visited(key).with_locals(bound)
         step.values.each do |item|
           inner = seeded_frame.at(step.within + item.path)
@@ -2601,7 +2601,7 @@ module Heucristic
         frame : Frame,
       ) : Resolution
         key = variable_key(name, frame.context)
-        bound = seeded(frame.locals, name, current)
+        bound = seeded(frame.locals, name, current, Binding.at_step(step.within))
         seeded_frame = frame.at(step.within).visited(key).with_locals(bound)
         typed = value_type(step.value, frame.locals) ||
                 remember_value(step.value, type_of(step.value, seeded_frame), frame.locals)
