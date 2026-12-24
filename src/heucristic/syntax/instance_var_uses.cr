@@ -1,41 +1,62 @@
 require "compiler/crystal/syntax"
 require "../index/owner"
 require "./scoped"
+require "./variable_use"
 
 module Heucristic
   module Syntax
     class InstanceVarUses < Scoped
-      getter locations : Array(Crystal::Location)
+      record Owned, owner : Index::Identity, use : VariableUse
+
+      getter found : Array(Owned)
 
       def self.of(
         tree : Crystal::ASTNode,
         path : String?,
         name : String,
-        owner : Index::Identity,
         version : CrystalVersion::Detected,
-      ) : Array(Crystal::Location)
-        finder = new(path, name, owner, version)
+      ) : Array(Owned)
+        finder = new(path, name, version)
         tree.accept(finder)
-        finder.locations
+        finder.found
       end
 
-      def initialize(
-        path : String?,
-        @name : String,
-        @owner : Index::Identity,
-        version : CrystalVersion::Detected,
-      ) : Nil
+      def initialize(path : String?, @name : String, version : CrystalVersion::Detected) : Nil
         super(path, version)
-        @locations = Array(Crystal::Location).new
+        @found = Array(Owned).new
+        @accesses = Hash(UInt64, Access).new
       end
 
-      def visit(node : Crystal::TypeDeclaration) : Bool
-        false
+      def visit(node : Crystal::TypeDeclaration | Crystal::UninitializedVar) : Bool
+        @accesses[node.var.object_id] = :declaration
+        super
+      end
+
+      def visit(node : Crystal::Assign | Crystal::OpAssign) : Bool
+        @accesses[node.target.object_id] = :write
+        super
+      end
+
+      def visit(node : Crystal::MultiAssign) : Bool
+        node.targets.each do |target|
+          target = target.exp if target.is_a?(Crystal::Splat)
+          @accesses[target.object_id] = :write
+        end
+        super
+      end
+
+      def visit(node : Crystal::Out) : Bool
+        @accesses[node.exp.object_id] = :write
+        super
       end
 
       def visit(node : Crystal::InstanceVar | Crystal::ClassVar) : Bool
+        owner = context.owner if node.name == @name
         location = node.location
-        @locations << location if location && node.name == @name && context.owner == @owner
+        if location && owner.is_a?(Index::Identity)
+          access = @accesses.fetch(node.object_id, Access::Read)
+          @found << Owned.new(owner, VariableUse.new(location, access))
+        end
         true
       end
     end

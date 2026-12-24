@@ -1,4 +1,5 @@
 require "../../spec_helper"
+require "../../support/renamed"
 
 private SOURCE = <<-CR
   module Shop
@@ -25,36 +26,23 @@ private SOURCE = <<-CR
   end
   CR
 
-private def renamed(text : String, inside : String, name : String) : String
-  line = SOURCE.lines.index!(&.includes?(text))
-  character = SOURCE.lines[line].index!(inside)
-  lines = SOURCE.lines
-  with_document(SOURCE) do |client|
-    edits = client.rename(DOCUMENT_URI, line, character, name).result.try(&.as_h?)
-    next unless edits
-
-    edits["changes"].as_h.first_value.as_a.reverse_each do |edit|
-      row = edit["range"]["start"]["line"].as_i
-      from = edit["range"]["start"]["character"].as_i
-      to = edit["range"]["end"]["character"].as_i
-      lines[row] = lines[row][0, from] + edit["newText"].as_s + lines[row][to..]
-    end
-  end
-  lines.join('\n')
+private def through(text : String, inside : String, name : String) : String
+  at = SOURCE.index!(inside, SOURCE.index!(text))
+  renamed(SOURCE.insert(at, '‸'), name)
 end
 
 describe Heucristic::Server::Loop, "renaming a type inside a path" do
   it "renames a module wherever a path goes through it" do
     expected = SOURCE.gsub("Shop", "Store").sub("  module Store\n", "  module Shop\n")
-    renamed("module Shop", "Shop", "Store").should eq(expected)
-    renamed("puts Shop", "Shop", "Store").should eq(expected)
-    renamed("class Shop::Order", "Shop", "Store").should eq(expected)
+    through("module Shop", "Shop", "Store").should eq(expected)
+    through("puts Shop", "Shop", "Store").should eq(expected)
+    through("class Shop::Order", "Shop", "Store").should eq(expected)
   end
 
   it "renames a class in the middle of a path" do
     expected = SOURCE.gsub("Item", "Thing")
-    renamed("class Item", "Item", "Thing").should eq(expected)
-    renamed("puts Shop", "Item", "Thing").should eq(expected)
+    through("class Item", "Item", "Thing").should eq(expected)
+    through("puts Shop", "Item", "Thing").should eq(expected)
   end
 
   it "forgets every segment of a path once the text changes" do

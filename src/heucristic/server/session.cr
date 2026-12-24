@@ -40,6 +40,7 @@ require "./symbols"
 require "./completion"
 require "./signatures"
 require "./rename"
+require "./renaming"
 require "../index/sites"
 require "./compiler_state"
 require "./linter"
@@ -103,6 +104,9 @@ module Heucristic
         @hints = ParameterHint.new(@workspace, @types, @receiver, @references)
         @sources = SourcePaths.new
         @answerer = Answerer.new(@workspace, @types, @methods, @receiver, @hints, @macros, @sources)
+        @renaming = Renaming.new(
+          @workspace, @types, @methods, @references, @answerer, @sources
+        )
         @implementations = Implementations.new(@workspace, @methods)
         @type_definitions = TypeDefinitions.new(@workspace, @types, @methods, @receiver)
         @symbols = Symbols.new(@workspace)
@@ -114,7 +118,6 @@ module Heucristic
         @watched = WatchedFiles.new(@workspace, @receiver, @caches)
         @watch_queue = WatchQueue.new
         @watching = false
-        @rename = Rename.new
         @index_stdlib = true
         @untyped = UntypedWarnings::Off
         @progress = Progress.new(@transport, false)
@@ -524,36 +527,26 @@ module Heucristic
         params : LSProtocol::RenameParams,
         located : Located,
       ) : Outcome
-        target = located.target
-        answer = answer_of(located)
-        declared = answer.entries.reject { |entry| Index::MacroTarget.generated?(entry.path) }
-        if declared.empty? && !answer.entries.empty?
-          reason = "a macro-generated def cannot be renamed"
-          return error(id, Protocol::Encoder::INVALID_REQUEST, reason)
+        spots = rename_spots(located, Everywhere.new)
+        if spots.is_a?(Rename::Refused)
+          return error(id, Protocol::Encoder::INVALID_REQUEST, spots.reason)
         end
+        return reply(id, nil) if spots.empty?
 
-        locations = uses_of(located, Answer.of(declared))
-        if target.is_a?(Syntax::OnVar) && declared.empty?
-          local_uses(target, located).each do |use|
-            next unless use.access.parameter?
-
-            locations.concat(@references.of_argument(target, use.location))
-          end
-        end
-        declared.each { |entry| @answerer.locate(entry).try { |location| locations << location } }
-        return reply(id, nil) if locations.empty?
-
-        edit = @rename.edits(
-          locations,
-          params.new_name,
-          answer.entries.any?(Index::InstanceVar) || target.is_a?(Syntax::OnInstanceVar),
-          answer.entries.any?(Index::Namespace) || target.is_a?(Syntax::OnPath),
-        ) { |file| @documents.text(file) }
-        if edit.is_a?(Rename::Invalid)
+        edit = Rename.edits(spots, params.new_name)
+        if edit.is_a?(Rename::Refused)
           return error(id, Protocol::Encoder::INVALID_REQUEST, edit.reason)
         end
 
         reply(id, edit)
+      end
+
+      private def rename_spots(
+        located : Located,
+        extent : Extent,
+      ) : Array(RenameSpot) | Rename::Refused
+        entries = answer_of(located).entries
+        @renaming.of(located, entries, @root, extent) { |file| @documents.text(file) }
       end
 
       private def completion(request : Protocol::Request) : Outcome
@@ -646,11 +639,10 @@ module Heucristic
       ) : Outcome
         target = located.target
         answer = answer_of(located)
-        locations = uses_of(located, answer)
+        locations = uses_of(located, answer, Everywhere.new)
         if target.is_a?(Syntax::OnVar) && !params.context.include_declaration
-          parameters = local_uses(target, located).select(&.access.parameter?)
-          declared = parameters.compact_map { |use| local_location(use, target, located) }
-          places = declared.map { |location| Place.of(location) }
+          declared = @references.of_local(target, located).select(&.access.declaration?)
+          places = declared.map { |use| Place.of(use.location) }
           locations.reject! { |location| places.includes?(Place.of(location)) }
         end
         if params.context.include_declaration
@@ -664,42 +656,29 @@ module Heucristic
         reply(id, locations.empty? ? nil : locations.uniq { |location| Place.of(location) })
       end
 
-      private def uses_of(located : Located, answer : Answer) : Array(LSProtocol::Location)
+      private def uses_of(
+        located : Located,
+        answer : Answer,
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
         target = located.target
         case target
         in Syntax::OnDef, Syntax::OnCall, Syntax::OnPath, Syntax::OnAutocast
-          @references.of_entries(answer.entries)
+          @references.of_entries(answer.entries, extent)
         in Syntax::OnVar
           unless answer.entries.empty?
-            return @references.of_entries(answer.entries)
+            return @references.of_entries(answer.entries, extent)
           end
 
-          local_uses(target, located).compact_map do |use|
-            local_location(use, target, located)
-          end
+          @references.of_local(target, located).map(&.location)
         in Syntax::OnInstanceVar
           owner = target.context.owner
           return Array(LSProtocol::Location).new unless owner.is_a?(Index::Identity)
 
-          @references.of_instance_var(target.name, owner)
+          @references.assigned_or_read(target.name, owner, extent)
         in Syntax::OnLiteral, Syntax::OnRequire
           Array(LSProtocol::Location).new
         end
-      end
-
-      private def local_uses(target : Syntax::OnVar, located : Located) : Array(Syntax::LocalUse)
-        @references.of_local(target, located.tree, located.text)
-      end
-
-      private def local_location(
-        use : Syntax::LocalUse,
-        target : Syntax::OnVar,
-        located : Located,
-      ) : LSProtocol::Location?
-        span = located.text.span_at(use.location, target.name.size)
-        return unless span
-
-        LSProtocol::Location.new(range: span.to_range, uri: URI.parse(located.uri))
       end
 
       private def hover(request : Protocol::Request) : Outcome

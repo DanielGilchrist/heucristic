@@ -7,6 +7,9 @@ require "../syntax/target"
 require "../syntax/local_uses"
 require "../syntax/well_known"
 require "../syntax/instance_var_uses"
+require "./extent"
+require "./located"
+require "./placed_use"
 require "./uri"
 require "./reach"
 
@@ -22,19 +25,22 @@ module Heucristic
       ) : Nil
       end
 
-      def of_entries(entries : Array(Index::Entry)) : Array(LSProtocol::Location)
-        found = of_defs(entries.select(Index::Def))
-        found.concat(of_names(entries))
+      def of_entries(
+        entries : Array(Index::Entry),
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
+        found = of_defs(entries.select(Index::Def), extent)
+        found.concat(of_names(entries, extent))
         variables = entries.select(Index::InstanceVar).map { |entry| {entry.name, entry.owner} }
-        variables.uniq!.each { |name, owner| found.concat(of_instance_var(name, owner)) }
+        variables.uniq!.each { |name, owner| found.concat(assigned_or_read(name, owner, extent)) }
         found
       end
 
-      def of_defs(entries : Array(Index::Def)) : Array(LSProtocol::Location)
+      def of_defs(entries : Array(Index::Def), extent : Extent) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
         entries.map(&.name).uniq!.each do |name|
           @workspace.call_uses(name).each do |use|
-            next unless reach(use, entries).reaches?
+            next unless extent.covers?(use.sites.path) && reach(use, entries).reaches?
 
             add(found, use.sites, use.call.name_location, name.size)
           end
@@ -59,13 +65,16 @@ module Heucristic
         Callers.new(found, untyped, false)
       end
 
-      def of_names(entries : Array(Index::Entry)) : Array(LSProtocol::Location)
+      def of_names(
+        entries : Array(Index::Entry),
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
         qualified = entries.compact_map { |entry| qualified_name(entry) }.uniq!
         qualified.each do |identity|
           last = identity.last
           @workspace.path_uses(last).each do |use|
-            next unless names?(use, identity)
+            next unless extent.covers?(use.sites.path) && names?(use, identity)
 
             add(found, use.sites, use.location, use.name.size)
           end
@@ -73,53 +82,150 @@ module Heucristic
         found
       end
 
-      def of_local(
-        target : Syntax::OnVar,
-        tree : Crystal::ASTNode,
-        text : Document::Text,
-      ) : Array(Syntax::LocalUse)
-        location = target.location
-        return Array(Syntax::LocalUse).new unless location
+      def of_local(target : Syntax::OnVar, located : Located) : Array(PlacedUse)
+        local_uses(target, located).compact_map do |use|
+          placed(use, located.path, located.text, target.name.size)
+        end
+      end
 
-        Syntax::LocalUses.of(tree, text, target.name, location)
+      def declared_parameters(
+        target : Syntax::OnVar,
+        located : Located,
+      ) : Array(Crystal::Location)
+        local_uses(target, located).select(&.access.declaration?).map(&.location)
       end
 
       def of_argument(
-        target : Syntax::OnVar,
+        definition : Crystal::Def,
+        path : String,
+        name : String,
         declared : Crystal::Location,
+        extent : Extent,
       ) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
-        definition = target.context.def_node
-        path = target.context.path
-        return found unless definition && path
-
         argument = definition.args.find do |candidate|
-          candidate.external_name == target.name && candidate.location == declared
+          candidate.external_name == name && candidate.location == declared
         end
         return found unless argument
 
         entries = @workspace.defs_at(path, definition)
-        entries.map { |entry| called_as(entry) }.uniq!.each do |name|
-          @workspace.call_uses(name).each do |use|
-            given = use.call.named_args.try(&.find(&.name.==(target.name)))
+        entries.map { |entry| called_as(entry) }.uniq!.each do |called|
+          @workspace.call_uses(called).each do |use|
+            next unless extent.covers?(use.sites.path)
+
+            given = use.call.named_args.try(&.find(&.name.==(name)))
             next unless given && reach(use, entries).reaches?
 
-            add(found, use.sites, given.location, target.name.size)
+            add(found, use.sites, given.location, name.size)
           end
         end
         found
       end
 
-      def of_instance_var(name : String, owner : Index::Identity) : Array(LSProtocol::Location)
+      def of_instance_var(
+        name : String,
+        owner : Index::Identity,
+        extent : Extent,
+      ) : Array(PlacedUse)
+        found = Array(PlacedUse).new
+        each_shared(name, owner, extent) do |sites, use|
+          placed(use, sites.path, sites.text, name.size).try { |location| found << location }
+        end
+        found
+      end
+
+      def arguments_of(
+        name : String,
+        owner : Index::Identity,
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
-        @workspace.each_sites do |sites|
-          Syntax::InstanceVarUses.of(
-            sites.tree, sites.path, name, owner, @workspace.crystal_version
-          ).each do |location|
-            add(found, sites, location, name.size)
+        parameter = name.lstrip('@')
+        each_shared(name, owner, extent) do |sites, use|
+          next unless use.access.write?
+
+          sites.defs.each do |site|
+            found.concat(of_argument(site.node, sites.path, parameter, use.location, extent))
           end
         end
         found
+      end
+
+      def assigned_or_read(
+        name : String,
+        owner : Index::Identity,
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
+        uses = of_instance_var(name, owner, extent).reject(&.access.declaration?)
+        uses.map(&.location)
+      end
+
+      private def each_shared(
+        name : String,
+        owner : Index::Identity,
+        extent : Extent,
+        & : Index::Sites, Syntax::VariableUse ->
+      ) : Nil
+        mentions = Array({Index::Sites, Syntax::InstanceVarUses::Owned}).new
+        @workspace.each_sites do |sites|
+          next unless extent.covers?(sites.path) && sites.text.source.includes?(name)
+
+          Syntax::InstanceVarUses.of(
+            sites.tree, sites.path, name, @workspace.crystal_version
+          ).each { |owned| mentions << {sites, owned} }
+        end
+        sharing = sharing(owner, mentions.map { |_, owned| owned.owner }.uniq!)
+        mentions.each do |sites, owned|
+          yield sites, owned.use if sharing.includes?(owned.owner)
+        end
+      end
+
+      private def sharing(
+        owner : Index::Identity,
+        others : Array(Index::Identity),
+      ) : Set(Index::Identity)
+        found = Set{owner}
+        pending = [owner]
+        while (type = pending.pop?)
+          others.each do |other|
+            next if found.includes?(other)
+            next unless inherits?(other, type) || inherits?(type, other)
+
+            found << other
+            pending << other
+          end
+        end
+        found
+      end
+
+      private def inherits?(type : Index::Identity, from : Index::Identity) : Bool
+        chain = @types.ancestors(type)
+        chain.is_a?(Array) && chain.includes?(from)
+      end
+
+      private def local_uses(
+        target : Syntax::OnVar,
+        located : Located,
+      ) : Array(Syntax::VariableUse)
+        location = target.location
+        return Array(Syntax::VariableUse).new unless location
+
+        Syntax::LocalUses.of(located.tree, located.text, target.name, location)
+      end
+
+      private def placed(
+        use : Syntax::VariableUse,
+        path : String,
+        text : Document::Text,
+        size : Int32,
+      ) : PlacedUse?
+        span = text.span_at(use.location, size)
+        return unless span
+
+        location = LSProtocol::Location.new(
+          range: span.to_range, uri: URI.parse(Uri.from_path(path))
+        )
+        PlacedUse.new(location, use.access)
       end
 
       private def called_as(entry : Index::Def) : String

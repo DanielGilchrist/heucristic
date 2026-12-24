@@ -2,23 +2,16 @@ require "compiler/crystal/syntax"
 require "../document/text"
 require "./parameter_name"
 require "./rescue_name"
+require "./variable_use"
 
 module Heucristic
   module Syntax
-    enum Access
-      Parameter
-      Write
-      Read
-    end
-
-    record LocalUse, location : Crystal::Location, access : Access
-
     class LocalUses < Crystal::Visitor
       private class Binding
-        getter uses : Array(LocalUse)
+        getter uses : Array(VariableUse)
 
         def initialize : Nil
-          @uses = Array(LocalUse).new
+          @uses = Array(VariableUse).new
         end
       end
 
@@ -31,7 +24,7 @@ module Heucristic
         text : Document::Text,
         name : String,
         at : Crystal::Location,
-      ) : Array(LocalUse)
+      ) : Array(VariableUse)
         finder = new(text, name)
         tree.accept(finder)
         finder.sharing(at)
@@ -42,11 +35,11 @@ module Heucristic
         @bindings = Array(Binding).new
       end
 
-      def sharing(at : Crystal::Location) : Array(LocalUse)
+      def sharing(at : Crystal::Location) : Array(VariableUse)
         binding = @bindings.find do |candidate|
           candidate.uses.any? { |use| same_place?(use.location, at) }
         end
-        return Array(LocalUse).new unless binding
+        return Array(VariableUse).new unless binding
 
         binding.uses.uniq { |use| {use.location.line_number, use.location.column_number} }
       end
@@ -153,7 +146,7 @@ module Heucristic
         return unless name == @name
 
         @scopes.last[name] = created
-        use(name, location, :parameter)
+        use(name, location, :declaration)
       end
 
       private def use(name : String, location : Crystal::Location?, access : Access) : Nil
@@ -161,7 +154,7 @@ module Heucristic
 
         scope = @scopes.reverse_each.find(&.has_key?(name))
         binding = scope ? scope[name] : (@scopes.last[name] = created)
-        binding.uses << LocalUse.new(location, access)
+        binding.uses << VariableUse.new(location, access)
       end
 
       private def created : Binding

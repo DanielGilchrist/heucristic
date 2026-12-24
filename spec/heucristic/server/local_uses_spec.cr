@@ -1,31 +1,5 @@
 require "../../spec_helper"
-
-private def renamed(marked : String) : String
-  source = marked.sub('‸', "")
-  before = marked[0, marked.index!('‸')]
-  line = before.count('\n')
-  character = before.size - (before.rindex('\n') || -1) - 1
-  result = source
-  with_document(source) do |client|
-    edits = client.rename(DOCUMENT_URI, line, character, "zz").result.try(&.as_h?)
-    next unless edits
-
-    result = applied(source, edits["changes"].as_h.first_value.as_a)
-  end
-  result
-end
-
-private def applied(source : String, edits : Array(JSON::Any)) : String
-  lines = source.lines
-  edits.reverse_each do |edit|
-    start = edit["range"]["start"]
-    row = start["line"].as_i
-    line = lines[row]
-    lines[row] = line[0, start["character"].as_i] + edit["newText"].as_s +
-                 line[edit["range"]["end"]["character"].as_i..]
-  end
-  lines.join('\n')
-end
+require "../../support/renamed"
 
 describe Heucristic::Server::Loop, "renaming a local" do
   {
@@ -46,7 +20,7 @@ describe Heucristic::Server::Loop, "renaming a local" do
     "class A\n  a = 1\n  ‸a\nend\na = 2"        => "class A\n  zz = 1\n  zz\nend\na = 2",
   }.each do |source, expected|
     it "renames only what #{source.inspect} binds together" do
-      renamed(source).should eq(expected)
+      renamed(source, "zz").should eq(expected)
     end
   end
 
@@ -67,18 +41,19 @@ describe Heucristic::Server::Loop, "renaming a local" do
       A.new(size: 1).go(size: 2)
       go(size: 3)
       CR
-    renamed(source).should eq(source.sub("‸size : Int32", "zz : Int32")
+    renamed(source, "zz").should eq(source.sub("‸size : Int32", "zz : Int32")
       .sub("    size\n", "    zz\n").sub("go(size: 2)", "go(zz: 2)"))
   end
 
   it "renames the argument a constructor's callers name" do
     source = "class A\n  def initialize(‸size : Int32)\n  end\nend\nA.new(size: 1)"
-    renamed(source).should eq("class A\n  def initialize(zz : Int32)\n  end\nend\nA.new(zz: 1)")
+    expected = "class A\n  def initialize(zz : Int32)\n  end\nend\nA.new(zz: 1)"
+    renamed(source, "zz").should eq(expected)
   end
 
   it "keeps the @ when renaming from an instance variable parameter" do
     source = "class A\n  def initialize(‸@size : Int32)\n  end\n\n  def f\n    @size\n  end\nend"
-    renamed(source).should eq(source.delete('‸').gsub("@size", "@zz"))
+    renamed(source, "zz").should eq(source.delete('‸').gsub("@size", "@zz"))
   end
 
   it "leaves a parameter out of its references unless the declaration is wanted" do
