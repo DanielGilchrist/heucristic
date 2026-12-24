@@ -125,6 +125,8 @@ module Heucristic
           condition(parent.left, false) if parent.right.same?(child)
         in Crystal::Case
           case_branch(parent, child)
+        in Crystal::Select
+          select_branch(parent, child)
         in Crystal::ExceptionHandler
           handler_branch(parent, child)
         in Crystal::Expressions
@@ -248,6 +250,8 @@ module Heucristic
           either(statement) if exits?(statement.right) || assigns?(statement)
         in Crystal::Case
           case_statement(statement)
+        in Crystal::Select
+          merged_select(statement) if assigns?(statement)
         in Crystal::ExceptionHandler
           handled(statement)
         in Crystal::While
@@ -348,6 +352,21 @@ module Heucristic
           paths << continued(earlier, otherwise, here(otherwise)) unless exits?(otherwise)
         elsif !statement.exhaustive?
           paths << earlier
+        end
+        @steps << Merged.new(paths)
+      end
+
+      private def merged_select(statement : Crystal::Select) : Nil
+        paths = Array(Array(Step)).new(statement.whens.size + 1)
+        statement.whens.each do |branch|
+          next if exits?(branch.body)
+
+          received = Array(Step).new
+          inside(branch) { received.concat(assigned_by(branch)) }
+          paths << continued(received, branch.body, here(branch, branch.body))
+        end
+        statement.else.try do |otherwise|
+          paths << continued(Array(Step).new, otherwise, here(otherwise)) unless exits?(otherwise)
         end
         @steps << Merged.new(paths)
       end
@@ -466,6 +485,11 @@ module Heucristic
 
           @steps.concat(tests.passed(branch.conds))
         end
+      end
+
+      private def select_branch(parent : Crystal::Select, child : Crystal::ASTNode) : Nil
+        branch = parent.whens.find(&.same?(child))
+        inside(branch) { @steps.concat(assigned_by(branch)) } if branch
       end
 
       private def operands_before(call : Crystal::Call, child : Crystal::ASTNode) : Nil
