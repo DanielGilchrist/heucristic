@@ -1796,7 +1796,7 @@ module Heucristic
         owner = context.owner
         return ProgramRef.new if owner.is_a?(Index::TopLevel)
 
-        misplaced = @types.misplaced(owner) || wrapped_self(context)
+        misplaced = @types.misplaced(owner, context.path) || wrapped_self(context)
         return misplaced if misplaced
 
         this = TypeRef.new(owner, Array(Resolution).new)
@@ -1958,9 +1958,11 @@ module Heucristic
         end
 
         declared = @workspace.constants(located)
-        return @unions.metaclass_of(@types.resolve(named, scope)) if declared.empty?
+        if declared.empty? || @workspace.declared_apart?(located, context.path)
+          return @unions.metaclass_of(@types.resolve(named, scope))
+        end
         constants = declared.reject { |entry| @workspace.wrapped?(entry) }
-        misplaced = @types.misplaced(located)
+        misplaced = @types.misplaced(located, context.path)
         return misplaced if misplaced && constants.empty?
 
         visit = ConstantVisit.new(located)

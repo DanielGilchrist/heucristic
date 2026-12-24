@@ -248,6 +248,13 @@ module Heucristic
         end
       end
 
+      def declared_apart?(identity : Identity, path : String?) : Bool
+        members = @block_members.entries(identity).map(&.path)
+        return false if members.empty? || (path && members.includes?(path))
+
+        namespaces(identity).any? { |entry| !members.includes?(entry.path) }
+      end
+
       def moved?(identity : Identity) : Bool
         return false unless @block_members.has_key?(identity)
 

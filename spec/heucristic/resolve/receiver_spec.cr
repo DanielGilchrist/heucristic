@@ -5322,3 +5322,34 @@ describe Heucristic::Resolve::Receiver, "a class method that subclasses override
     receiver_of_size(source.sub("CALL", "kind.new"), "kind.new.size").should eq("Shape")
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a type named like a constant in a macro's block" do
+  scoped = "macro scoped(&block)\n  {% if true %}{{ block.body }}{% end %}\nend"
+  {"wrapping(Middle)", "scoped"}.each do |call|
+    {
+      "type.cr"  => "Poll.new.size",
+      "use.cr"   => "Poll.new.size",
+      "typed.cr" => "poll.size",
+    }.each do |path, line|
+      it "is Poll in #{path} when #{call} holds the constant (crystal build)" do
+        files = {
+          "macros.cr" => "#{WRAPPING_MACROS}\n#{scoped}",
+          "type.cr"   => "class Poll\nend\n\nPoll.new.size",
+          "use.cr"    => "class Task\n  def go\n    Poll.new.size\n  end\nend",
+          "typed.cr"  => "def go(poll : Poll)\n  poll.size\nend",
+          "spec.cr"   => "#{call} do\n  Poll = 'c'\n  Poll.size\nend",
+        }
+        receiver_across(files, path, line).should eq("Poll")
+      end
+    end
+  end
+
+  it "is the constant in the file that holds it (crystal run: Char)" do
+    files = {
+      "macros.cr" => scoped,
+      "type.cr"   => "class Poll\nend\n\nstruct Char\nend",
+      "spec.cr"   => "scoped do\n  Poll = 'c'\n  Poll.size\nend",
+    }
+    receiver_across(files, "spec.cr", "Poll.size").should eq("Char")
+  end
+end

@@ -299,7 +299,7 @@ module Heucristic
         @workspace.namespaces(located).each { |entry| entries << entry }
         @workspace.aliases(located).each { |entry| entries << entry }
         @workspace.constants(located).each { |entry| entries << entry }
-        misplaced = @types.misplaced(located)
+        misplaced = @types.misplaced(located, context.path)
         if misplaced && entries.any?(Index::Namespace)
           return Answer.of(entries).copy_with(notes: [misplaced.to_s])
         end

@@ -133,9 +133,9 @@ module Heucristic
         found
       end
 
-      def misplaced(identity : Index::Identity) : Unknown?
+      def misplaced(identity : Index::Identity, path : String?) : Unknown?
         name = @workspace.wrapping_macro(identity)
-        return unless name
+        return if name.nil? || @workspace.declared_apart?(identity, path)
 
         detail = "`#{identity.last}` is declared in a block that `#{name}` puts inside another type"
         Unknown.new(:macro, detail)
@@ -349,7 +349,7 @@ module Heucristic
           return inherited || located
         end
 
-        follow(located, visiting, lookup)
+        follow(located, visiting, lookup, scope.path)
       end
 
       private def inherited_type_var(type : Syntax::Named, scope : Scope) : Resolution?
@@ -392,10 +392,11 @@ module Heucristic
         full : Index::Identity,
         visiting : Array(Index::Identity),
         lookup : Lookup,
+        path : String?,
       ) : Resolution
         aliases = @workspace.aliases(full)
-        return named(full) if aliases.empty?
-        return named(full) if visiting.includes?(full) || @following.includes?(full)
+        return named(full, path) if aliases.empty?
+        return named(full, path) if visiting.includes?(full) || @following.includes?(full)
         unless visiting.empty? && settled?
           return follow_alias(full, aliases, visiting, lookup)
         end
@@ -443,9 +444,9 @@ module Heucristic
         known.empty? ? aliases : known
       end
 
-      private def named(identity : Index::Identity) : Resolution
+      private def named(identity : Index::Identity, path : String?) : Resolution
         bare = identity == CoreType::Tuple.identity
-        misplaced(identity) || TypeRef.new(identity, Array(Resolution).new, bare: bare)
+        misplaced(identity, path) || TypeRef.new(identity, Array(Resolution).new, bare: bare)
       end
 
       private def declared?(identity : Index::Identity, lookup : Lookup) : Bool
@@ -607,7 +608,7 @@ module Heucristic
         in Index::TopLevel then Unknown.new(:unsupported, "self outside a type")
         in Index::Identity
           arguments = type_vars_of(namespace).compact_map { |type_var| scope.bound(type_var) }
-          misplaced(namespace) || TypeRef.new(namespace, arguments)
+          misplaced(namespace, scope.path) || TypeRef.new(namespace, arguments)
         end
       end
     end
