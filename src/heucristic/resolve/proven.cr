@@ -1,5 +1,6 @@
 require "../index/def"
 require "../index/sites"
+require "./passed"
 require "./receiver"
 require "./returned_values"
 
@@ -10,6 +11,7 @@ module Heucristic
 
       @narrowed = Hash(Index::Def, Resolution | Unproven).new
       @entered = Array(Index::Def).new
+      @passed = Hash(UInt64, Resolution).new
 
       def return_type(
         entry : Index::Def,
@@ -37,6 +39,46 @@ module Heucristic
 
       def reaches_overrides?(site : Site) : Bool
         site.precision.exact?
+      end
+
+      private def from_parameter(
+        name : String,
+        definition : Crystal::Def?,
+        context : Syntax::Context,
+      ) : Resolution?
+        declared = super
+        return declared unless declared.is_a?(UnionRef) && definition && (path = context.path)
+        parameter = definition.args.find(&.name.==(name))
+        return declared unless parameter
+
+        known = @passed[parameter.object_id]?
+        return known if known
+
+        @passed[parameter.object_id] = declared
+        passed = Passed.new(@workspace, @methods, self)
+        outside = within(declared, passed.to(parameter, definition, path, :outside))
+        return declared if outside.empty?
+
+        narrowed = @unions.union(outside)
+        @passed[parameter.object_id] = narrowed
+        inside = within(declared, passed.to(parameter, definition, path, :inside))
+        return narrowed if (inside - outside).empty?
+
+        @passed[parameter.object_id] = declared
+      end
+
+      private def within(
+        declared : UnionRef,
+        given : Array(Resolution) | Passed::Unseen,
+      ) : Array(Resolution)
+        case given
+        in Passed::Unseen then declared.members
+        in Array(Resolution)
+          members = given.flat_map { |type| UnionRef.members_of(type) }
+          return declared.members if members.any?(Unknown)
+
+          declared.members.select { |allowed| members.any? { |one| overlap?(allowed, one) } }
+        end
       end
 
       private def without_unpassed(

@@ -1,6 +1,7 @@
 require "compiler/crystal/syntax"
 require "../index/sites"
 require "../index/workspace"
+require "../resolve/proven"
 require "../resolve/receiver"
 require "../resolve/types"
 require "../resolve/scope"
@@ -22,12 +23,14 @@ module Heucristic
       @types : Resolve::Types
       @receiver : Resolve::Receiver
       @settled : Settled
+      @proven : Resolve::Proven
 
       def initialize(environment : Environment) : Nil
         @workspace = environment.workspace
         @types = environment.types
         @receiver = environment.receiver
         @settled = environment.settled
+        @proven = environment.proven
       end
 
       def run(sites : Index::Sites, findings : Array(Finding)) : Nil
@@ -165,9 +168,13 @@ module Heucristic
             end
           end
         end
+        uncovered = members.reject { |member| covered.includes?(member.identity) }
+        return if uncovered.empty?
+
+        passed = Resolve::UnionRef.members_of(@proven.typed(subject, context))
         missing = Array(String).new
-        members.each do |member|
-          next if covered.includes?(member.identity)
+        uncovered.each do |member|
+          next unless passed.includes?(member)
 
           missing.concat(uncovered_in(member, named_members[member.identity]?))
         end

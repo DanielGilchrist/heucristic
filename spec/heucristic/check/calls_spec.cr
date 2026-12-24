@@ -76,6 +76,11 @@ private def codes_across(files : Hash(String, String), path : String) : Array(St
   )
   text, tree = parsed[path]
   sites = Heucristic::Index::Sites.of(path, text, tree, SPEC_CRYSTAL)
+  parsed.each do |name, (its_text, its_tree)|
+    next unless name.starts_with?("/project/")
+
+    workspace.update_sites(Heucristic::Index::Sites.of(name, its_text, its_tree, SPEC_CRYSTAL))
+  end
   calls.run(sites).findings.map(&.rule.to_s.underscore)
 end
 
@@ -1283,5 +1288,72 @@ describe Heucristic::Check::Calls, "a local that macro code sets" do
     it "finds #{count} when #{reader.inspect} reads it (crystal build)" do
       found("def go : Nil\n  #{branch}\n  #{reader}\nend").size.should eq(count)
     end
+  end
+end
+
+describe Heucristic::Check::Calls, "a parameter declared as a union" do
+  none = "struct Value < Object\nend\nstruct Nil < Value\nend\n"
+  other = "class Other < Mid\n" \
+          "  def initialize(y : Int32) : Nil\n    super()\n  end\nend\n"
+  mid = "class Mid\n  def initialize : Nil\n  end\nend\n"
+  widens = "class Shop\n" \
+           "  def go(x : String?, n : Int32) : Nil\n    x.size\n    go(nil, n)\n  end\nend\n"
+  takes = "class Shop\n  def go(x : String?) : Nil\n    x.size\n  end\nend\n"
+  built = "class Shop\n  def initialize(x : String? = nil) : Nil\n    x.size\n  end\nend\n"
+  wrapped = "class Shop\n  def go(x : String?) : Nil\n    previous_def(nil)\n  end\nend\n"
+  middle = "class Shop\n  def go(n : Int32, x : String?, y : String? = nil) : Nil\n" \
+           "    x.size\n  end\nend\n"
+  named = "class Shop\n  def initialize(x : String? = \"a\") : Nil\n    x.size\n  end\nend\n"
+  stall = "class Stall\n  def go(x : String?) : Nil\n  end\nend\n"
+  passes = "def pass(shop : Shop, v : String?) : Nil\n  shop.go(v)\nend\n"
+  sub = "class Sub < Shop\n" \
+        "  def initialize(y : Int32) : Nil\n    super(nil)\n  end\nend\n"
+  again = "class Shop\n" \
+          "  def go(x : String?, n : Int32) : Nil\n    x.size\n    go(x, n)\n  end\nend\n"
+
+  {
+    {"a caller passing a String", takes + %(Shop.new.go("a")), 0},
+    {"a caller passing nil too", takes + %(Shop.new.go("a")\nShop.new.go(nil)), 1},
+    {"a caller whose argument is unknown", takes + %(Shop.new.go("a")\nShop.new.go(what)), 1},
+    {"a caller passing a splat", takes + %(Shop.new.go("a")\nShop.new.go(*{nil})), 1},
+    {"no caller", takes, 1},
+    {"a splat that shifts the arguments",
+     middle + %(Shop.new.go(1, "a")\nShop.new.go(*{1, nil}, "a")), 1},
+    {"another class's method given nil",
+     takes + stall + %(Shop.new.go("a")\nStall.new.go(nil)), 0},
+    {"a constructor left to a String default", named + "Shop.new", 0},
+    {"a later def passing nil to previous_def", takes + wrapped + %(Shop.new.go("a")), 1},
+    {"a String passed through a method", takes + passes + %(pass(Shop.new, "a")), 0},
+    {"nil passed through a method", takes + passes + "pass(Shop.new, nil)", 1},
+    {"a constructor given a String", built + %(Shop.new("a")), 0},
+    {"a constructor given a named String", built + %(Shop.new(x: "a")), 0},
+    {"a constructor left to its default", built + "Shop.new", 1},
+    {"a subclass passing nil to super", built + sub + %(Shop.new("a")\nSub.new(1)), 1},
+    {"a missing class built elsewhere", built + %(Shop.new("a")\nMissing.new(1)), 0},
+    {"a missing generic built elsewhere", built + %(Shop.new("a")\nMissing(Int32).new(1)), 0},
+    {"an unknown value with too many arguments", takes + %(Shop.new.go("a")\nwhat.go(1, 2)), 0},
+    {"an unknown value that could be it", takes + %(Shop.new.go("a")\nwhat.go(1)), 1},
+    {"super in an unrelated class", built + mid + other + %(Shop.new("a")), 0},
+    {"a method passing nil to itself", widens + %(Shop.new.go("a", 1)), 1},
+    {"a method passing it to itself", again + %(Shop.new.go("a", 1)), 0},
+  }.each do |described, source, count|
+    it "finds #{count} missing methods with #{described} (crystal build)" do
+      found(none + source).count(&.rule.undefined_on_member?).should eq(count)
+    end
+  end
+
+  it "keeps the declared type of a method another file passes nil through previous_def" do
+    files = {
+      "/project/a.cr" => none + takes + %(Shop.new.go("a")),
+      "/project/b.cr" => wrapped,
+    }
+    codes_across(files, "/project/a.cr").should eq(["undefined_on_member"])
+  end
+
+  it "keeps the declared type of a method the library may call" do
+    base = "class Base\n  def go(x : String?) : Nil\n  end\nend\n"
+    shop = none + takes.sub("class Shop", "class Shop < Base") + %(Shop.new.go("a"))
+    files = {"/crystal/base.cr" => base, "/project/a.cr" => shop}
+    codes_across(files, "/project/a.cr").should eq(["undefined_on_member"])
   end
 end
