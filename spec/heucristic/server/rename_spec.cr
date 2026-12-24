@@ -115,4 +115,18 @@ describe Heucristic::Server::Loop, "rename" do
       failure.try(&.["message"].as_s).should eq("Base#go is declared outside this project")
     end
   end
+
+  it "refuses a method when one call reaches it and a method outside the project" do
+    sources = Heucristic::CrystalEnv.source_paths("/tmp")
+    fail("no source paths") unless sources.is_a?(Array(String))
+
+    mine = "class Mine\n  def go : Nil\n  end\nend\n"
+    with_document("#{mine}(ARGV.empty? ? Mine.new : Other.new).go\n") do |client|
+      other = mine.sub("Mine", "Other")
+      client.open("file://#{sources.last}/heucristic_other.cr", other)
+      client.await_diagnostics
+      failure = client.rename(DOCUMENT_URI, 1, 7, "went").error
+      failure.try(&.["message"].as_s).should eq("Other#go is declared outside this project")
+    end
+  end
 end

@@ -3,7 +3,7 @@ require "../../support/allocation"
 require "../../support/receivers"
 
 private def chain(assignments : Int32) : String
-  steps = "if ARGV.empty?\n  pos += 1\nend\n" * assignments
+  steps = "if ARGV.empty?\n  pos += 1\nend\npos += 1\n" * assignments
   "struct Count\n  def +(other) : Count\n  end\nend\npos = Count.new\n#{steps}pos"
 end
 
