@@ -57,6 +57,12 @@ describe "the semantic helper's site table" do
       end
     end
 
+    it "leaves a module's guess at an instance variable to the types that include it" do
+      output = expanded
+      owners = output.sites.select { |site| site.name == "@held" }.map(&.owner)
+      owners.should eq(["Holding"])
+    end
+
     it "keeps the body of a def that only reads an instance variable" do
       expanded.source.to_s.should contain("  def title\n    @title\n  end\n")
     end

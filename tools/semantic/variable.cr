@@ -7,7 +7,7 @@ module Semantic
   record Variable, name : String, type : Crystal::Type, file : Crystal::VirtualFile do
     def self.created_in(type : Crystal::Type, declared : MacroDeclarations) : Array(Variable)
       found = Array(Variable).new
-      if type.is_a?(Crystal::InstanceVarContainer)
+      if type.is_a?(Crystal::InstanceVarContainer) && !type.module?
         type.instance_vars.each_value { |variable| add(found, type, variable, declared) }
       end
       if type.is_a?(Crystal::ClassVarContainer)

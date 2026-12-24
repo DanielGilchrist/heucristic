@@ -117,3 +117,17 @@ end
 
 require "./hidden_one"
 require "./hidden_two"
+
+{% if true %}
+  module Holds
+    def hold : Nil
+      @held = 1
+    end
+  end
+
+  class Holding
+    include Holds
+  end
+{% end %}
+
+Holding.new.hold
