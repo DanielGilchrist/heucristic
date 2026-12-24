@@ -1977,7 +1977,7 @@ module Heucristic
           free_vars.concat(owner_vars.reject { |name| bindings.any?(&.name.==(name)) })
         end
         bind_arguments(entry, arguments, free_vars, bindings, scope)
-        bind_parameter_types(entry, arguments, bindings, scope)
+        bind_parameter_types(entry, arguments, site.named, bindings, scope)
         bind_named(entry, site.named, free_vars, bindings, scope)
         bind_block(entry, site, free_vars, bindings, scope)
         entry.free_vars.each do |free_var|
@@ -2308,11 +2308,14 @@ module Heucristic
       private def bind_parameter_types(
         entry : Index::Def,
         arguments : Array(Resolution),
+        named : Array(Binding),
         bindings : Array(Binding),
         scope : Scope,
       ) : Nil
         entry.parameters.select(&.kind.positional?).each_with_index do |parameter, index|
-          argument = arguments[index]? || defaulted(parameter, scope)
+          argument = arguments[index]?
+          argument ||= named.find(&.name.==(parameter.external_name)).try(&.value)
+          argument ||= defaulted(parameter, scope)
           bindings << Binding.new("typeof(#{parameter.name})", argument) if argument
         end
       end
