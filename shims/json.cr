@@ -23,3 +23,11 @@ class JSON::Builder
   def array(& : -> U) : U forall U
   end
 end
+
+struct JSON::Any
+  def ==(other : JSON::Any) : Bool
+  end
+
+  def ==(other) : Bool
+  end
+end

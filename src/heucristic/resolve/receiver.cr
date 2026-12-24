@@ -967,6 +967,7 @@ module Heucristic
         in .object_class?  then class_of(receiver)
         in .enum_value?    then enum_base(receiver) if receiver.is_a?(TypeRef)
         in .array_compact? then compacted(receiver) if receiver.is_a?(TypeRef)
+        in .array_flatten? then flattened(receiver) if receiver.is_a?(TypeRef)
         in .proc_call?
           if receiver.is_a?(TypeRef)
             receiver.arguments.last? || Unknown.new(:unsupported, "a proc without a signature")
@@ -982,6 +983,8 @@ module Heucristic
         in .number_divmod?      then quotient_and_modulus(receiver, arguments)
         in .named_tuple_values? then labelled_values(receiver)
         in .named_tuple_keys?   then labelled_keys(receiver)
+        in .named_tuple_to_h?   then labelled_hash(receiver)
+        in .named_tuple_fetch?  then labelled_fetch(receiver, arguments, site)
         in .should_not?         then TypeRef.of(:no_return) if nil_asserted?(receiver, arguments)
         in .enumerable_zip?
           site.block ? each_result(receiver) : zipped(receiver, arguments, false)
@@ -1113,6 +1116,28 @@ module Heucristic
 
         symbols = Array(Resolution).new(receiver.arguments.size) { TypeRef.of(:symbol) }
         TypeRef.of(:tuple, symbols)
+      end
+
+      private def labelled_hash(receiver : Resolved) : Resolution?
+        return unless receiver.is_a?(TypeRef) && receiver.labelled?
+
+        value = @unions.union(receiver.arguments)
+        return value if value.is_a?(Unknown)
+
+        TypeRef.of(:hash, [TypeRef.of(:symbol), value] of Resolution)
+      end
+
+      private def labelled_fetch(
+        receiver : Resolved,
+        arguments : Array(Resolution),
+        site : Site,
+      ) : Resolution?
+        return unless receiver.is_a?(TypeRef) && receiver.labelled?
+
+        default = arguments[1]?
+        return if default.nil? || site.block
+
+        @unions.union(receiver.arguments + [default])
       end
 
       private def zipped(
@@ -1877,6 +1902,36 @@ module Heucristic
 
         kept = element.members.reject { |member| member.is_a?(TypeRef) && member.is?(:nil) }
         TypeRef.of(:array, [@unions.union(kept)] of Resolution)
+      end
+
+      private def flattened(receiver : TypeRef) : Resolution
+        element = flat_element(receiver)
+        return element if element.is_a?(Unknown)
+
+        TypeRef.of(:array, [element] of Resolution)
+      end
+
+      private def flat_element(type : TypeRef) : Resolution
+        element = type.arguments[0]?
+        return Unknown.new(:no_annotation, "#{type} does not state its element type") unless element
+
+        members = UnionRef.members_of(element).map do |member|
+          next member unless member.is_a?(TypeRef)
+          next flat_element(member) if member.is?(:array)
+          next member unless flattens?(member)
+
+          Unknown.new(:unsupported, "flatten over #{member}").as(Resolution)
+        end
+        @unions.union(members)
+      end
+
+      private def flattens?(member : TypeRef) : Bool
+        return true if @workspace.module?(member.identity)
+
+        chain = @types.ancestors(member.identity)
+        return true if chain.is_a?(Unknown)
+
+        chain.includes?(CoreType::Array.identity) || chain.includes?(Index::Public.new("Iterator"))
       end
 
       private def forwarded(

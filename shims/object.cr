@@ -60,3 +60,14 @@ struct Nil
   def same?(other : Nil) : Bool
   end
 end
+
+class Object
+  def unsafe_as(type : T.class) : T forall T
+  end
+
+  def =~(other) : Nil
+  end
+
+  def hash : UInt64
+  end
+end

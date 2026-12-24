@@ -7,6 +7,7 @@ module Heucristic
       ObjectClass
       EnumValue
       ArrayCompact
+      ArrayFlatten
       ProcCall
       TupleFirst
       TupleLast
@@ -19,6 +20,8 @@ module Heucristic
       NumberDivmod
       NamedTupleValues
       NamedTupleKeys
+      NamedTupleToH
+      NamedTupleFetch
       ShouldNot
       EnumerableZip
       EnumerableZipOrNil

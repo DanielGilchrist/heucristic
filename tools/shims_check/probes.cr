@@ -13,6 +13,8 @@ require "openssl"
 require "socket"
 require "sync/shared"
 require "uri"
+require "xml"
+require "compress/gzip"
 
 macro probe(expression)
 end
@@ -429,6 +431,70 @@ probe File.tempfile("b", &.size)
 probe time.shift(days: 1)
 probe 1.5 ** one
 probe Colour.each { 1 }
+
+probe [1, [2, ["a"]]].flatten
+probe [[1], [2]].flatten
+probe({a: 1, b: "x"}.to_h)
+probe({a: 1, b: "x"}.fetch(:a, 'c'))
+hash.delete("a") { |key| probe key.itself }
+mixed = {"a" => 1, 2 => 3}
+mixed.fetch("a") { |key| probe key.itself }
+mixed.delete("a") { |key| probe key.itself }
+probe hash.delete("a") { 1 }
+probe one.unsafe_as(UInt32)
+probe one =~ /a/
+probe one.hash
+probe Time.parse_iso8601("2020-01-01")
+probe Pointer(Int32).null
+probe pointer + 1
+probe pointer - 1
+probe(pointer[0] = 1)
+probe JSON::Any.new("a") == JSON::Any.new("b")
+probe JSON::Any.new("a") == "a"
+Compress::Gzip::Writer.open(io) { |gzip| probe gzip.itself }
+probe Compress::Gzip::Writer.open(io) { 1 }
+Compress::Gzip::Writer.open("/dev/null") { |gzip| probe gzip.itself }
+probe Compress::Gzip::Writer.open("/dev/null") { 1 }
+Compress::Gzip::Reader.open(io) { |gzip| probe gzip.itself }
+probe Compress::Gzip::Reader.open(io) { 1 }
+Compress::Gzip::Reader.open("a") { |gzip| probe gzip.itself }
+probe Compress::Gzip::Reader.open("a") { 1 }
+HTTP::Headers.new.each do |name, values|
+  probe name.itself
+  probe values.itself
+end
+probe HTTP::Headers.new.each { 1 }
+HTTP::Cookies.new.each { |cookie| probe cookie.itself }
+probe HTTP::Cookies.new.each { 1 }
+probe URI::Params.new.fetch("a", nil)
+URI::Params.new.fetch("a") { |name| probe name.itself }
+probe URI::Params.new.fetch("a") { 1 }
+URI::Params.new.each do |name, value|
+  probe name.itself
+  probe value.itself
+end
+probe URI::Params.new.each { 1 }
+XML.build { |xml| probe xml.itself }
+probe XML.build { 1 }
+XML.build_fragment { |xml| probe xml.itself }
+probe XML.build_fragment { 1 }
+
+def probe_xml(node : XML::Node, xml : XML::Builder) : Nil
+  probe node.xpath("a")
+  probe node.xpath_bool("a")
+  probe node.xpath_float("a")
+  probe node.xpath_node("a")
+  probe node.xpath_nodes("a")
+  probe node.xpath_string("a")
+  probe xml.element("a", b: 1)
+  probe xml.element("a", b: 1) { 1 }
+  probe xml.element("a", {b: 1}) { 1 }
+  probe xml.element(nil, "a", nil, b: 1) { 1 }
+  probe xml.element(nil, "a", nil, {b: 1}) { 1 }
+  probe xml.attributes(b: 1)
+end
+
+XML.build { |xml| XML.parse("<a/>").first_element_child.try { |node| probe_xml(node, xml) } }
 
 def probe_declared(indexable : Indexable(Int32), enumerable : Enumerable(Int32), io : IO, maybe : Int32?, bytes : Bytes) : Nil
   probe indexable.each { |value| value }

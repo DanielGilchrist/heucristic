@@ -13,3 +13,14 @@ class URI::Params::Builder
   def add(key, values : Array) : self
   end
 end
+
+struct URI::Params
+  def fetch(name, default : U) : String | U forall U
+  end
+
+  def fetch(name, & : typeof(name) -> U) : String | U forall U
+  end
+
+  def each(& : {String, String} ->) : Nil
+  end
+end

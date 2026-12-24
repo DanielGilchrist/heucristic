@@ -46,6 +46,11 @@ class Hash(K, V)
   def fetch(key, default) : V | typeof(default)
   end
 
-  def fetch(key, & : K -> U) : V | U forall U
+  def fetch(key, & : typeof(key) -> U) : V | U forall U
+  end
+end
+
+class Hash(K, V)
+  def delete(key, & : typeof(key) -> U) : V | U forall U
   end
 end

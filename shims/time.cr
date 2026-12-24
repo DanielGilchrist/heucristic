@@ -16,3 +16,8 @@ struct Time
   def to_rfc3339(*, fraction_digits : Int = 0) : String
   end
 end
+
+struct Time
+  def self.parse_iso8601(time : String) : Time
+  end
+end
