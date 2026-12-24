@@ -51,6 +51,7 @@ module Score
     methods = Heucristic::Resolve::Methods.new(workspace, types)
     methods.compiled(Heucristic::Resolve::Compiled.new(targets, shim_roots)) if targets
     receiver = Heucristic::Resolve::Receiver.new(workspace, shims, types, methods)
+    workspace.replace_sites(finished.sites)
     corpus = Corpus.new(
       options.root, workspace, finished.sites, types, methods, receiver, shim_roots,
       targets.try { |found| found.each_value.reduce(Set(String).new) { |all, files| all | files } },
