@@ -33,3 +33,18 @@ describe Heucristic::Resolve::Receiver, "locals of a macro branch" do
     end
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a tuple assigned in a begin; and its rescue" do
+  [
+    SizedAs.new(
+      "begin; a, b = pair; rescue; a, b = pair; end; a.size; b.size", ["String", "Int32"]
+    ),
+    SizedAs.new(
+      "begin; a, b = pair; rescue; a = \"s\"; end; a.size; b.size", ["String", "Int32 | Nil"]
+    ),
+  ].each do |row|
+    it "types `#{row.body}` (crystal run: #{row.types.join(", ")})" do
+      size_receivers(PRELUDE, row.body).should eq(row.types)
+    end
+  end
+end

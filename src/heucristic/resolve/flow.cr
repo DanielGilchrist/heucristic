@@ -189,8 +189,13 @@ module Heucristic
       private def settles?(body : Crystal::ASTNode) : Bool
         statements = body.is_a?(Crystal::Expressions) ? body.expressions : [body]
         statements.any? do |statement|
-          target = statement.is_a?(Crystal::Assign) ? statement.target : nil
-          target.is_a?(Crystal::Var) && target.name == @name
+          case statement
+          in Crystal::Assign
+            target = statement.target
+            target.is_a?(Crystal::Var) && target.name == @name
+          in Crystal::MultiAssign then !Syntax::AssignTargets.value_of(statement, @name).nil?
+          in Crystal::ASTNode     then false
+          end
         end
       end
 
