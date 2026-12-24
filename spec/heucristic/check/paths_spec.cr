@@ -22,6 +22,7 @@ private def undefined_constants(source : String) : Array(String)
   )
   findings = Array(Heucristic::Check::Finding).new
   sites = Heucristic::Index::Sites.of(path, text, tree, SPEC_CRYSTAL)
+  workspace.update_sites(sites)
   Heucristic::Check::Paths.new(environment).run(sites, findings)
   findings.map(&.message)
 end
@@ -55,5 +56,21 @@ describe Heucristic::Check::Paths, "an argument of a macro called on a type" do
 
   it "still reports one passed to a method of the same name" do
     undefined_constants("#{prelude}Apart.pick(C)").should eq(["undefined constant C"])
+  end
+end
+
+describe Heucristic::Check::Paths, "a name the compiler never looks up" do
+  prelude = "class Object\nend\n\nclass Reference < Object\nend\n\n"
+
+  {
+    "NODES = {A, B}"                                   => 0,
+    "NODES = {A}\nNODES.size"                          => 1,
+    "class Box(T)\n  def self.make\n    T\n  end\nend" => 0,
+    "class Box(T)\nend\n\ndef Box.make\n  T\nend"      => 0,
+    "class Box(T)\nend\n\ndef Box.make\n  U\nend"      => 1,
+  }.each do |source, count|
+    it "finds #{count} in #{source.inspect} (crystal build)" do
+      undefined_constants(prelude + source).size.should eq(count)
+    end
   end
 end

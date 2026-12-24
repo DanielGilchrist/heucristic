@@ -40,7 +40,7 @@ module Heucristic
         return unless location
         return if MacroArguments.within?(site.context.ancestors, site.context, @environment)
         return if site.context.in_pending?
-        return if inside_lib?(site.context)
+        return if inside_lib?(site.context) || inside_unused?(site.context)
 
         scope = Resolve::Scope.of(site.context)
         named = Syntax::Named.new(path.names, path.global?)
@@ -65,6 +65,16 @@ module Heucristic
         return false if @workspace.lib?(head)
 
         @settled.namespace?(head)
+      end
+
+      private def inside_unused?(context : Syntax::Context) : Bool
+        context.ancestors.any? do |node|
+          next false unless node.is_a?(Crystal::Assign)
+          target = node.target
+          next false unless target.is_a?(Crystal::Path)
+
+          @workspace.path_uses(target.names.last).all?(&.path.same?(target))
+        end
       end
 
       private def type_var?(name : String, scope : Resolve::Scope) : Bool
