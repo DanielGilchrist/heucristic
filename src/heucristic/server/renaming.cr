@@ -303,6 +303,7 @@ module Heucristic
           spots << RenameSpot.new(location, form)
         end
         family.types.each do |entry|
+          next if Index::MacroTarget.generated?(entry.path)
           next unless extent.covers?(entry.path)
 
           location = @answerer.locate(entry)
