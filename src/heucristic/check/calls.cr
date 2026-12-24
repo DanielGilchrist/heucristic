@@ -371,10 +371,13 @@ module Heucristic
         context : Syntax::Context,
       ) : Bool | Skip
         return true unless @methods.named_on(member, call.name, context.path).empty?
-        return false unless @settled.extended?(member.identity)
 
-        found = virtual_definitions(member, member.identity, call, context)
-        found.is_a?(Skip) ? found : !found.defs.empty?
+        found = typed_definitions(member, member.identity, call, context)
+        case found
+        in Skip              then found
+        in Virtual           then !found.defs.empty?
+        in Array(Index::Def) then !found.empty?
+        end
       end
 
       private def definitions(

@@ -1040,3 +1040,37 @@ describe Heucristic::Check::Calls, "a restriction named like a type of an includ
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a union of a module that extends itself" do
+  source = <<-CR
+    class Object
+    end
+
+    class Reference < Object
+    end
+
+    module Shared
+      def real : Nil
+      end
+    end
+
+    module Kept
+      extend self
+      extend Shared
+    end
+
+    module Fresh
+      extend self
+      extend Shared
+    end
+
+    def pick(token : Kept | Fresh) : Nil
+
+    CR
+
+  {"real" => 0, "unreal" => 1}.each do |name, count|
+    it "finds #{count} for #{name} (crystal build)" do
+      found("#{source}  token.#{name}\nend\npick(Kept)").size.should eq(count)
+    end
+  end
+end
