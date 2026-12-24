@@ -1,5 +1,6 @@
 require "../document/span"
 require "./arity"
+require "./def_origin"
 require "./owner"
 require "./parameter"
 require "./signature"
@@ -31,12 +32,14 @@ module Heucristic
       exit_call : String? = nil,
       constructs : Bool = false,
       captures_block : Bool = false,
-      reads : InstanceVarRead? = nil do
+      reads : InstanceVarRead? = nil,
+      origin : DefOrigin = DefOrigin::Written do
       def self.synthetic(
         name : String,
         owner : Owner,
         path : String,
         name_span : Document::Span,
+        origin : DefOrigin,
         receiver : Receiver = Receiver::Instance,
         parameters : Array(Parameter) = Array(Parameter).new,
         return_type : Restriction = Unrestricted.new,
@@ -57,6 +60,7 @@ module Heucristic
           yields: false,
           visibility: visibility,
           reads: reads,
+          origin: origin,
         )
       end
 
@@ -80,6 +84,7 @@ module Heucristic
           free_vars: Array(String).new,
           yields: false,
           forwards_to: target,
+          origin: :forwarded,
         )
       end
 

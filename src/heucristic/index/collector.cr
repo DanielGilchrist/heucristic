@@ -184,6 +184,7 @@ module Heucristic
           owner: owner,
           path: @path,
           name_span: span,
+          origin: :external,
           receiver: Receiver::Metaclass,
           parameters: parameters,
           return_type: fun_return_type(node),
@@ -466,6 +467,7 @@ module Heucristic
           owner: owner,
           path: @path,
           name_span: span,
+          origin: :enum_predicate,
           return_type: Syntax::Named.of(:bool),
         )
       end

@@ -46,7 +46,8 @@ describe Heucristic::Server::Loop, "renaming a type inside a path" do
   end
 
   it "forgets every segment of a path once the text changes" do
-    with_document(SOURCE) do |client|
+    with_document("module Shop\n  class Item\n  end\nend\nShop::Item.new\n") do |client|
+      client.references(DOCUMENT_URI, 0, 7).result.try(&.as_a?).try(&.size).should eq(1)
       client.change(DOCUMENT_URI, 2, [{"text" => "module Shop\n  class Item\n  end\nend\n"}])
       found = client.references(DOCUMENT_URI, 0, 7).result.try(&.as_a?)
       (found || Array(JSON::Any).new).should be_empty

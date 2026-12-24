@@ -17,6 +17,7 @@ require "../resolve/types"
 require "../syntax"
 require "../resolve/implemented"
 require "../syntax/parameter_name"
+require "../syntax/name_start"
 require "../syntax/target"
 require "./answer"
 require "./macro_lookup"
@@ -55,13 +56,13 @@ module Heucristic
         in Syntax::OnCall then answer_call(target, root)
         in Syntax::OnPath then answer_path(target, root)
         in Syntax::OnVar
-          anchored = anchored_at(path, target.location)
+          anchored = anchored_at(path, target.location.try { |found| Document::Point.from(found) })
           anchored.empty? ? answer_var(target, text, root) : Answer.of(anchored)
         in Syntax::OnInstanceVar then answer_instance_var(target)
         in Syntax::OnLiteral
           Answer.note(typed(@receiver.typed(target.node, target.context)))
         in Syntax::OnAutocast
-          anchored = anchored_at(path, target.node.location)
+          anchored = anchored_at(path, Syntax::NameStart.of(target.node))
           anchored.empty? ? Answer.note(typed(@autocasts.of(target))) : Answer.of(anchored)
         in Syntax::OnRequire then answer_require(target, path, root)
         end
@@ -146,12 +147,11 @@ module Heucristic
         end
       end
 
-      private def anchored_at(path : String, location : Crystal::Location?) : Array(Index::Entry)
+      private def anchored_at(path : String, start : Document::Point?) : Array(Index::Entry)
         entries = Array(Index::Entry).new
         file = @workspace.file(path)
-        return entries unless file && location
+        return entries unless file && start
 
-        start = Document::Point.from(location)
         each_entry(file) do |entry|
           span = entry.name_span
           if span.start_line == start.line - 1 && span.start_character == start.column - 1

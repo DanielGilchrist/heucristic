@@ -11,6 +11,7 @@ require "./extent"
 require "./located"
 require "./references"
 require "./rename"
+require "./rename_family"
 require "./rename_spot"
 require "./source_paths"
 
@@ -19,7 +20,8 @@ module Heucristic
     class Renaming
       alias Form = RenameSpot::Form
 
-      WORD = /\A\w/
+      WORD         = /\A\w/
+      CONSTRUCTORS = {"initialize", "copy_with"}
 
       def initialize(
         @workspace : Index::Workspace,
@@ -40,33 +42,34 @@ module Heucristic
       ) : Array(RenameSpot) | Rename::Refused
         target = located.target
         case target
-        in Syntax::OnLiteral, Syntax::OnRequire, Syntax::OnAutocast
+        in Syntax::OnLiteral, Syntax::OnRequire
           return Array(RenameSpot).new
-        in Syntax::OnInstanceVar
-          owner = target.context.owner
-          return Array(RenameSpot).new unless owner.is_a?(Index::Identity)
-
-          written = entries.reject { |entry| Index::MacroTarget.generated?(entry.path) }
-          refused = refusal(written.empty? ? entries : written, root)
-          return refused || variable(target.name, owner, extent)
+        in Syntax::OnAutocast
+          return Array(RenameSpot).new if entries.empty?
         in Syntax::OnVar
           return local(target, located, extent) if entries.empty?
-        in Syntax::OnDef, Syntax::OnCall, Syntax::OnPath
+        in Syntax::OnInstanceVar, Syntax::OnDef, Syntax::OnCall, Syntax::OnPath
           nil
         end
 
-        defs = overriding(entries.select(Index::Def))
-        others = entries.reject(Index::Def)
-        refused = refusal(defs + others, root)
+        family = RenameFamily.new(@workspace, @types, @methods, @references)
+        entries.each { |entry| family.add(entry) unless unwritten?(entry, target) }
+        if target.is_a?(Syntax::OnInstanceVar)
+          owner = target.context.owner
+          family.add_variable(target.name, owner) if owner.is_a?(Index::Identity)
+        end
+        refused = refusal(family, entries, root)
         return refused if refused
 
         spots = Array(RenameSpot).new
-        methods(defs, extent, spots)
-        types(others, extent, spots) { |path| yield path }
-        others.select(Index::InstanceVar).each do |entry|
-          spots.concat(variable(entry.name, entry.owner, extent))
-        end
+        methods(family, extent, spots)
+        types(family, extent, spots) { |path| yield path }
+        family.variables.each { |variable| spots.concat(variable(variable, extent)) }
         spots
+      end
+
+      private def unwritten?(entry : Index::Entry, target : Syntax::Target) : Bool
+        target.is_a?(Syntax::OnInstanceVar) && Index::MacroTarget.generated?(entry.path)
       end
 
       private def local(
@@ -94,37 +97,75 @@ module Heucristic
       end
 
       private def variable(
-        name : String,
-        owner : Index::Identity,
+        variable : RenameFamily::Variable,
         extent : Extent,
       ) : Array(RenameSpot)
-        form = Form.of_variable(name)
-        spots = @references.of_instance_var(name, owner, extent).map do |use|
+        form = Form.of_variable(variable.name)
+        spots = @references.of_instance_var(variable.name, variable.owner, extent).map do |use|
           RenameSpot.new(use.location, form)
         end
-        @references.arguments_of(name, owner, extent).each do |location|
-          spots << RenameSpot.new(location, :argument)
+        @references.arguments_of(variable.name, variable.owner, extent).each do |location|
+          spots << RenameSpot.new(location, :bare)
         end
         spots
       end
 
       private def methods(
-        defs : Array(Index::Def),
+        family : RenameFamily,
         extent : Extent,
         spots : Array(RenameSpot),
       ) : Nil
-        defs.group_by(&.name).each do |name, group|
-          form = name.ends_with?('=') ? Form::Setter : Form::Plain
-          locations = @references.of_defs(group, extent)
+        family.defs.group_by(&.name).each do |name, group|
+          form = spelled(name, group[0], family)
+          @references.of_defs(group, extent).each do |location|
+            location = without_equals(location) if name.ends_with?('=')
+            spots << RenameSpot.new(location, form)
+          end
           group.each do |entry|
             next unless extent.covers?(entry.path)
 
-            @answerer.locate(entry).try { |location| locations << location }
+            declared(entry, form).try { |spot| spots << spot }
+            constructor_arguments(entry, extent, spots) if entry.origin.field?
           end
-          locations.each do |location|
-            location = without_equals(location) if form.setter?
-            spots << RenameSpot.new(location, form)
+        end
+      end
+
+      private def spelled(name : String, entry : Index::Def, family : RenameFamily) : Form
+        return Form::Predicate if entry.origin.enum_predicate?
+        return Form::Bare if name.ends_with?('=')
+        return Form::Plain unless family.property?
+
+        name.ends_with?('?') ? Form::Query : Form::Bare
+      end
+
+      private def declared(entry : Index::Def, form : Form) : RenameSpot?
+        location = @answerer.locate(entry)
+        return unless location
+
+        case entry.origin
+        in .accessor?, .field? then RenameSpot.new(location, :bare)
+        in .written?
+          location = without_equals(location) if entry.name.ends_with?('=')
+          RenameSpot.new(location, form)
+        in .enum_predicate?, .forwarded?, .derived?, .external? then nil
+        end
+      end
+
+      private def constructor_arguments(
+        field : Index::Def,
+        extent : Extent,
+        spots : Array(RenameSpot),
+      ) : Nil
+        return if field.name.ends_with?('=')
+
+        builders = Array(Index::Def).new
+        CONSTRUCTORS.each do |name|
+          @workspace.each_named(name, field.owner) do |entry|
+            builders << entry if entry.origin.derived?
           end
+        end
+        @references.named_arguments(builders, field.name, extent).each do |location|
+          spots << RenameSpot.new(location, :bare)
         end
       end
 
@@ -138,23 +179,23 @@ module Heucristic
       end
 
       private def types(
-        entries : Array(Index::Entry),
+        family : RenameFamily,
         extent : Extent,
         spots : Array(RenameSpot),
         & : String -> Document::Text?
       ) : Nil
-        named = entries.reject(Index::InstanceVar)
-        @references.of_names(named, extent).each do |location|
-          spots << RenameSpot.new(location, :constant)
-        end
-        named.each do |entry|
+        form = family.defs.any?(&.origin.enum_predicate?) ? Form::Member : Form::Constant
+        family.types.each do |entry|
+          @references.of_names([entry] of Index::Entry, extent).each do |location|
+            spots << RenameSpot.new(location, form)
+          end
           next unless extent.covers?(entry.path)
 
           location = @answerer.locate(entry)
           text = yield entry.path
           next unless location
 
-          spots << RenameSpot.new(text ? last_segment(location, text) : location, :constant)
+          spots << RenameSpot.new(text ? last_segment(location, text) : location, form)
         end
       end
 
@@ -179,25 +220,46 @@ module Heucristic
         )
       end
 
-      private def refusal(entries : Array(Index::Entry), root : String) : Rename::Refused?
-        entries.each do |entry|
-          if Index::MacroTarget.generated?(entry.path)
-            return Rename::Refused.new("a macro-generated def cannot be renamed")
-          end
-          if entry.is_a?(Index::Def)
-            if Syntax::WellKnown::Initialize.named?(entry.name) ||
-               Syntax::WellKnown::New.named?(entry.name)
-              return Rename::Refused.new("a constructor cannot be renamed")
-            end
-            unless WORD.matches?(entry.name)
-              return Rename::Refused.new("an operator cannot be renamed")
-            end
-          end
-          if outside?(entry.path, root)
-            return Rename::Refused.new("#{shown(entry)} is declared outside this project")
-          end
+      private def refusal(
+        family : RenameFamily,
+        entries : Array(Index::Entry),
+        root : String,
+      ) : Rename::Refused?
+        unless entries.empty? || entries.any? { |entry| !Index::MacroTarget.generated?(entry.path) }
+          return Rename::Refused.new("a macro-generated def cannot be renamed")
+        end
+
+        family.defs.each do |entry|
+          refused = refusal_of(entry)
+          return refused if refused
+        end
+        (family.defs + family.types + entries).each do |entry|
+          next unless outside?(entry.path, root)
+
+          return Rename::Refused.new("#{shown(entry)} is declared outside this project")
         end
         nil
+      end
+
+      private def refusal_of(entry : Index::Def) : Rename::Refused?
+        if Index::MacroTarget.generated?(entry.path)
+          return Rename::Refused.new("a macro-generated def cannot be renamed")
+        end
+        if Syntax::WellKnown::Initialize.named?(entry.name) ||
+           Syntax::WellKnown::New.named?(entry.name)
+          return Rename::Refused.new("a constructor cannot be renamed")
+        end
+        return Rename::Refused.new("an operator cannot be renamed") unless WORD.matches?(entry.name)
+
+        case entry.origin
+        in .written?, .accessor?, .field?, .enum_predicate? then nil
+        in .forwarded?
+          Rename::Refused.new("#{entry.name} is delegated to #{entry.forwards_to}")
+        in .derived?
+          Rename::Refused.new("a macro-generated def cannot be renamed")
+        in .external?
+          Rename::Refused.new("a C function cannot be renamed")
+        end
       end
 
       private def shown(entry : Index::Entry) : String
@@ -217,39 +279,6 @@ module Heucristic
         @sources.paths(root).any? do |source|
           path.starts_with?("#{File.expand_path(source, root)}/")
         end
-      end
-
-      private def overriding(defs : Array(Index::Def)) : Array(Index::Def)
-        found = defs.dup
-        pending = defs.dup
-        while (entry = pending.pop?)
-          related(entry).each do |other|
-            next if found.includes?(other)
-
-            found << other
-            pending << other
-          end
-        end
-        found
-      end
-
-      private def related(entry : Index::Def) : Array(Index::Def)
-        found = Array(Index::Def).new
-        owner = entry.owner
-        return found unless owner.is_a?(Index::Identity)
-
-        chain = @types.ancestors(owner)
-        above = chain.is_a?(Resolve::Unknown) ? Array(Index::Identity).new : chain
-        (above + @methods.types_below(owner)).each do |type|
-          @workspace.each_named(entry.name, type) do |other|
-            next unless other.receiver == entry.receiver
-
-            overlap = other.arity.accepts?(entry.arity.required) ||
-                      entry.arity.accepts?(other.arity.required)
-            found << other if overlap
-          end
-        end
-        found
       end
     end
   end

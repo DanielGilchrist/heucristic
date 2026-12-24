@@ -84,7 +84,7 @@ Every use of a variable is highlighted, with writes in a different colour, and a
 - Completion, including paths inside `require` strings.
 - Signature help while you type a call, with every overload and the parameter you are on. The overload your arguments fit is picked first.
 - Highlight every use of what the cursor is on, with writes marked apart from reads.
-- Find references and rename. A rename follows a method to what overrides it and an instance variable to the subclasses that share it, and it refuses names it cannot change safely, such as a method from the standard library.
+- Find references and rename. A rename follows a method to what overrides it, an instance variable to its accessors and the subclasses that share it, and an enum member to its `red?` method, and it refuses names it cannot change safely, such as a method from the standard library.
 - Document and workspace symbols.
 - Inlay hints for the types of locals and block parameters, off by default (see `inlayHints` in [Neovim](#neovim)).
 - Quick fixes: add the missing branches of a `case ... in`, implement missing abstract methods, and add a return type to a method when every value it returns has a known type.

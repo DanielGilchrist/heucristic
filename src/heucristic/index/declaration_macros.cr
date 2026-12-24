@@ -8,6 +8,7 @@ require "./instance_var_read"
 require "./macro_hook"
 require "./visibility"
 require "../syntax"
+require "../syntax/name_start"
 require "../syntax/well_known"
 
 module Heucristic
@@ -41,7 +42,7 @@ module Heucristic
                  in Crystal::ASTNode then nil
                  end
           next unless name
-          span = span_of(arg, name.size + 1)
+          span = argument_span(arg, name)
           next unless span
 
           @defs << Def.forwarder(name, @owner, @path, span, target)
@@ -82,6 +83,7 @@ module Heucristic
           owner: @owner,
           path: @path,
           name_span: span,
+          origin: :field,
           parameters: [Parameter.new("value", "value", type, nil, :positional)],
           return_type: type,
         )
@@ -135,7 +137,7 @@ module Heucristic
         type : Restriction,
         accessor : Accessor,
       ) : Nil
-        span = span_of(node, name.size)
+        span = argument_span(node, name)
         return unless span
 
         receiver = accessor.receiver
@@ -144,16 +146,16 @@ module Heucristic
           none = Array(Parameter).new
           plain = read_of(name, receiver, false)
           if accessor.bang?
-            add_def("#{name}?", receiver, span, none, nilable(type), plain)
-            add_def(reader, receiver, span, none, type, read_of(name, receiver, true))
+            add_def("#{name}?", receiver, span, none, nilable(type), :accessor, plain)
+            add_def(reader, receiver, span, none, type, :accessor, read_of(name, receiver, true))
           else
-            add_def(reader, receiver, span, none, type, plain)
+            add_def(reader, receiver, span, none, type, :accessor, plain)
           end
         end
         return unless accessor.writes?
 
         value = Parameter.new("value", "value", type, nil, :positional)
-        add_def("#{name}=", receiver, span, [value], type)
+        add_def("#{name}=", receiver, span, [value], type, :accessor)
       end
 
       private def add_def(
@@ -162,6 +164,7 @@ module Heucristic
         span : Document::Span,
         parameters : Array(Parameter),
         return_type : Restriction,
+        origin : DefOrigin,
         reads : InstanceVarRead? = nil,
       ) : Nil
         @defs << Def.synthetic(
@@ -169,6 +172,7 @@ module Heucristic
           owner: @owner,
           path: @path,
           name_span: span,
+          origin: origin,
           receiver: receiver,
           parameters: parameters,
           return_type: return_type,
@@ -195,6 +199,7 @@ module Heucristic
           owner: @owner,
           path: @path,
           name_span: span,
+          origin: :field,
           return_type: type,
         )
       end
@@ -225,6 +230,7 @@ module Heucristic
           owner: @owner,
           path: @path,
           name_span: span,
+          origin: :derived,
           parameters: parameters,
           arity: Arity.new(required, parameters.size - required, false),
         )
@@ -234,9 +240,11 @@ module Heucristic
         span = span_of(name, name.to_s.size)
         return unless span
 
-        add_def("clone", Receiver::Instance, span, Array(Parameter).new, Syntax::SelfType.new)
+        add_def(
+          "clone", Receiver::Instance, span, Array(Parameter).new, Syntax::SelfType.new, :derived
+        )
         changes = Parameter.new("changes", "changes", Unrestricted.new, nil, :double_splat)
-        add_def("copy_with", Receiver::Instance, span, [changes], Syntax::SelfType.new)
+        add_def("copy_with", Receiver::Instance, span, [changes], Syntax::SelfType.new, :derived)
       end
 
       private def instance_var(
@@ -250,6 +258,14 @@ module Heucristic
         @instance_vars << InstanceVar.build(
           name, @owner, type, @path, span, origin, expression, initialized, @definition
         )
+      end
+
+      private def argument_span(node : Crystal::ASTNode, name : String) : Document::Span?
+        start = Syntax::NameStart.of(node)
+        return unless start
+
+        span = @text.span(start, start.advance(name.size))
+        span.is_a?(Document::Span) ? span : nil
       end
 
       private def span_of(node : Crystal::ASTNode, size : Int32) : Document::Span?

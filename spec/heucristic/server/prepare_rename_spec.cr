@@ -54,6 +54,7 @@ describe Heucristic::Server::Loop, "prepare rename" do
     "initialize"    => "a constructor cannot be renamed",
     "+("            => "an operator cannot be renamed",
     "self"          => "self cannot be renamed",
+    " = Shop"       => "15:0 item",
     "text"          => "nothing",
   }.each do |text, expected|
     it "answers #{expected.inspect} at `#{text}`" do

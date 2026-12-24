@@ -102,13 +102,20 @@ module Heucristic
         declared : Crystal::Location,
         extent : Extent,
       ) : Array(LSProtocol::Location)
-        found = Array(LSProtocol::Location).new
         argument = definition.args.find do |candidate|
           candidate.external_name == name && candidate.location == declared
         end
-        return found unless argument
+        return Array(LSProtocol::Location).new unless argument
 
-        entries = @workspace.defs_at(path, definition)
+        named_arguments(@workspace.defs_at(path, definition), name, extent)
+      end
+
+      def named_arguments(
+        entries : Array(Index::Def),
+        name : String,
+        extent : Extent,
+      ) : Array(LSProtocol::Location)
+        found = Array(LSProtocol::Location).new
         entries.map { |entry| called_as(entry) }.uniq!.each do |called|
           @workspace.call_uses(called).each do |use|
             next unless extent.covers?(use.sites.path)
@@ -160,12 +167,27 @@ module Heucristic
         uses.map(&.location)
       end
 
+      def owners_sharing(name : String, owner : Index::Identity) : Set(Index::Identity)
+        sharing(name, owner, mentions(name, Everywhere.new))
+      end
+
       private def each_shared(
         name : String,
         owner : Index::Identity,
         extent : Extent,
         & : Index::Sites, Syntax::VariableUse ->
       ) : Nil
+        mentions = mentions(name, extent)
+        sharing = sharing(name, owner, mentions)
+        mentions.each do |sites, owned|
+          yield sites, owned.use if sharing.includes?(owned.owner)
+        end
+      end
+
+      private def mentions(
+        name : String,
+        extent : Extent,
+      ) : Array({Index::Sites, Syntax::InstanceVarUses::Owned})
         mentions = Array({Index::Sites, Syntax::InstanceVarUses::Owned}).new
         @workspace.each_sites do |sites|
           next unless extent.covers?(sites.path) && sites.text.source.includes?(name)
@@ -174,16 +196,16 @@ module Heucristic
             sites.tree, sites.path, name, @workspace.crystal_version
           ).each { |owned| mentions << {sites, owned} }
         end
-        sharing = sharing(owner, mentions.map { |_, owned| owned.owner }.uniq!)
-        mentions.each do |sites, owned|
-          yield sites, owned.use if sharing.includes?(owned.owner)
-        end
+        mentions
       end
 
       private def sharing(
+        name : String,
         owner : Index::Identity,
-        others : Array(Index::Identity),
+        mentions : Array({Index::Sites, Syntax::InstanceVarUses::Owned}),
       ) : Set(Index::Identity)
+        others = mentions.map { |_, owned| owned.owner }
+        others.concat(accessor_owners(name)).uniq!
         found = Set{owner}
         pending = [owner]
         while (type = pending.pop?)
@@ -193,6 +215,21 @@ module Heucristic
 
             found << other
             pending << other
+          end
+        end
+        found
+      end
+
+      private def accessor_owners(name : String) : Array(Index::Identity)
+        found = Array(Index::Identity).new
+        receiver = name.starts_with?("@@") ? Index::Receiver::Metaclass : Index::Receiver::Instance
+        base = name.lstrip('@')
+        {base, "#{base}?", "#{base}="}.each do |spelling|
+          @workspace.named(spelling).each do |entry|
+            owner = entry.owner
+            next unless entry.origin.property? && entry.receiver == receiver
+
+            found << owner if owner.is_a?(Index::Identity)
           end
         end
         found

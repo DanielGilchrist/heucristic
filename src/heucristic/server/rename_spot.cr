@@ -1,8 +1,54 @@
 require "lsprotocol"
+require "./rename"
 
 module Heucristic
   module Server
     record RenameSpot, location : LSProtocol::Location, form : Form do
+      enum Form
+        Plain
+        Bare
+        Query
+        InstanceVar
+        ClassVar
+        Constant
+        Member
+        Predicate
+
+        def self.of_variable(name : String) : Form
+          name.starts_with?("@@") ? ClassVar : InstanceVar
+        end
+
+        def written(name : String) : String
+          case self
+          in .plain?, .constant? then name
+          in .bare?              then bare(name)
+          in .query?             then "#{bare(name)}?"
+          in .instance_var?      then "@#{bare(name)}"
+          in .class_var?         then "@@#{bare(name)}"
+          in .member?            then member(name)
+          in .predicate?         then "#{member(name).underscore}?"
+          end
+        end
+
+        def valid?(written : String) : Bool
+          case self
+          in .plain?, .query?, .predicate? then Rename::METHOD_NAME.matches?(written)
+          in .bare?                        then Rename::BARE_NAME.matches?(written)
+          in .instance_var?, .class_var?   then Rename::VARIABLE_NAME.matches?(written)
+          in .constant?, .member?          then Rename::TYPE_NAME.matches?(written)
+          end
+        end
+
+        private def bare(name : String) : String
+          name.lstrip('@').rchop('=').rchop('?')
+        end
+
+        private def member(name : String) : String
+          plain = name.rchop('?')
+          plain[0]?.try(&.lowercase?) ? plain.camelcase : plain
+        end
+      end
+
       def self.range_at(
         spots : Array(RenameSpot),
         position : LSProtocol::Position,
@@ -14,38 +60,6 @@ module Heucristic
           return range if range.start.character <= position.character <= range.end.character
         end
         nil
-      end
-
-      enum Form
-        Plain
-        Setter
-        Argument
-        InstanceVar
-        ClassVar
-        Constant
-
-        def self.of_variable(name : String) : Form
-          name.starts_with?("@@") ? ClassVar : InstanceVar
-        end
-
-        def written(name : String) : String
-          case self
-          in .plain?, .constant? then name
-          in .setter?            then name.rchop('=')
-          in .argument?          then name.lstrip('@')
-          in .instance_var?      then "@#{name.lstrip('@')}"
-          in .class_var?         then "@@#{name.lstrip('@')}"
-          end
-        end
-
-        def valid?(written : String) : Bool
-          case self
-          in .plain?                     then Rename::METHOD_NAME.matches?(written)
-          in .setter?, .argument?        then Rename::SETTER_NAME.matches?(written)
-          in .instance_var?, .class_var? then Rename::VARIABLE_NAME.matches?(written)
-          in .constant?                  then Rename::TYPE_NAME.matches?(written)
-          end
-        end
       end
     end
   end

@@ -7,7 +7,7 @@ module Heucristic
       record Refused, reason : String
 
       METHOD_NAME   = /\A[A-Za-z_][A-Za-z0-9_]*[?!=]?\z/
-      SETTER_NAME   = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+      BARE_NAME     = /\A[A-Za-z_][A-Za-z0-9_]*\z/
       VARIABLE_NAME = /\A@{1,2}[A-Za-z_][A-Za-z0-9_]*\z/
       TYPE_NAME     = /\A[A-Z][A-Za-z0-9_]*\z/
 

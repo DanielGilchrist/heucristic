@@ -521,7 +521,7 @@ module Heucristic
         params = DecodedParams.decode(request.params, LSProtocol::RenameParams)
         return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
 
-        located = locate(params.text_document.uri.to_s, params.position)
+        located = locate_name(params.text_document.uri.to_s, params.position)
         case located
         in Located                  then renamed(request.id, params, located)
         in Answer, Syntax::NoTarget then reply(request.id, nil)
@@ -551,7 +551,7 @@ module Heucristic
         params = DecodedParams.decode(request.params, LSProtocol::PrepareRenameParams)
         return invalid(request.id, params) if params.is_a?(DecodedParams::Invalid)
 
-        located = locate(params.text_document.uri.to_s, params.position)
+        located = locate_name(params.text_document.uri.to_s, params.position)
         return reply(request.id, nil) unless located.is_a?(Located)
 
         spots = rename_spots(located, InFile.new(located.path))
@@ -796,6 +796,19 @@ module Heucristic
         in Answer, Syntax::NoTarget
           reply(request.id, nil)
         end
+      end
+
+      private def locate_name(
+        uri : String,
+        position : LSProtocol::Position,
+      ) : Located | Answer | Syntax::NoTarget
+        located = locate(uri, position)
+        return located unless located.is_a?(Syntax::NoTarget) && position.character > 0
+
+        before = LSProtocol::Position.new(
+          line: position.line, character: position.character - 1
+        )
+        locate(uri, before)
       end
 
       private def locate(
