@@ -583,21 +583,8 @@ module Heucristic
         case cond
         in Crystal::Var
           @steps << Truthy.new(positive) if cond.name == @name
-        in Crystal::IsA
-          obj = unwrapped(cond.obj)
-          if obj.is_a?(Crystal::Assign) && (target = obj.target).is_a?(Crystal::Var)
-            return unless target.name == @name
-
-            @steps << Assigned.new(obj.value, here(cond))
-            @steps << IsA.new([cond.const], positive)
-          elsif obj.is_a?(Crystal::Var) && obj.name == @name
-            @steps << IsA.new([cond.const], positive)
-          end
-        in Crystal::RespondsTo
-          obj = unwrapped(cond.obj)
-          if obj.is_a?(Crystal::Var) && obj.name == @name
-            @steps << RespondsTo.new(cond.name, positive)
-          end
+        in Crystal::IsA        then type_tested(cond, cond.obj, IsA.new([cond.const], positive))
+        in Crystal::RespondsTo then type_tested(cond, cond.obj, RespondsTo.new(cond.name, positive))
         in Crystal::Not
           inside(cond) { condition(cond.exp, !positive) }
         in Crystal::And
@@ -621,6 +608,27 @@ module Heucristic
         in Crystal::ASTNode
           nested(cond)
         end
+      end
+
+      private def type_tested(
+        cond : Crystal::IsA | Crystal::RespondsTo,
+        tested : Crystal::ASTNode,
+        test : IsA | RespondsTo,
+      ) : Nil
+        obj = unwrapped(tested)
+        if obj.is_a?(Crystal::Var)
+          @steps << test if obj.name == @name
+          return
+        end
+        target = obj.target if obj.is_a?(Crystal::Assign)
+        unless obj.is_a?(Crystal::Assign) && target.is_a?(Crystal::Var) && target.name == @name
+          return unless obj && assigns?(obj)
+
+          return inside(cond) { guard(obj) }
+        end
+
+        @steps << Assigned.new(obj.value, here(cond))
+        @steps << test
       end
 
       private def both(cond : Crystal::And, positive : Bool) : Nil

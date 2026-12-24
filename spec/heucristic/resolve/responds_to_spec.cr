@@ -71,6 +71,13 @@ describe Heucristic::Resolve::Receiver, "a variable tested with responds_to?" do
       ["Bell", "Loud"]
     ),
     SizedAs.new("d = animal; if d.responds_to?(:missing); d.size; end", ["NoReturn"]),
+    SizedAs.new(
+      "if (d = animal).responds_to?(:purr); d.size; else; d.size; end; d.size",
+      ["Cat | Fox", "Animal", "Animal"]
+    ),
+    SizedAs.new("e = 1; if (d = animal).responds_to?(:purr); e.size; end", ["Int32"]),
+    SizedAs.new("e = 1; if (d = (e = 'c')).responds_to?(:ord); e.size; end", ["Char"]),
+    SizedAs.new("e = 1; if [e = 'c'].is_a?(Array); e.size; end", ["Char"]),
   ].each do |row|
     it "types `#{row.body}` (crystal build: #{row.types.join(", ")})" do
       size_receivers(PRELUDE, row.body).should eq(row.types)
