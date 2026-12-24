@@ -423,8 +423,8 @@ module Heucristic
       end
 
       def macro_leaves?(call : Crystal::Call, context : Syntax::Context) : Bool
-        expanded = macro_expansions.tail(call, context)
-        return leaves?(expanded, Set(String).new) if expanded
+        expanded = macro_expansions.tails(call, context)
+        return expanded.all? { |tail| leaves?(tail, Set(String).new) } if expanded
         return false if @workspace.macros(call.name).empty?
 
         macro_precedence(call, context).macro? && macros_leave?(call.name, Set(String).new)

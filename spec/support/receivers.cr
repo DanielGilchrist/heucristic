@@ -83,10 +83,11 @@ def expansion_at(
   call_text : String,
   name : String,
   expanded : String,
+  ending : Heucristic::Index::MacroExpansion::Ending = :unsettled,
 ) : Heucristic::Index::MacroExpansion
   line = source.lines.index!(&.includes?(call_text)) + 1
   column = source.lines[line - 1].index!(call_text) + 1
-  Heucristic::Index::MacroExpansion.new("a.cr", line, column, name, expanded)
+  Heucristic::Index::MacroExpansion.new("a.cr", line, column, name, expanded, ending)
 end
 
 def receiver_across(files : Hash(String, String), path : String, line_text : String) : String

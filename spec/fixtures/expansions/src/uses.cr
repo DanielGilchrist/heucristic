@@ -18,3 +18,30 @@ class Routes
     halting(number) if number > 1
   end
 end
+
+macro answering(message)
+  {% if message.includes?("/") %}
+    if packed > 1
+      halting(1)
+    else
+      raise {{ message }}
+    end
+  {% else %}
+    puts {{ message }}
+  {% end %}
+end
+
+class Answers
+  register do |number|
+    answering("a/b") if number > 1
+    answering("plain") if number > 2
+  end
+end
+
+def answered : Nil
+  while packed > 1
+    answering("a/b")
+  end
+end
+
+answered

@@ -73,18 +73,22 @@ module Heucristic
         assigners[name]?
       end
 
-      def tail(call : Crystal::Call, context : Syntax::Context) : Index::MacroTail::Tail?
+      def tails(
+        call : Crystal::Call,
+        context : Syntax::Context,
+      ) : Array(Index::MacroTail::Tail)?
         location = call.name_location
         path = context.path
         return unless location && path
 
         found = @workspace.expansion(path, location.line_number, location.column_number)
         return unless found && found.name == call.name
+        return [Index::MacroTail::Leaves.new] of Index::MacroTail::Tail if found.ending.leaves?
 
         expanded = expansion_of(call, found, context, path)
         case expanded
         in Expanded       then Index::MacroTail.of_tree(expanded.tree)
-        in Syntax::Broken then Index::MacroTail::Open.new
+        in Syntax::Broken then [Index::MacroTail::Open.new] of Index::MacroTail::Tail
         end
       end
 

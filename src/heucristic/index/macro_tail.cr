@@ -21,13 +21,22 @@ module Heucristic
         tails
       end
 
-      def of_tree(tree : Crystal::ASTNode) : Tail
+      def of_tree(tree : Crystal::ASTNode) : Array(Tail)
+        tails = Array(Tail).new
+        branches(tree, tails)
+        tails
+      end
+
+      private def branches(tree : Crystal::ASTNode, tails : Array(Tail)) : Nil
         last = tree.is_a?(Crystal::Expressions) ? tree.expressions.last? : tree
         case last
-        in Crystal::Return, Crystal::Next, Crystal::Break then Leaves.new
+        in Crystal::Return, Crystal::Next, Crystal::Break then tails << Leaves.new
         in Crystal::Call
-          last.obj.nil? && last.block.nil? ? Calls.new(last.name) : Open.new
-        in Crystal::ASTNode, Nil then Open.new
+          tails << (last.obj.nil? && last.block.nil? ? Calls.new(last.name) : Open.new)
+        in Crystal::If, Crystal::Unless
+          branches(last.then, tails)
+          branches(last.else, tails)
+        in Crystal::ASTNode, Nil then tails << Open.new
         end
       end
 
@@ -38,22 +47,24 @@ module Heucristic
           endings(last.then, tails)
           endings(last.else, tails)
         else
-          tails << written(pieces)
+          tails.concat(written(pieces))
         end
       end
 
-      private def written(pieces : Array(Crystal::ASTNode)) : Tail
-        source = String.build { |io| pieces.each { |piece| write(piece, io) } }
+      private def written(pieces : Array(Crystal::ASTNode)) : Array(Tail)
+        source = String.build do |io|
+          pieces.each_with_index { |piece, index| write(piece, "#{PLACEHOLDER}#{index}", io) }
+        end
         tree = Syntax.parse(source, "")
-        tree.is_a?(Syntax::Broken) ? Open.new : of_tree(tree)
+        tree.is_a?(Syntax::Broken) ? [Open.new] of Tail : of_tree(tree)
       end
 
-      private def write(piece : Crystal::ASTNode, io : IO) : Nil
+      private def write(piece : Crystal::ASTNode, placeholder : String, io : IO) : Nil
         case piece
         in Crystal::MacroLiteral then io << piece.value
         in Crystal::MacroExpression
-          io << PLACEHOLDER if piece.output?
-        in Crystal::MacroVar then io << PLACEHOLDER
+          io << placeholder if piece.output?
+        in Crystal::MacroVar then io << placeholder
         in Crystal::ASTNode  then io << '\n'
         end
       end

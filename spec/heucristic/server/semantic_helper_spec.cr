@@ -115,6 +115,14 @@ describe "the semantic helper's site table" do
       found.try(&.source.lines.last?.should(eq("next")))
     end
 
+    it "says which calls always leave, following the macros they end in" do
+      found = expanded(EXPANSIONS).expansions.select { |expansion| expansion.name == "answering" }
+
+      found.map { |expansion| {expansion.line, expansion.ending.to_s} }.sort!.should eq(
+        [{36, "Leaves"}, {37, "Unsettled"}, {43, "Leaves"}]
+      )
+    end
+
     it "expands a macro called in the entry file" do
       found = expanded(EXPANSIONS).expansions.find { |expansion| expansion.name == "doubled" }
 

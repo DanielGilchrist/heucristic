@@ -1,9 +1,12 @@
 require "compiler/requires"
 require "../../src/heucristic/index/macro_expansion"
+require "../../src/heucristic/resolve/known_exits"
 
 module Semantic
   class Expansions < Crystal::Visitor
     MAX_NESTING = 4
+
+    alias Ending = Heucristic::Index::MacroExpansion::Ending
 
     record Target, found : Crystal::Macro, scope : Crystal::Type
 
@@ -57,7 +60,7 @@ module Semantic
     def visit(node : Crystal::Call) : Bool
       expanded = node.expanded
       if expanded
-        add(node, expanded.to_s) if @blocks > 0
+        add(node, expanded.to_s, expanded) if @blocks > 0
       elsif expandable?
         expand(node)
       end
@@ -91,17 +94,58 @@ module Semantic
       source = expansion_source(target, call, @defs.last?, MAX_NESTING)
       return unless source
 
-      add(call, source) if source
+      tree = parsed(source)
+      add(call, source, tree) if tree
     end
 
-    private def add(call : Crystal::Call, source : String) : Nil
+    private def add(call : Crystal::Call, source : String, tree : Crystal::ASTNode) : Nil
       location = call.name_location || call.location
       path = location.try(&.original_filename)
       return if @files.empty? || location.nil? || path.nil?
 
       @found << Heucristic::Index::MacroExpansion.new(
-        path, location.line_number, location.column_number, call.name, source
+        path, location.line_number, location.column_number, call.name, source,
+        leaves?(tree, current_scope, @defs.last?, MAX_NESTING) ? Ending::Leaves : Ending::Unsettled
       )
+    end
+
+    private def leaves?(
+      tree : Crystal::ASTNode?,
+      scope : Crystal::Type,
+      definition : Crystal::Def?,
+      nesting : Int32,
+    ) : Bool
+      last = tree.is_a?(Crystal::Expressions) ? tree.expressions.last? : tree
+      case last
+      in Crystal::Return, Crystal::Next, Crystal::Break then true
+      in Crystal::If, Crystal::Unless
+        leaves?(last.then, scope, definition, nesting) &&
+          leaves?(last.else, scope, definition, nesting)
+      in Crystal::Call
+        return true if last.obj.nil? && Heucristic::Resolve::KnownExits::NAMES.includes?(last.name)
+
+        nesting > 0 && leaves?(nested_tree(last, scope, definition), scope, definition, nesting - 1)
+      in Crystal::ASTNode, Nil then false
+      end
+    end
+
+    private def nested_tree(
+      call : Crystal::Call,
+      scope : Crystal::Type,
+      definition : Crystal::Def?,
+    ) : Crystal::ASTNode?
+      expanded = call.expanded
+      return expanded if expanded
+
+      target = macro_for(call, scope)
+      source = target.try { |found| expansion_source(found, call, definition, 0) }
+      source.try { |text| parsed(text) }
+    end
+
+    private def parsed(source : String) : Crystal::ASTNode?
+      Crystal::Parser.parse(source)
+    rescue Crystal::SyntaxException
+      nil
     end
 
     private def expansion_source(

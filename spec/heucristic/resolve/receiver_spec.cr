@@ -5353,3 +5353,46 @@ describe Heucristic::Resolve::Receiver, "a type named like a constant in a macro
     receiver_across(files, "spec.cr", "Poll.size").should eq("Char")
   end
 end
+
+describe Heucristic::Resolve::Receiver, "a macro whose expansion the compiler followed" do
+  source = <<-CR
+    class String
+      def size : Int32
+        1
+      end
+    end
+
+    class Thing
+      macro answer(message)
+        {% if message %}
+          other
+        {% end %}
+      end
+
+      def run(value : String | Nil) : Nil
+        answer("a") unless value
+        value.size
+      end
+    end
+    CR
+
+  {
+    {Heucristic::Index::MacroExpansion::Ending::Leaves, "String"},
+    {Heucristic::Index::MacroExpansion::Ending::Unsettled, "Nil | String"},
+  }.each do |ending, type|
+    it "types what follows as #{type} when it is #{ending}" do
+      expansions = [expansion_at(source, %(answer("a")), "answer", "other", ending)]
+      receiver_of_size(source, "value.size", expansions).should eq(type)
+    end
+  end
+
+  {
+    "if maybe\n  return\nelse\n  exit\nend" => "String",
+    "if maybe\n  return\nelse\n  1\nend"    => "Nil | String",
+  }.each do |expanded, type|
+    it "types what follows #{expanded.inspect} as #{type}" do
+      expansions = [expansion_at(source, %(answer("a")), "answer", expanded)]
+      receiver_of_size(source, "value.size", expansions).should eq(type)
+    end
+  end
+end

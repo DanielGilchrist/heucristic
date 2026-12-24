@@ -850,6 +850,30 @@ describe Heucristic::Check::Calls, "a macro that returns for its caller" do
       {% end %}
     end
 
+    macro keeping(code)
+      %kept = {{ code }}
+      {{ code }}
+      leave
+    end
+
+    macro branching(code)
+      if {{ code }}
+        leave
+      elsif pick
+        return
+      else
+        leave_after 1
+      end
+    end
+
+    macro partly(code)
+      if {{ code }}
+        leave
+      elsif pick
+        return
+      end
+    end
+
     macro sometimes(code)
       return if {{ code }}
     end
@@ -876,6 +900,9 @@ describe Heucristic::Check::Calls, "a macro that returns for its caller" do
     "leave"         => 0,
     "leave_after 1" => 0,
     "either 1"      => 0,
+    "keeping 1"     => 0,
+    "branching 1"   => 0,
+    "partly 1"      => 1,
     "sometimes 1"   => 1,
     "half 1"        => 1,
     "stay"          => 1,
