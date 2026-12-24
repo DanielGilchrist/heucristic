@@ -165,8 +165,30 @@ module Heucristic
           @exits.terminates?(node, path + [node])
         in Crystal::Expressions
           node.expressions.last?.try { |last| exits?(last, path + [node]) } || false
-        in Crystal::ASTNode, Nil then false
+        in Crystal::If, Crystal::Unless
+          exits?(node.then, path + [node]) && exits?(node.else, path + [node])
+        in Crystal::Case             then every_branch_exits?(node, path + [node])
+        in Crystal::ExceptionHandler then every_rescue_exits?(node, path + [node])
+        in Crystal::ASTNode, Nil     then false
         end
+      end
+
+      private def every_branch_exits?(node : Crystal::Case, path : Array(Crystal::ASTNode)) : Bool
+        otherwise = node.else
+        return false unless otherwise ? exits?(otherwise, path) : node.exhaustive?
+
+        node.whens.all? { |branch| exits?(branch.body, path + [branch]) }
+      end
+
+      private def every_rescue_exits?(
+        node : Crystal::ExceptionHandler,
+        path : Array(Crystal::ASTNode),
+      ) : Bool
+        return false if node.ensure
+        return false unless exits?(node.body, path) || exits?(node.else, path)
+
+        rescues = node.rescues || Array(Crystal::Rescue).new
+        rescues.all? { |handler| exits?(handler.body, path + [handler]) }
       end
 
       private def sequence(block : Crystal::Expressions, child : Crystal::ASTNode) : Nil
