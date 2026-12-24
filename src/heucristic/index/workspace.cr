@@ -106,11 +106,11 @@ module Heucristic
         return unless previous
 
         @sites_revision += 1
-        previous.calls.each do |site|
-          @call_uses.drop(site.call.name, &.sites.path.==(path))
+        previous.calls.map(&.call.name).to_set.each do |name|
+          @call_uses.drop(name, &.sites.same?(previous))
         end
-        previous.paths.each do |site|
-          site.path.names.each { |name| @path_uses.drop(name, &.sites.path.==(path)) }
+        previous.paths.flat_map(&.path.names).to_set.each do |name|
+          @path_uses.drop(name, &.sites.same?(previous))
         end
       end
 
