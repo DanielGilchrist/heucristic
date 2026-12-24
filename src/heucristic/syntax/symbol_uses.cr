@@ -3,21 +3,20 @@ require "compiler/crystal/syntax"
 module Heucristic
   module Syntax
     class SymbolUses < Crystal::Visitor
-      getter found : Array(Crystal::Location)
+      getter found : Array(Crystal::SymbolLiteral)
 
-      def self.of(tree : Crystal::ASTNode, underscored : String) : Array(Crystal::Location)
+      def self.of(tree : Crystal::ASTNode, underscored : String) : Array(Crystal::SymbolLiteral)
         finder = new(underscored)
         tree.accept(finder)
         finder.found
       end
 
       def initialize(@underscored : String) : Nil
-        @found = Array(Crystal::Location).new
+        @found = Array(Crystal::SymbolLiteral).new
       end
 
       def visit(node : Crystal::SymbolLiteral) : Bool
-        location = node.location
-        @found << location if location && node.value.underscore == @underscored
+        @found << node if node.value.underscore == @underscored
         false
       end
 

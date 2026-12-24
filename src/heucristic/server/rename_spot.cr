@@ -1,10 +1,12 @@
 require "lsprotocol"
+require "../syntax/written_name"
 require "./rename"
 
 module Heucristic
   module Server
     record RenameSpot, location : LSProtocol::Location, form : Form do
       enum Form
+        Local
         Plain
         Bare
         Query
@@ -21,23 +23,26 @@ module Heucristic
 
         def written(name : String) : String
           case self
-          in .plain?, .constant? then name
-          in .bare?              then bare(name)
-          in .query?             then "#{bare(name)}?"
-          in .instance_var?      then "@#{bare(name)}"
-          in .class_var?         then "@@#{bare(name)}"
-          in .member?            then member(name)
-          in .predicate?         then "#{member(name).underscore}?"
-          in .symbol?            then member(name).underscore
+          in .local?, .plain?, .constant? then name
+          in .bare?                       then bare(name)
+          in .query?                      then "#{bare(name)}?"
+          in .instance_var?               then "@#{bare(name)}"
+          in .class_var?                  then "@@#{bare(name)}"
+          in .member?                     then member(name)
+          in .predicate?                  then "#{member(name).underscore}?"
+          in .symbol?                     then member(name).underscore
           end
         end
 
         def valid?(written : String) : Bool
           case self
-          in .plain?, .query?, .predicate? then Rename::METHOD_NAME.matches?(written)
-          in .bare?, .symbol?              then Rename::BARE_NAME.matches?(written)
-          in .instance_var?, .class_var?   then Rename::VARIABLE_NAME.matches?(written)
-          in .constant?, .member?          then Rename::TYPE_NAME.matches?(written)
+          in .local? then Syntax::WrittenName.local?(written)
+          in .plain?
+            Rename::METHOD_NAME.matches?(written) && Syntax::WrittenName.callable?(written)
+          in .query?, .predicate?        then Rename::METHOD_NAME.matches?(written)
+          in .bare?, .symbol?            then Rename::BARE_NAME.matches?(written)
+          in .instance_var?, .class_var? then Rename::VARIABLE_NAME.matches?(written)
+          in .constant?, .member?        then Rename::TYPE_NAME.matches?(written)
           end
         end
 

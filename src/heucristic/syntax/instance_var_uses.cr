@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "../index/owner"
+require "./parameter_name"
 require "./scoped"
 require "./variable_use"
 
@@ -13,18 +14,34 @@ module Heucristic
       def self.of(
         tree : Crystal::ASTNode,
         path : String?,
+        text : Document::Text,
         name : String,
         version : CrystalVersion::Detected,
       ) : Array(Owned)
-        finder = new(path, name, version)
+        finder = new(path, text, name, version)
         tree.accept(finder)
         finder.found
       end
 
-      def initialize(path : String?, @name : String, version : CrystalVersion::Detected) : Nil
+      def initialize(
+        path : String?,
+        @text : Document::Text,
+        @name : String,
+        version : CrystalVersion::Detected,
+      ) : Nil
         super(path, version)
         @found = Array(Owned).new
         @accesses = Hash(UInt64, Access).new
+        @parameters = Hash(Crystal::Location, Crystal::Location).new
+      end
+
+      def visit(node : Crystal::Def) : Bool
+        node.args.each do |argument|
+          start = argument.location
+          written = ParameterName.location(argument, @text)
+          @parameters[start] = written if start && written
+        end
+        super
       end
 
       def visit(node : Crystal::TypeDeclaration | Crystal::UninitializedVar) : Bool
@@ -55,7 +72,7 @@ module Heucristic
         location = node.location
         if location && owner.is_a?(Index::Identity)
           access = @accesses.fetch(node.object_id, Access::Read)
-          @found << Owned.new(owner, VariableUse.new(location, access))
+          @found << Owned.new(owner, VariableUse.new(@parameters.fetch(location, location), access))
         end
         true
       end

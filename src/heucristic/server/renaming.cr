@@ -131,7 +131,7 @@ module Heucristic
 
         spots = Array(RenameSpot).new
         @references.of_local(target, located).each do |use|
-          spots << RenameSpot.new(use.location, :plain)
+          spots << RenameSpot.new(use.location, :local)
         end
         definition = target.context.def_node
         return Plan.certain(spots) unless definition
@@ -139,7 +139,7 @@ module Heucristic
         @references.declared_parameters(target, located).each do |declared|
           @references.of_argument(
             definition, located.path, target.name, declared, extent
-          ).each { |location| spots << RenameSpot.new(location, :plain) }
+          ).each { |location| spots << RenameSpot.new(location, :local) }
         end
         Plan.certain(spots)
       end

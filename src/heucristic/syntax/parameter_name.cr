@@ -14,7 +14,8 @@ module Heucristic
         return unless column
 
         row, column = after_whitespace(text, row, column)
-        return unless text.line?(row).try(&.[column..]?).try(&.starts_with?(argument.name))
+        written = text.line?(row).try(&.[column..]?)
+        return unless written && written.lstrip('@').starts_with?(argument.name)
 
         Crystal::Location.new(start.filename, row + 1, column + 1)
       end

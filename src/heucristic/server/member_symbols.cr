@@ -1,4 +1,5 @@
 require "lsprotocol"
+require "../document/region"
 require "../index/constant"
 require "../index/workspace"
 require "../resolve/autocasts"
@@ -30,20 +31,20 @@ module Heucristic
       def of(member : Index::Constant, extent : Extent) : Found
         found = Found.new(Array(LSProtocol::Location).new, Array(LSProtocol::Location).new)
         name = member.identity.last.underscore
-        spellings = {":#{name}", ":#{member.identity.last}"}
+        spelling = /:"?#{name.split('_').join("_?")}/i
         @workspace.each_sites do |sites|
           next unless extent.covers?(sites.path)
-          next unless spellings.any? { |spelling| sites.text.source.includes?(spelling) }
+          next unless spelling.matches?(sites.text.source)
 
-          Syntax::SymbolUses.of(sites.tree, name).each do |location|
-            type = type_at(sites, location)
+          Syntax::SymbolUses.of(sites.tree, name).each do |symbol|
+            type = type_at(sites, symbol)
             case type
             in Resolve::TypeRef
               next unless type.identity == member.identity.parent
 
-              placed(sites, location, name).try { |place| found.members << place }
+              placed(sites, symbol).try { |place| found.members << place }
             in Resolve::Unknown
-              placed(sites, location, name).try { |place| found.unsure << place }
+              placed(sites, symbol).try { |place| found.unsure << place }
             in Resolve::UnionRef, Resolve::MetaRef, Resolve::TypeVar, Resolve::ProgramRef, Nil
               nil
             end
@@ -52,7 +53,13 @@ module Heucristic
         found
       end
 
-      private def type_at(sites : Index::Sites, location : Crystal::Location) : Resolve::Resolution?
+      private def type_at(
+        sites : Index::Sites,
+        symbol : Crystal::SymbolLiteral,
+      ) : Resolve::Resolution?
+        location = symbol.location
+        return unless location
+
         target = Syntax::Cursor.find(
           sites.tree, Document::Point.from(location), sites.path, @workspace.crystal_version,
           sites.text
@@ -62,11 +69,12 @@ module Heucristic
 
       private def placed(
         sites : Index::Sites,
-        location : Crystal::Location,
-        name : String,
+        symbol : Crystal::SymbolLiteral,
       ) : LSProtocol::Location?
-        start = Document::Point.from(location).advance(1)
-        span = sites.text.span(start, start.advance(name.size))
+        region = Document::Region.of(symbol)
+        return if region.is_a?(Document::NoRegion)
+
+        span = sites.text.span(region.first.advance(1), region.last.advance(1))
         return unless span.is_a?(Document::Span)
 
         LSProtocol::Location.new(

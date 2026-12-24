@@ -208,7 +208,7 @@ module Heucristic
           next unless extent.covers?(sites.path) && sites.text.source.includes?(name)
 
           Syntax::InstanceVarUses.of(
-            sites.tree, sites.path, name, @workspace.crystal_version
+            sites.tree, sites.path, sites.text, name, @workspace.crystal_version
           ).each { |owned| mentions << {sites, owned} }
         end
         mentions
