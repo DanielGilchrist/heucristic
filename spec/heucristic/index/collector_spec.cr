@@ -735,6 +735,14 @@ describe Heucristic::Index::Collector, "lazy accessor macros" do
 end
 
 describe Heucristic::Index::Collector, "generic records" do
+  it "indexes a record that inherits as a struct with that superclass" do
+    file = index("record Plain < Box, size : Int32\nrecord Full(T) < Box(T), value : T\n")
+    file.namespaces.select(Heucristic::Index::ClassNamespace).map do |entry|
+      {entry.identity.to_s, entry.type_vars, entry.superclass.to_s}
+    end.should eq([{"Plain", Array(String).new, "Box"}, {"Full", ["T"], "Box(T)"}])
+    file.defs.map(&.name).should contain("value")
+  end
+
   it "indexes a generic record as a generic struct owning its fields and block defs" do
     source = <<-CR
       module GraphQL

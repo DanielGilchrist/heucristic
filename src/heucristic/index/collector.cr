@@ -379,7 +379,7 @@ module Heucristic
             kind: :struct,
             abstract_type: false,
             type_vars: head.type_vars,
-            superclass: Unrestricted.new,
+            superclass: Restrictions.of(head.superclass),
           )
         end
         declarations.try(&.record_declared(name, node.args.skip(1)))
