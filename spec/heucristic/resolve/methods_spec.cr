@@ -115,6 +115,64 @@ describe Heucristic::Resolve::Methods, "compiled targets" do
     methods.named_on(foo, "bar", "/p/bench/b.cr").map(&.path).should eq(["/p/bench/b.cr"])
     methods.named_on(foo, "bar", "/p/script/other.cr").map(&.path).size.should eq(2)
   end
+
+  it "gives a file no program requires the methods only another program defines" do
+    workspace = Heucristic::Index::Workspace.new
+    {
+      {"/p/src/a.cr", "class Foo\n  def bar : Int32\n    1\n  end\nend\n"},
+      {"/p/src/hook.cr", "class Foo\n  def baz : Int32\n    1\n  end\nend\n"},
+    }.each do |path, source|
+      tree = Heucristic::Syntax.parse(source, path)
+      raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+      workspace.update(
+        Heucristic::Index::Collector.collect(
+          path, Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
+        )
+      )
+    end
+    methods = Heucristic::Resolve::Methods.new(workspace, Heucristic::Resolve::Types.new(workspace))
+    targets = {
+      Heucristic::Index::MacroTarget::Main  => Set{"/p/src/a.cr", "/p/src/main.cr"},
+      Heucristic::Index::MacroTarget::Loose => Set{"/p/src/hook.cr"},
+    }
+    methods.compiled(Heucristic::Resolve::Compiled.new(targets, Array(String).new))
+    foo = type_ref("Foo")
+    methods.named_on(foo, "bar", "/p/src/hook.cr").map(&.path).should eq(["/p/src/a.cr"])
+    methods.named_on(foo, "baz", "/p/src/main.cr").should be_empty
+  end
+
+  it "tells a class method a loose file writes from an instance method of the same name" do
+    workspace = Heucristic::Index::Workspace.new
+    {
+      {"/p/src/a.cr", "class Foo\n  include Named\n  def bar : Int32\n    1\n  end\nend\n"},
+      {"/p/src/named.cr", "module Named\nend\n"},
+      {"/p/src/hook.cr", "class Foo\n  def self.bar : Int32\n    1\n  end\nend\n"},
+    }.each do |path, source|
+      tree = Heucristic::Syntax.parse(source, path)
+      raise "unexpected syntax error" unless tree.is_a?(Crystal::ASTNode)
+
+      workspace.update(
+        Heucristic::Index::Collector.collect(
+          path, Heucristic::Document::Text.new(source), tree, SPEC_CRYSTAL
+        )
+      )
+    end
+    methods = Heucristic::Resolve::Methods.new(workspace, Heucristic::Resolve::Types.new(workspace))
+    foo = type_ref("Foo")
+    main = Set{"/p/src/a.cr", "/p/src/named.cr"}
+    methods.compiled(Heucristic::Resolve::Compiled.new({
+      Heucristic::Index::MacroTarget::Main  => main,
+      Heucristic::Index::MacroTarget::Loose => Set{"/p/src/hook.cr"},
+    }, Array(String).new))
+    methods.named_on(foo, "bar", "/p/src/hook.cr").map(&.path).should eq(["/p/src/a.cr"])
+
+    methods.compiled(Heucristic::Resolve::Compiled.new({
+      Heucristic::Index::MacroTarget::Main  => main,
+      Heucristic::Index::MacroTarget::Loose => Set{"/p/other.cr"},
+    }, Array(String).new))
+    methods.concrete_includers(type_ref("Named"), "/p/other.cr").map(&.to_s).should eq(["Foo"])
+  end
 end
 
 private def hidden_meta(path : String) : Heucristic::Resolve::MetaRef

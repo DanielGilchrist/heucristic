@@ -19,6 +19,17 @@ module Heucristic
         false
       end
 
+      def only_loose?(path : String) : Bool
+        found = false
+        @targets.each do |target, files|
+          next unless files.includes?(path)
+          return false unless target.loose?
+
+          found = true
+        end
+        found
+      end
+
       def loaded?(caller_path : String, path : String) : Bool
         return true unless known?(caller_path)
         return true if @shim_prefixes.any? { |prefix| path.starts_with?(prefix) }

@@ -946,6 +946,7 @@ module Heucristic
 
       private def loaded?(type : Index::Identity, caller_path : String?) : Bool
         return true unless caller_path && @compiled.known?(caller_path)
+        return true if @compiled.only_loose?(caller_path)
 
         @workspace.namespaces(type).any? { |entry| @compiled.shared?(caller_path, entry.path) }
       end
@@ -955,7 +956,17 @@ module Heucristic
       end
 
       private def reachable?(entry : Index::Def, caller_path : String) : Bool
-        @compiled.loaded?(caller_path, entry.path)
+        return true if @compiled.loaded?(caller_path, entry.path)
+
+        @compiled.only_loose?(caller_path) && !redefined_beside?(entry, caller_path)
+      end
+
+      private def redefined_beside?(entry : Index::Def, caller_path : String) : Bool
+        @workspace.each_named(entry.name, entry.owner) do |other|
+          next unless other.receiver == entry.receiver
+          return true if @compiled.shared?(caller_path, other.path)
+        end
+        false
       end
 
       private def widens?(argument : TypeRef, restriction : TypeRef) : Bool
