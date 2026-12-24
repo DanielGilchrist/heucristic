@@ -2,6 +2,7 @@ require "lsprotocol"
 require "../index/workspace"
 require "../index/entry"
 require "../resolve/methods"
+require "../resolve/owned_by"
 require "../resolve/types"
 require "../resolve/receiver"
 require "../syntax/target"
@@ -73,9 +74,10 @@ module Heucristic
 
       def of_defs(entries : Array(Index::Def), extent : Extent) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
+        owned = owned_by(entries)
         entries.map(&.name).uniq!.each do |name|
           @workspace.call_uses(name).each do |use|
-            next unless extent.covers?(use.sites.path) && reach(use, entries).reaches?
+            next unless extent.covers?(use.sites.path) && reach(use, entries, owned).reaches?
 
             add(found, use.sites, use.call.name_location, name.size)
           end
@@ -89,9 +91,10 @@ module Heucristic
         & : String -> Bool
       ) : Array(LSProtocol::Location)
         found = Array(LSProtocol::Location).new
+        owned = owned_by(entries)
         entries.map(&.name).uniq!.each do |name|
           @workspace.call_uses(name).each do |use|
-            next unless yield(use.sites.path) && reach(use, entries).untyped?
+            next unless yield(use.sites.path) && reach(use, entries, owned).untyped?
 
             add(found, use.sites, use.call.name_location, name.size)
           end
@@ -101,9 +104,10 @@ module Heucristic
 
       def reached_with(entries : Array(Index::Def)) : Array(Index::Def)
         found = Array(Index::Def).new
+        owned = owned_by(entries)
         entries.map(&.name).uniq!.each do |name|
           @workspace.call_uses(name).each do |use|
-            defs = reached(use)
+            defs = reached(use, owned)
             next if defs.is_a?(Resolve::Unknown) || !defs.any? { |entry| among?(entry, entries) }
 
             defs.each { |entry| found << entry unless among?(entry, entries) }
@@ -152,11 +156,12 @@ module Heucristic
       def callers(entries : Array(Index::Def), limit : Int32) : Callers
         found = Array(Index::CallUse).new
         untyped = 0
+        owned = owned_by(entries)
         entries.map(&.name).uniq!.each do |name|
           @workspace.call_uses(name).each do |use|
             return Callers.new(found, untyped, true) if found.size >= limit
 
-            case reach(use, entries)
+            case reach(use, entries, owned)
             in .reaches?   then found << use
             in .untyped?   then untyped += 1
             in .elsewhere? then nil
@@ -610,8 +615,16 @@ module Heucristic
         Syntax::WellKnown::New.method_name
       end
 
-      private def reach(use : Index::CallUse, entries : Array(Index::Def)) : Reach
-        defs = reached(use)
+      private def owned_by(entries : Array(Index::Def)) : Resolve::OwnedBy
+        Resolve::OwnedBy.new(@methods, @workspace, entries)
+      end
+
+      private def reach(
+        use : Index::CallUse,
+        entries : Array(Index::Def),
+        owned : Resolve::OwnedBy,
+      ) : Reach
+        defs = reached(use, owned)
         if defs.is_a?(Resolve::Unknown)
           arity = use.call.args.size
           return entries.any?(&.arity.accepts?(arity)) ? Reach::Untyped : Reach::Elsewhere
@@ -620,18 +633,35 @@ module Heucristic
         defs.any? { |entry| among?(entry, entries) } ? Reach::Reaches : Reach::Elsewhere
       end
 
-      private def reached(use : Index::CallUse) : Array(Index::Def) | Resolve::Unknown
-        remembered = @remembered
-        return resolve(use) unless remembered
-
-        remembered[use.call.object_id] ||= resolve(use)
+      private def reached(
+        use : Index::CallUse,
+        owned : Resolve::OwnedBy,
+      ) : Array(Index::Def) | Resolve::Unknown
+        remembered(use) do |receiver|
+          return Array(Index::Def).new unless owned.reachable?(use.call, receiver)
+        end
       end
 
-      private def resolve(use : Index::CallUse) : Array(Index::Def) | Resolve::Unknown
-        receiver = @receiver.of_call(use.call, use.context)
-        return receiver if receiver.is_a?(Resolve::Unknown)
+      private def reached(use : Index::CallUse) : Array(Index::Def) | Resolve::Unknown
+        remembered(use) { nil }
+      end
 
-        @receiver.implementations(receiver, @receiver.shape_of(use.call, use.context))
+      private def remembered(
+        use : Index::CallUse,
+        & : Resolve::Resolved ->
+      ) : Array(Index::Def) | Resolve::Unknown
+        remembered = @remembered
+        known = remembered.try(&.[use.call.object_id]?)
+        return known if known
+
+        receiver = @receiver.of_call(use.call, use.context)
+        unless receiver.is_a?(Resolve::Unknown)
+          yield receiver
+          shape = @receiver.shape_of(use.call, use.context)
+          receiver = @receiver.implementations(receiver, shape)
+        end
+        remembered[use.call.object_id] = receiver if remembered
+        receiver
       end
 
       private def among?(candidate : Index::Def, entries : Array(Index::Def)) : Bool

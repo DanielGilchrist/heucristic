@@ -281,12 +281,31 @@ module Heucristic
       end
 
       def types_below(type : Index::Identity) : Array(Index::Identity)
+        found = Array(Index::Identity).new
+        each_below(type) { |below| found << below unless @workspace.module?(below) }
+        found.sort_by!(&.name)
+      end
+
+      def top_level_modules : Array(Index::Identity)
+        @workspace.mixins_of(Index::TopLevel.new).compact_map do |mixin|
+          next unless mixin.kind.include?
+          target = mixin.target
+          next unless target.is_a?(Syntax::Type)
+
+          resolved = @types.resolve_lexically(target, Scope.of(Index::TopLevel.new, mixin.path))
+          resolved.identity if resolved.is_a?(TypeRef)
+        end
+      end
+
+      def each_below(type : Index::Identity, & : Index::Identity ->) : Nil
         seen = Set(Index::Identity).new
         pending = directly_below(type).dup
         while (below = pending.pop?)
-          pending.concat(directly_below(below)) if seen.add?(below)
+          next unless seen.add?(below)
+
+          yield below
+          pending.concat(directly_below(below))
         end
-        seen.reject { |found| @workspace.module?(found) }.sort_by!(&.name)
       end
 
       def shared_descendants(
@@ -1142,16 +1161,7 @@ module Heucristic
       end
 
       private def mixed_in_at_top_level(call : CallShape) : Array(Index::Def)
-        found = Array(Index::Def).new
-        @workspace.mixins_of(Index::TopLevel.new).each do |mixin|
-          next unless mixin.kind.include?
-          target = mixin.target
-          next unless target.is_a?(Syntax::Type)
-
-          resolved = @types.resolve_lexically(target, Scope.of(Index::TopLevel.new, mixin.path))
-          found.concat(instance_methods(resolved.identity, call)) if resolved.is_a?(TypeRef)
-        end
-        found.uniq!
+        top_level_modules.flat_map { |included| instance_methods(included, call) }.uniq!
       end
 
       private def default_constructor(type : Index::Identity, call : CallShape) : Array(Index::Def)
