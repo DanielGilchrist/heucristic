@@ -72,6 +72,7 @@ module Heucristic
         target : Crystal::ASTNode,
       ) : Def
         splat = Parameter.new("args", "args", Unrestricted.new, nil, :splat)
+        options = Parameter.new("options", "options", Unrestricted.new, nil, :double_splat)
         new(
           name: name,
           owner: owner,
@@ -79,7 +80,7 @@ module Heucristic
           path: path,
           name_span: name_span,
           arity: Arity.anything,
-          parameters: [splat],
+          parameters: [splat, options],
           return_type: Unrestricted.new,
           free_vars: Array(String).new,
           yields: false,

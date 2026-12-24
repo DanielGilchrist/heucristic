@@ -899,3 +899,38 @@ describe Heucristic::Check::Calls, "new on an abstract class" do
     end
   end
 end
+
+describe Heucristic::Check::Calls, "a delegated method" do
+  {
+    "Shop.new.open(1, at: 2)" => 0,
+    "Shop.new.shut(1, at: 2)" => 1,
+  }.each do |call, count|
+    it "finds #{count} in #{call} (crystal build)" do
+      source = <<-CR
+        class Object
+          macro delegate(*methods, to object)
+          end
+        end
+
+        class Door
+          def open(a : Int32, at : Int32) : Nil
+          end
+        end
+
+        class Shop
+          delegate open, to: @door
+
+          def initialize
+            @door = Door.new
+          end
+
+          def shut(a : Int32) : Nil
+          end
+        end
+
+        #{call}
+        CR
+      found(source).size.should eq(count)
+    end
+  end
+end
