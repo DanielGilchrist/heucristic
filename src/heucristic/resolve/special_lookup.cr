@@ -10,6 +10,7 @@ module Heucristic
         {SpecialKey.new("Object", :instance, "class"), Special::ObjectClass},
         {SpecialKey.new("Enum", :instance, "value"), Special::EnumValue},
         {SpecialKey.new("Array", :instance, "compact"), Special::ArrayCompact},
+        {SpecialKey.new("Hash", :instance, "compact"), Special::HashCompact},
         {SpecialKey.new("Array", :instance, "flatten"), Special::ArrayFlatten},
         {SpecialKey.new("Proc", :instance, "call"), Special::ProcCall},
         {SpecialKey.new("Tuple", :instance, "first"), Special::TupleFirst},

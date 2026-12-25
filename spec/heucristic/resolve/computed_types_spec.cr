@@ -32,9 +32,18 @@ private PRELUDE = <<-CR
 
     def flatten
     end
+
+    def compact
+    end
   end
 
   class Words < Array(String)
+  end
+
+  class Names < Array(String?)
+  end
+
+  class Ages < Hash(String, Int32?)
   end
 
   class Steps < Reference
@@ -53,6 +62,9 @@ private PRELUDE = <<-CR
   end
 
   class Hash(K, V) < Reference
+    def compact
+    end
+
     def fetch(key, & : typeof(key) -> U) : V | U forall U
     end
   end
@@ -69,6 +81,21 @@ private PRELUDE = <<-CR
   def stepped : Array(Int32 | Steps)
   end
 
+  def gaps : Array(Nil)
+  end
+
+  def counted : Hash(String?, Int32 | Char | Nil)
+  end
+
+  def bare : Hash
+  end
+
+  def names : Names
+  end
+
+  def ages : Ages
+  end
+
   def listed : Array(Words)
   end
   CR
@@ -81,12 +108,21 @@ describe Heucristic::Resolve::Receiver, "a type computed from the receiver" do
   {
     {"nested.flatten", "Array(Int32 | String | Char)"},
     {"flat.flatten", "Array(Int32)"},
+    {"flat.compact", "Array(Int32)"},
+    {"gaps.compact", "Array(NoReturn)"},
+    {"names.compact", "Array(String)"},
+    {"ages.compact", "Hash(String, Int32)"},
+    {"counted.compact", "Hash(String | Nil, Int32 | Char)"},
     {"{a: 1, b: 'c'}.to_h", "Hash(Symbol, Int32 | Char)"},
     {"{a: 1, b: 'c'}.fetch(:a, \"s\")", "Int32 | Char | String"},
   }.each do |(call, type)|
     it "types #{call} (crystal run): #{type}" do
       size_of(call).should eq(type)
     end
+  end
+
+  it "never says what a bare Hash holds once compacted" do
+    size_of("bare.compact").should eq("Hash")
   end
 
   {"stepped", "listed"}.each do |values|

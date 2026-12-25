@@ -7,6 +7,7 @@ module Heucristic
       ObjectClass
       EnumValue
       ArrayCompact
+      HashCompact
       ArrayFlatten
       ProcCall
       TupleFirst

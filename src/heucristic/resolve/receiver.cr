@@ -1033,7 +1033,8 @@ module Heucristic
         case special
         in .object_class?  then class_of(receiver)
         in .enum_value?    then enum_base(receiver) if receiver.is_a?(TypeRef)
-        in .array_compact? then compacted(receiver) if receiver.is_a?(TypeRef)
+        in .array_compact? then compacted(receiver, :array) if receiver.is_a?(TypeRef)
+        in .hash_compact?  then compacted(receiver, :hash) if receiver.is_a?(TypeRef)
         in .array_flatten? then flattened(receiver) if receiver.is_a?(TypeRef)
         in .proc_call?
           if receiver.is_a?(TypeRef)
@@ -1997,12 +1998,15 @@ module Heucristic
         TypeRef.of(:array, [@unions.union(kept)] of Resolution)
       end
 
-      private def compacted(receiver : TypeRef) : Resolution
-        element = receiver.arguments[0]?
-        return receiver unless element.is_a?(UnionRef)
+      private def compacted(receiver : TypeRef, collection : CoreType) : Resolution
+        arguments = @types.arguments_as(collection.identity, receiver)
+        value = arguments.last?
+        return TypeRef.of(collection) unless value
 
-        kept = element.members.reject { |member| member.is_a?(TypeRef) && member.is?(:nil) }
-        TypeRef.of(:array, [@unions.union(kept)] of Resolution)
+        kept = UnionRef.members_of(value).reject do |member|
+          member.is_a?(TypeRef) && member.is?(:nil)
+        end
+        TypeRef.of(collection, arguments[0...-1] << @unions.union(kept))
       end
 
       private def flattened(receiver : TypeRef) : Resolution
