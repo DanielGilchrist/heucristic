@@ -7,29 +7,46 @@ module Heucristic
     class ExpansionLocals < Crystal::Visitor
       PREFIX = "__expanded_"
 
+      enum Source
+        Value
+        DeclaredType
+      end
+
+      record Straight,
+        target : Crystal::Var,
+        source : Source,
+        written : Crystal::ASTNode
+
       record Isolated,
         names : Set(String),
         nested : Set(String),
         assigned : Set(String),
-        straight : Array(Crystal::Assign),
-        type_ofs : Array(Crystal::TypeOf)
+        typed : Array(Straight | Crystal::TypeOf)
 
       def self.isolate(fragment : Crystal::ASTNode) : Isolated
         statements = fragment.is_a?(Crystal::Expressions) ? fragment.expressions : [fragment]
-        straight = Array(Crystal::Assign).new
+        straight = Hash(UInt64, Straight).new
         statements.each { |statement| collect_straight(statement, straight) }
-        renamer = new(straight.map(&.object_id).to_set)
+        renamer = new(straight)
         fragment.accept(renamer)
-        Isolated.new(renamer.names, renamer.nested, renamer.assigned, straight, renamer.type_ofs)
+        Isolated.new(renamer.names, renamer.nested, renamer.assigned, renamer.typed)
       end
 
-      def self.collect_straight(node : Crystal::ASTNode, into : Array(Crystal::Assign)) : Nil
+      def self.collect_straight(node : Crystal::ASTNode, into : Hash(UInt64, Straight)) : Nil
         case node
         when Crystal::Expressions
           node.expressions.each { |expression| collect_straight(expression, into) }
         when Crystal::Assign
           collect_straight(node.value, into)
-          into << node if node.target.is_a?(Crystal::Var)
+          target = node.target
+          return unless target.is_a?(Crystal::Var)
+
+          into[node.object_id] = Straight.new(target, :value, node.value)
+        when Crystal::UninitializedVar
+          var = node.var
+          return unless var.is_a?(Crystal::Var)
+
+          into[node.object_id] = Straight.new(var, :declared_type, node.declared_type)
         when Crystal::TupleLiteral
           node.elements.each { |element| collect_straight(element, into) }
         when Crystal::Call
@@ -42,19 +59,19 @@ module Heucristic
       getter names : Set(String)
       getter nested : Set(String)
       getter assigned : Set(String)
-      getter type_ofs : Array(Crystal::TypeOf)
+      getter typed : Array(Straight | Crystal::TypeOf)
 
-      def initialize(@top : Set(UInt64)) : Nil
+      def initialize(@straight : Hash(UInt64, Straight)) : Nil
         @names = Set(String).new
         @nested = Set(String).new
         @assigned = Set(String).new
-        @type_ofs = Array(Crystal::TypeOf).new
+        @typed = Array(Straight | Crystal::TypeOf).new
       end
 
       def visit(node : Crystal::Assign) : Bool
         node.value.accept(self)
         target = node.target
-        assign(target, @top.includes?(node.object_id)) if target.is_a?(Crystal::Var)
+        assign_straight(target, node) if target.is_a?(Crystal::Var)
         false
       end
 
@@ -109,7 +126,14 @@ module Heucristic
         false
       end
 
-      def visit(node : Crystal::TypeDeclaration | Crystal::UninitializedVar) : Bool
+      def visit(node : Crystal::UninitializedVar) : Bool
+        node.declared_type.accept(self)
+        var = node.var
+        assign_straight(var, node) if var.is_a?(Crystal::Var)
+        false
+      end
+
+      def visit(node : Crystal::TypeDeclaration) : Bool
         var = node.var
         assign(var, false) if var.is_a?(Crystal::Var)
         false
@@ -122,7 +146,7 @@ module Heucristic
       end
 
       def visit(node : Crystal::TypeOf) : Bool
-        @type_ofs << node
+        @typed << node
         true
       end
 
@@ -137,6 +161,12 @@ module Heucristic
 
       def visit(node : Crystal::ASTNode) : Bool
         true
+      end
+
+      private def assign_straight(var : Crystal::Var, node : Crystal::ASTNode) : Nil
+        straight = @straight[node.object_id]?
+        assign(var, !straight.nil?)
+        @typed << straight if straight
       end
 
       private def assign(var : Crystal::Var, top : Bool) : Nil

@@ -1290,7 +1290,7 @@ module Heucristic
         scope = Scope.of(frame.context)
         return scope if frame.locals.empty?
 
-        bindings = frame.locals.select(&.name.starts_with?("typeof("))
+        bindings = frame.locals.select(&.name.starts_with?("typeof(")).reverse!
         bindings.empty? ? scope : scope.copy_with(bindings: bindings)
       end
 

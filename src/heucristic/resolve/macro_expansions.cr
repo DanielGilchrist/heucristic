@@ -117,7 +117,7 @@ module Heucristic
 
         inner = frame.visited(key)
         bound = bindings(statements, expanded.isolated, call, inner)
-        @typer.type_of(tuple_of(last), inner.with_locals(bound + frame.locals))
+        @typer.type_of(tuple_of(last), inner.with_locals(frame.locals + bound))
       end
 
       private def tuple_of(node : Crystal::ASTNode) : Crystal::ASTNode
@@ -169,20 +169,29 @@ module Heucristic
                    "expansion of `#{call.name}` where flow decides its type"
           bound << Binding.new(name, Unknown.new(:macro, detail))
         end
-        isolated.type_ofs.each do |node|
-          scoped = frame.with_locals(bound + frame.locals)
-          typed = instance_of(@typer.type_of(node, scoped))
-          bound.unshift(Binding.new("typeof(#{node.expressions.join(", ")})", typed))
-        end
-        isolated.straight.each do |statement|
-          target = statement.target
-          next unless target.is_a?(Crystal::Var)
-          next if isolated.nested.includes?(target.name)
-
-          typed = @typer.type_of(statement.value, frame.with_locals(bound + frame.locals))
-          bound.unshift(Binding.new(target.name, typed))
+        isolated.typed.each do |typed|
+          inner = frame.with_locals(frame.locals + bound)
+          binding = case typed
+                    in Crystal::TypeOf                   then type_of_binding(typed, inner)
+                    in Syntax::ExpansionLocals::Straight then straight_binding(typed, inner)
+                    end
+          bound << binding unless isolated.nested.includes?(binding.name)
         end
         bound
+      end
+
+      private def type_of_binding(node : Crystal::TypeOf, frame : Frame) : Binding
+        name = "typeof(#{node.expressions.join(", ")})"
+        Binding.new(name, instance_of(@typer.type_of(node, frame)))
+      end
+
+      private def straight_binding(
+        straight : Syntax::ExpansionLocals::Straight,
+        frame : Frame,
+      ) : Binding
+        written = @typer.type_of(straight.written, frame)
+        typed = straight.source.declared_type? ? instance_of(written) : written
+        Binding.new(straight.target.name, typed)
       end
 
       private def instance_of(resolution : Resolution) : Resolution
