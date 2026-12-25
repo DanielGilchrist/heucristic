@@ -408,6 +408,16 @@ module Heucristic
         true
       end
 
+      def allocated(receiver : Resolved, call : CallShape) : TypeRef?
+        return unless receiver.is_a?(MetaRef)
+
+        type = receiver.of
+        return unless type.is_a?(TypeRef) && primitive_allocate?(type.identity, call)
+        return if call.given > 0 || abstract_class?(type.identity)
+
+        type unless @types.unapplied_generic?(type)
+      end
+
       def abstract_class?(type : Index::Identity) : Bool
         return true if Builtins.abstract?(type)
 

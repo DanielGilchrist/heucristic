@@ -81,6 +81,9 @@ module Heucristic
         if defs.empty? && (forwarded = missing_forward(receiver, call, site))
           return forwarded
         end
+        if defs.empty? && (allocated = @methods.allocated(receiver, call))
+          return allocated
+        end
         return virtual(receiver, call, site) if defs.empty?
 
         leaves = @methods.construction_leaves(receiver, call)
