@@ -27,6 +27,7 @@ require "./dispatch"
 require "./instance_var_types"
 require "./literal_target"
 require "./loop_passes"
+require "./repeated"
 require "./local_declarations"
 require "./not_declared"
 require "./special"
@@ -1339,8 +1340,10 @@ module Heucristic
         in Crystal::If, Crystal::Unless then branch_value(node, frame)
         in Crystal::Return, Crystal::Break, Crystal::Next
           TypeRef.of(:no_return)
-        in Crystal::Case             then case_value(node, frame)
-        in Crystal::Select           then select_value(node, frame)
+        in Crystal::Case   then case_value(node, frame)
+        in Crystal::Select then select_value(node, frame)
+        in Crystal::While, Crystal::Until
+          while_value(Repeated.of(node, Array(Crystal::ASTNode).new), frame)
         in Crystal::ExceptionHandler then rescued_value(node, frame)
         in Crystal::Assign           then assigned_value(node, frame)
         in Crystal::OpAssign         then op_assigned(node, frame)
@@ -1779,11 +1782,30 @@ module Heucristic
         end
 
         typed = Array(Resolution).new(nodes.size)
-        nodes.each { |element| typed << type_of(element, frame) }
+        nodes.each { |element| typed << literal_element(element, frame) }
         inner = @unions.union(typed)
         return inner if inner.is_a?(Unknown)
 
         yield inner
+      end
+
+      private def literal_element(node : Crystal::ASTNode, frame : Frame) : Resolution
+        return type_of(node, frame) unless node.is_a?(Crystal::Splat)
+
+        spread = type_of(node.exp, frame)
+        @unions.union(UnionRef.members_of(spread).map { |member| spread_element(member) })
+      end
+
+      private def spread_element(collection : Resolution) : Resolution
+        case collection
+        in Unknown then collection
+        in TypeRef
+          return @unions.union(collection.arguments) if collection.fixed_tuple?
+
+          element_of(collection)
+        in UnionRef, MetaRef, TypeVar, ProgramRef
+          Unknown.new(:no_annotation, "#{collection} does not state its element type")
+        end
       end
 
       private def same_block(
@@ -1915,8 +1937,13 @@ module Heucristic
       end
 
       private def loop_result(block : Crystal::Block, site : Site) : Resolution
-        values = escape_values(Escapes.in(block).breaks, block, site.frame)
-        values.empty? ? TypeRef.of(:no_return) : @unions.union(values)
+        @unions.union(escape_values(Escapes.in(block).breaks, block, site.frame))
+      end
+
+      private def while_value(loop : Repeated, frame : Frame) : Resolution
+        values = escape_values(Escapes.from(loop.body).breaks, loop.node, frame)
+        values << TypeRef.of(:nil) unless loop.test.is_a?(Endless)
+        @unions.union(values)
       end
 
       private def break_values(
@@ -1933,14 +1960,14 @@ module Heucristic
 
       private def escape_values(
         found : Array(Escapes::Found),
-        block : Crystal::Block,
+        left : Crystal::ASTNode,
         frame : Frame,
       ) : Array(Resolution)
         found.map do |escape|
           exp = escape.node.exp
           next TypeRef.of(:nil).as(Resolution) unless exp
 
-          path = [block] of Crystal::ASTNode
+          path = [left] of Crystal::ASTNode
           path.concat(escape.ancestors) << escape.node << exp
           type_of(exp, frame.within(frame.context.entering(path)))
         end
@@ -2660,7 +2687,15 @@ module Heucristic
         frame : Frame,
       ) : Resolution
         members = Array(Resolution).new(node.elements.size)
-        node.elements.each { |element| members << type_of(element, frame) }
+        node.elements.each do |element|
+          next members << type_of(element, frame) unless element.is_a?(Crystal::Splat)
+
+          spread = type_of(element.exp, frame)
+          return spread if spread.is_a?(Unknown)
+          return type_of(element, frame) unless spread.is_a?(TypeRef) && spread.fixed_tuple?
+
+          members.concat(spread.arguments)
+        end
         members.find(&.is_a?(Unknown)) || TypeRef.of(:tuple, members)
       end
 
