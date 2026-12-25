@@ -60,7 +60,7 @@ module Semantic
     def visit(node : Crystal::Call) : Bool
       expanded = node.expanded
       if expanded
-        add(node, expanded.to_s, expanded) if @blocks > 0
+        add(node, expanded.to_s, expanded) if @blocks > 0 || expandable?
       elsif expandable?
         expand(node)
       end

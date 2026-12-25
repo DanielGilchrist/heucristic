@@ -161,6 +161,17 @@ describe "the semantic helper's site table" do
       found.should_not be_nil
       found.try(&.path.should(eq(File.join(EXPANSIONS, "src/main.cr"))))
     end
+
+    it "expands a macro called outside any def or type, in any file of the project" do
+      found = expanded(EXPANSIONS).expansions.find { |expansion| expansion.name == "tripled" }
+
+      found.should_not be_nil
+      found.try(&.source.should(eq("packed * 3")))
+    end
+
+    it "leaves out a macro that only declares something in a class body" do
+      expanded(EXPANSIONS).expansions.map(&.name).should_not contain("noting")
+    end
   else
     pending "needs bin/heucristic-semantic, built by script/build-semantic"
   end

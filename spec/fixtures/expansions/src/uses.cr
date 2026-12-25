@@ -45,3 +45,21 @@ def answered : Nil
 end
 
 answered
+
+macro tripled(value)
+  {{ value }} * 3
+end
+
+macro noting(name)
+  def {{ name.id }} : Int32
+    1
+  end
+end
+
+tripled(packed).abs
+
+class Notes
+  noting "first"
+end
+
+Notes.new.first
