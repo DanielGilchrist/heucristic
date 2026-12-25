@@ -24,6 +24,7 @@ module Heucristic
           entry : Index::Def,
           receiver : Resolved,
           arguments : Array(Resolution),
+          site : Receiver::Site,
         ) : Scope | Unknown
 
         abstract def call_on(receiver : Resolved, shape : Methods::CallShape) : Resolution
@@ -38,6 +39,14 @@ module Heucristic
       record NotIntroduced
 
       alias Introduced = Parameter | Unpacked
+
+      private record Stated, entry : Index::Def, block : Syntax::Proc do
+        def accumulates? : Bool
+          output = block.output
+          output.is_a?(Syntax::Named) && output.names.size == 1 &&
+            entry.free_vars.includes?(output.names[0]) && block.inputs.includes?(output)
+        end
+      end
 
       private record Located, path : Array(Int32), target : Crystal::Var
 
@@ -105,6 +114,7 @@ module Heucristic
         shape : Methods::CallShape,
         index : Int32,
         parameters : Int32,
+        site : Receiver::Site,
       ) : Resolution
         if receiver.is_a?(UnionRef)
           per_member = Array(Resolution).new(receiver.members.size)
@@ -112,7 +122,7 @@ module Heucristic
             per_member << if member.is_a?(Unknown)
               member
             else
-              of(member, shape, index, parameters)
+              of(member, shape, index, parameters, site)
             end
           end
           return @unions.union(per_member)
@@ -121,27 +131,20 @@ module Heucristic
         defs = @methods.lookup(receiver, shape)
         if defs.empty? && !@methods.virtual_lookup(receiver, shape).empty?
           virtual = @methods.virtual_receivers(receiver, shape.caller_path)
-          inputs = virtual.map { |below| of(below, shape, index, parameters) }
+          inputs = virtual.map { |below| of(below, shape, index, parameters, site) }
           return @unions.union(inputs)
         end
         return @methods.missing(shape.name, receiver) if defs.empty?
 
         inputs = Array(Resolution).new(defs.size)
         defs.each do |entry|
-          inputs << for_def(entry, receiver, shape.types, index, parameters)
+          inputs << for_def(entry, receiver, shape.types, index, parameters, site)
         end
         @unions.union(inputs)
       end
 
       def restriction_of(entry : Index::Def) : Syntax::Proc?
-        restriction = block_restriction(entry)
-        return restriction if restriction.is_a?(Syntax::Proc)
-
-        shim = @shims.find(entry)
-        return unless shim
-
-        shimmed = block_restriction(shim)
-        shimmed.is_a?(Syntax::Proc) ? shimmed : nil
+        stated(entry).try(&.block)
       end
 
       def shimmed?(entry : Index::Def) : Bool
@@ -217,16 +220,19 @@ module Heucristic
         arguments : Array(Resolution),
         index : Int32,
         parameters : Int32,
+        site : Receiver::Site,
       ) : Resolution
         proc_input = proc_block_input(entry, receiver, index)
         return proc_input if proc_input
 
-        restriction = restriction_of(entry)
-        if restriction.nil? || restriction.inputs.empty?
+        stated = stated(entry)
+        restriction = stated.try(&.block)
+        if stated.nil? || restriction.nil? || restriction.inputs.empty?
           return yielded(entry, index, receiver, arguments, parameters)
         end
 
-        scope = @typer.scope_of(entry, receiver, arguments)
+        seen = stated.accumulates? ? site : Receiver::Site::NONE
+        scope = @typer.scope_of(stated.entry, receiver, arguments, seen)
         return scope if scope.is_a?(Unknown)
 
         if restriction.inputs.size == 1 && parameters > 1
@@ -298,7 +304,7 @@ module Heucristic
           end
           values << value
         end
-        scope = @typer.scope_of(entry, receiver, arguments)
+        scope = @typer.scope_of(entry, receiver, arguments, Receiver::Site::NONE)
         scope.is_a?(Unknown) ? @unions.union(values) : @unions.rebind(@unions.union(values), scope)
       end
 
@@ -346,6 +352,17 @@ module Heucristic
         return unless block_restriction(entry).is_a?(Syntax::SelfType)
 
         proc.arguments[index]
+      end
+
+      private def stated(entry : Index::Def) : Stated?
+        restriction = block_restriction(entry)
+        return Stated.new(entry, restriction) if restriction.is_a?(Syntax::Proc)
+
+        shim = @shims.find(entry)
+        return unless shim
+
+        shimmed = block_restriction(shim)
+        shimmed.is_a?(Syntax::Proc) ? Stated.new(shim, shimmed) : nil
       end
 
       private def block_restriction(entry : Index::Def) : Index::Restriction?

@@ -479,8 +479,9 @@ module Heucristic
         entry : Index::Def,
         receiver : Resolved,
         arguments : Array(Resolution),
+        site : Site,
       ) : Scope | Unknown
-        return_scope(entry, receiver, arguments, Site::NONE)
+        return_scope(entry, receiver, arguments, site)
       end
 
       def call_on(receiver : Resolved, shape : Methods::CallShape) : Resolution
@@ -2206,8 +2207,10 @@ module Heucristic
           return receiver if receiver.is_a?(Unknown)
 
           input = block_inputs.remembered(call, index) || begin
-            shape = shape_of(call, frame.within(outer))
-            given = block_inputs.of(receiver, shape, index, block.args.size)
+            around = frame.within(outer)
+            shape = shape_of(call, around)
+            site = Site.new(block, around, shape.named)
+            given = block_inputs.of(receiver, shape, index, block.args.size, site)
             computed = without_foreign_vars(given, outer)
             if frame.locals.empty? && !unsettled?(computed)
               block_inputs.remember(call, index, computed)
