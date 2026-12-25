@@ -2899,6 +2899,9 @@ module Heucristic
         context : Syntax::Context,
       ) : Resolution?
         return unless definition
+        options = definition.double_splat
+        return TypeRef.of(:named_tuple).copy_with(bare: true) if options && options.name == name
+
         parameter = definition.args.find(&.name.==(name))
         return unless parameter
 
