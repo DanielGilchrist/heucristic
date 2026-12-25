@@ -5,6 +5,7 @@ require "../index/shims"
 require "../syntax/type"
 require "../syntax/yield_sites"
 require "./binding"
+require "./labelled_yield"
 require "./memos"
 require "./methods"
 require "./resolution"
@@ -306,6 +307,9 @@ module Heucristic
           definition, enclosing, type_vars, entry.path, @types.crystal_version
         )
         if sites.empty? && entry.macro_body
+          labelled = LabelledYield.of(entry)
+          return labelled_input(labelled, receiver, index, parameters) if labelled
+
           return Unknown.new(:macro, "#{entry.qualified} yields only inside macro code")
         end
         if sites.empty?
@@ -332,6 +336,31 @@ module Heucristic
         end
         scope = @typer.scope_of(entry, receiver, arguments, Receiver::Site::NONE)
         scope.is_a?(Unknown) ? @unions.union(values) : @unions.rebind(@unions.union(values), scope)
+      end
+
+      private def labelled_input(
+        yields : LabelledYield,
+        receiver : Resolved,
+        index : Int32,
+        parameters : Int32,
+      ) : Resolution
+        inputs = case yields
+                 in .key?           then [TypeRef.of(:symbol)] of Resolution
+                 in .value?         then [labelled_value(receiver)]
+                 in .key_and_value? then [TypeRef.of(:symbol), labelled_value(receiver)]
+                 in .pair?
+                   pair = [TypeRef.of(:symbol), labelled_value(receiver)]
+                   parameters > 1 ? pair : [TypeRef.of(:tuple, pair)] of Resolution
+                 end
+        inputs[index]? || Unknown.new(:no_annotation, "#{receiver} yields fewer values")
+      end
+
+      private def labelled_value(receiver : Resolved) : Resolution
+        if receiver.is_a?(TypeRef) && receiver.labelled?
+          return @unions.union(receiver.arguments)
+        end
+
+        Unknown.new(:no_annotation, "#{receiver} does not state what it holds")
       end
 
       private def yielded_value(
