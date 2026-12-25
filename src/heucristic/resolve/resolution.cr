@@ -34,7 +34,7 @@ module Heucristic
       end
 
       def fixed_tuple? : Bool
-        is?(:tuple) && !variadic
+        is?(:tuple) && !variadic && !bare
       end
 
       def labelled? : Bool
