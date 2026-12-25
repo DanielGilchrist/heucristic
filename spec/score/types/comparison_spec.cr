@@ -13,6 +13,8 @@ private VERDICTS = {
   {"Int32 | Nil", "Int32", "Wider"},
   {"Base", "Leaf", "Wider"},
   {"Base.class", "Leaf.class", "Wider"},
+  {"(Int32 | Nil).class", "(Nil | Int32).class", "Same"},
+  {"(Int32 | Nil).class", "Int32.class", "Wider"},
   {"Int32", "NoReturn", "Wider"},
   {"Leaf | Other", "Base+", "Merged"},
   {"Int32", "(Int32 | Nil)", "Wrong"},

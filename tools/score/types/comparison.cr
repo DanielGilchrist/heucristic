@@ -77,7 +77,7 @@ module Score
         return true if empty?(wanted) && empty?(given)
         return true if given.is_a?(TypeRef) && given.is?(:no_return)
         if wanted.is_a?(MetaRef) && given.is_a?(MetaRef)
-          return accepts?(wanted.of, given.of)
+          return covers?(wanted.of, given.of)
         end
         return false unless wanted.is_a?(TypeRef) && given.is_a?(TypeRef)
         return arguments_accept?(wanted, given) if wanted.identity == given.identity
