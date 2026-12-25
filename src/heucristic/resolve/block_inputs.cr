@@ -228,7 +228,8 @@ module Heucristic
         stated = stated(entry)
         restriction = stated.try(&.block)
         if stated.nil? || restriction.nil? || restriction.inputs.empty?
-          return yielded(entry, index, receiver, arguments, parameters)
+          return named_input(entry, receiver, arguments, index, parameters) ||
+            yielded(entry, index, receiver, arguments, parameters)
         end
 
         seen = stated.accumulates? ? site : Receiver::Site::NONE
@@ -244,6 +245,31 @@ module Heucristic
         return Unknown.new(:no_annotation, "#{entry.qualified} yields fewer values") unless input
 
         @types.resolve(input, scope)
+      end
+
+      private def named_input(
+        entry : Index::Def,
+        receiver : Resolved,
+        arguments : Array(Resolution),
+        index : Int32,
+        parameters : Int32,
+      ) : Resolution?
+        restriction = block_restriction(entry)
+        return if restriction.nil? || restriction.is_a?(Syntax::Proc)
+
+        scope = @typer.scope_of(entry, receiver, arguments, Receiver::Site::NONE)
+        return if scope.is_a?(Unknown)
+
+        proc = @types.resolve(restriction, scope)
+        return unless proc.is_a?(TypeRef) && proc.is?(:proc) && proc.arguments.size > 1
+
+        if proc.arguments.size == 2 && parameters > 1
+          element = tuple_element(proc.arguments[0], index)
+          return element if element
+        end
+        return unless index < proc.arguments.size - 1
+
+        proc.arguments[index]
       end
 
       private def tuple_element(yielded : Resolution, index : Int32) : Resolution?
