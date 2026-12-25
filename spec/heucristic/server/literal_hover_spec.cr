@@ -81,9 +81,13 @@ describe "hover on literals" do
     hover_at("x = ‸{a: 1, b: \"s\"}\n").should eq(typed("NamedTuple(a: Int32, b: String)"))
   end
 
-  it "gives a short single-line reason for a proc whose type is not written" do
-    text = hover_at("x = -‸> do\n  1\nend\n").to_s
-    text.should start_with("unknown (inference needed: ")
+  it "types a proc by its body" do
+    hover_at("x = -‸> do\n  1\nend\n").should eq(typed("Proc(Int32)"))
+  end
+
+  it "gives a short single-line reason for a proc whose body has no type" do
+    text = hover_at("x = -‸> do\n  missing\nend\n").to_s
+    text.should start_with("unknown (unresolved name: ")
     text.lines.size.should eq(1)
   end
 

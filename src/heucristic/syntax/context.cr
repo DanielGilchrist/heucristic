@@ -136,6 +136,11 @@ module Heucristic
         at(path)
       end
 
+      def inside_proc(literal : Crystal::ProcLiteral, nodes : Array(Crystal::ASTNode)) : Context
+        entered = [literal, literal.def] of Crystal::ASTNode
+        within(entering(entered + nodes).ancestors)
+      end
+
       private def same_nodes?(left : Array(T), right : Array(T)) : Bool forall T
         return false unless left.size == right.size
 

@@ -34,6 +34,7 @@ require "./local_assignments"
 require "./flow"
 require "./call_exits"
 require "./escapes"
+require "./proc_returns"
 require "../syntax/yield_sites"
 require "../syntax"
 require "../syntax/defined_variables"
@@ -51,8 +52,6 @@ module Heucristic
       MEMO_PASSES =  4
 
       WIDENING_PASSES = 4
-
-      PROC_REASON = "a proc's type comes from its body, which is not inferred"
 
       BE_NIL_EXPECTATION = Index::Public.new("Spec::BeNilExpectation")
 
@@ -1358,7 +1357,7 @@ module Heucristic
         in Crystal::Nop               then TypeRef.of(:nil)
         in Crystal::Splat, Crystal::DoubleSplat
           Unknown.new(:splatted, "`#{node}` spreads an unknown number of values")
-        in Crystal::ProcLiteral then Unknown.new(:inference_needed, PROC_REASON)
+        in Crystal::ProcLiteral then proc_value(node, frame)
         in Crystal::TypeOf      then typeof_value(node, frame)
         in Crystal::Expressions then expressions_value(node, frame)
         in Crystal::Global      then special_variable(node)
@@ -1622,9 +1621,15 @@ module Heucristic
       end
 
       private def shadowing_block(name : String, context : Syntax::Context) : Int32?
-        context.ancestors.rindex do |node|
-          node.is_a?(Crystal::Block) && node.args.any?(&.name.==(name))
+        nodes = context.ancestors
+        index = nodes.rindex do |node|
+          case node
+          when Crystal::Block       then node.args.any?(&.name.==(name))
+          when Crystal::ProcLiteral then node.def.args.any?(&.name.==(name))
+          else                           false
+          end
         end
+        index if index && nodes[index].is_a?(Crystal::Block)
       end
 
       private def narrow(
@@ -2667,6 +2672,53 @@ module Heucristic
         node.entries.each { |entry| members << type_of(entry.value, frame) }
         unknown = members.find(&.is_a?(Unknown))
         unknown || TypeRef.new(CoreType::NamedTuple.identity, members, node.entries.map(&.key))
+      end
+
+      private def proc_value(node : Crystal::ProcLiteral, frame : Frame) : Resolution
+        definition = node.def
+        written = Array(Resolution).new(definition.args.size + 1)
+        definition.args.each { |argument| written << proc_input(argument, frame) }
+        unknown = written.find(&.is_a?(Unknown))
+        return unknown if unknown
+
+        unread = definition.return_type
+        return Unknown.new(:unsupported, unread.to_s) if unread
+
+        result = proc_result(node, frame)
+        return result if result.is_a?(Unknown)
+
+        TypeRef.of(:proc, written << result)
+      end
+
+      private def proc_input(argument : Crystal::Arg, frame : Frame) : Resolution
+        restriction = argument.restriction
+        return written_type(restriction, frame) if restriction
+
+        Unknown.new(:no_annotation, "`#{argument.name}` has no type")
+      end
+
+      private def written_type(node : Crystal::ASTNode, frame : Frame) : Resolution
+        type = Syntax::TypeReader.read(node)
+        return @types.resolve(type, scope_in(frame)) if type.is_a?(Syntax::Type)
+
+        Unknown.new(:unsupported, node.to_s)
+      end
+
+      private def proc_result(node : Crystal::ProcLiteral, frame : Frame) : Resolution
+        definition = node.def
+        visible = frame.locals.reject { |local| definition.args.any?(&.name.==(local.name)) }
+        inner = frame.with_locals(visible)
+        body = [definition.body] of Crystal::ASTNode
+        results = Array(Resolution).new
+        results << type_of(definition.body, inner.within(frame.context.inside_proc(node, body)))
+        ProcReturns.in(definition).each do |returned|
+          exp = returned.node.exp
+          next results << TypeRef.of(:nil) unless exp
+
+          path = returned.path + [exp]
+          results << type_of(exp, inner.within(frame.context.inside_proc(node, path)))
+        end
+        @unions.union(results)
       end
 
       private def typeof_value(

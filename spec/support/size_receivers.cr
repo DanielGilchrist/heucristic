@@ -19,7 +19,7 @@ private def sized_below(prelude : String, below : String) : Array(String)
 
     line.scan(/\w\.(size)\b/) do |match|
       found = receiver_at(source, index + 1, match.begin(1) + 1)
-      types << found.split(" | ").sort!.join(" | ")
+      types << found.split(/ \| (?![^(]*\))/).sort!.join(" | ")
     end
   end
   types
