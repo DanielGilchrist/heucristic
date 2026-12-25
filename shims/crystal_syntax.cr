@@ -17,6 +17,9 @@ end
 class Crystal::Parser
   def parse : Crystal::ASTNode
   end
+
+  def next_token : Crystal::Token
+  end
 end
 
 class Crystal::Location
@@ -138,5 +141,18 @@ end
 
 class Crystal::NilableCast
   def end_location : Crystal::Location?
+  end
+end
+
+class Crystal::Lexer
+  def next_token : Crystal::Token
+  end
+
+  def next_string_token(delimiter_state) : Crystal::Token
+  end
+end
+
+class Crystal::Location
+  def original_filename : String?
   end
 end

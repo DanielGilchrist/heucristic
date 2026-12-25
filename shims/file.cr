@@ -29,3 +29,11 @@ class File
   def self.tempname(prefix : String?, suffix : String?, *, dir : String = Dir.tempdir) : String
   end
 end
+
+class File
+  def self.tempname(prefix : String?, suffix : String?, *, dir : String = Dir.tempdir) : String
+  end
+
+  def self.tempname(suffix : String? = nil, *, dir : String = Dir.tempdir) : String
+  end
+end

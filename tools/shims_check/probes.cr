@@ -439,6 +439,27 @@ probe File.tempfile("b", &.size)
 probe time.shift(days: 1)
 probe 1.5 ** one
 probe Colour.each { 1 }
+probe 1.should(eq(1))
+probe maybe.should(eq(2))
+probe 1.upto(3)
+probe 1.upto(3_i64)
+probe 3.downto(1)
+probe 3.downto(1_i64)
+probe tuple + pair
+probe tuple.reverse
+probe Math.pw2ceil(3)
+probe Math.pw2ceil(3_u8)
+probe lexer.next_token
+probe Crystal::Lexer.new("1").next_token
+probe lexer.next_string_token(Crystal::Token::DelimiterState.default)
+probe Crystal::Location.new("a", 1, 1).original_filename
+probe(ENV["A"] = "b")
+probe File.tempname("a", "b")
+probe File.tempname("a")
+probe Dir.glob("a") { |path| path }
+probe Dir.glob(["a"]) { |path| path }
+probe Dir.glob("a", match_hidden: true) { |path| path }
+probe Dir.glob(["a"], match_hidden: true) { |path| path }
 
 probe [1, [2, ["a"]]].flatten
 probe [[1], [2]].flatten

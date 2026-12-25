@@ -29,6 +29,12 @@ struct Tuple(*T)
   def ===(other : Tuple) : Bool
   end
 
+  def +(other : Tuple) : Tuple
+  end
+
+  def reverse : Tuple
+  end
+
   def at(index : Int) : Union(*T)
   end
 

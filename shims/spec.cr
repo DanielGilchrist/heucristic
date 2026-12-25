@@ -53,6 +53,9 @@ module Spec::Expectations
 end
 
 module Spec::ObjectExtensions
+  def should(expectation, failure_message : String? = nil, *, file = __FILE__, line = __LINE__) : self
+  end
+
   def should_not(expectation : BeAExpectation(T), failure_message : String? = nil, *, file = __FILE__, line = __LINE__) : self forall T
   end
 

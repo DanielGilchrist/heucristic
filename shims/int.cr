@@ -9,6 +9,12 @@ end
 struct Int
   def times : Iterator(self)
   end
+
+  def upto(to) : Iterator(self)
+  end
+
+  def downto(to) : Iterator(self)
+  end
 end
 
 struct Int
