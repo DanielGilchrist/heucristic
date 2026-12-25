@@ -304,6 +304,16 @@ probe Point.from_yaml("x: 1")
 probe bytes.index(1_u8, 0)
 
 probe be_close(1.0, 0.1)
+probe pending!
+probe describe("a") { 1 }
+probe context("a") { 1 }
+probe it("a") { 1 }
+probe pending("a") { 1 }
+probe pending("a")
+probe be < 1
+probe be <= 1_i64
+probe be > "a"
+probe be >= 1.5
 probe be_empty
 probe be_false
 probe be_falsey

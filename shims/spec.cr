@@ -1,6 +1,24 @@
 module Spec::Methods
   def fail(msg, file = __FILE__, line = __LINE__) : NoReturn
   end
+
+  def pending!(msg = "Cannot run example", file = __FILE__, line = __LINE__) : NoReturn
+  end
+
+  def describe(description = nil, file = __FILE__, line = __LINE__, end_line = __END_LINE__, focus : Bool = false, tags : String | Enumerable(String) | Nil = nil, &block) : Nil
+  end
+
+  def context(description = nil, file = __FILE__, line = __LINE__, end_line = __END_LINE__, focus : Bool = false, tags : String | Enumerable(String) | Nil = nil, &block) : Nil
+  end
+
+  def it(description = "assert", file = __FILE__, line = __LINE__, end_line = __END_LINE__, focus : Bool = false, tags : String | Enumerable(String) | Nil = nil, &block) : Array(Spec::Example | Spec::ExampleGroup)
+  end
+
+  def pending(description = "assert", file = __FILE__, line = __LINE__, end_line = __END_LINE__, focus : Bool = false, tags : String | Enumerable(String) | Nil = nil, &block) : Array(Spec::Example | Spec::ExampleGroup)
+  end
+
+  def pending(description = "assert", file = __FILE__, line = __LINE__, end_line = __END_LINE__, focus : Bool = false, tags : String | Enumerable(String) | Nil = nil) : Array(Spec::Example | Spec::ExampleGroup)
+  end
 end
 
 module Spec::Expectations
@@ -63,5 +81,19 @@ module Spec::ObjectExtensions
   end
 
   def should_not(expectation, failure_message : String? = nil, *, file = __FILE__, line = __LINE__) : self
+  end
+end
+
+struct Spec::Be(T)
+  def self.<(other : U) : Spec::Be(U) forall U
+  end
+
+  def self.<=(other : U) : Spec::Be(U) forall U
+  end
+
+  def self.>(other : U) : Spec::Be(U) forall U
+  end
+
+  def self.>=(other : U) : Spec::Be(U) forall U
   end
 end
