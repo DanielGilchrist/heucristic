@@ -18,19 +18,65 @@ private PRELUDE = <<-CR
   end
   CR
 
-describe Heucristic::Resolve::Receiver, "a local beside a class that uses the same name" do
+describe Heucristic::Resolve::Receiver, "a local a file shares with its type bodies" do
   [
     SizedAs.new(
       "class Secret\n  getter reloader = Counting.new\nend\n" \
-      "reloader = Recording.new\nreloader.size", ["Recording"]
+      "reloader = Recording.new\nreloader.size",
+      ["Recording"]
     ),
     SizedAs.new(
-      "reloader = Recording.new\nclass Secret\n  reloader = Counting.new\n" \
-      "  reloader.size\nend\nreloader.size", ["Counting", "Recording"]
+      "reloader = Recording.new\nclass Secret\n" \
+      "  reloader = Counting.new\n  reloader.size\nend\nreloader.size",
+      ["Counting", "Counting"]
+    ),
+    SizedAs.new(
+      "reloader = Recording.new\nclass Secret\n  reloader.size\n" \
+      "  getter reloader = Counting.new\nend\nreloader.size",
+      ["Recording", "Recording"]
     ),
     SizedAs.new(
       "module Secret\n  reloader = Counting.new\n  reloader.size\nend\n" \
-      "module Other\n  reloader = Recording.new\n  reloader.size\nend", ["Counting", "Recording"]
+      "module Other\n  reloader.size\n  reloader = Recording.new\n" \
+      "  reloader.size\nend\nreloader.size",
+      ["Counting", "Counting", "Recording", "Recording"]
+    ),
+    SizedAs.new(
+      "class Secret\n  class Inner\n    reloader = Counting.new\n" \
+      "  end\n  reloader.size\nend\nreloader.size",
+      ["Counting", "Counting"]
+    ),
+    SizedAs.new(
+      "reloader = Recording.new\nclass Secret\n" \
+      "  [1].each { reloader = Counting.new }\n  reloader.size\nend\n" \
+      "reloader.size",
+      ["Counting | Recording", "Counting | Recording"]
+    ),
+    SizedAs.new(
+      "reloader = Recording.new\nclass Secret\n  def self.go\n" \
+      "    reloader = Counting.new\n    reloader.size\n  end\n  go\n" \
+      "end\nreloader.size",
+      ["Counting", "Recording"]
+    ),
+    SizedAs.new(
+      "record Point, reloader : Int32\nreloader = Recording.new\n" \
+      "reloader.size",
+      ["Recording"]
+    ),
+    SizedAs.new(
+      "reloader = nil\nclass Secret\n" \
+      "  reloader = Counting.new if ENV[\"Q\"]?\nend\nreloader.size",
+      ["Counting | Nil"]
+    ),
+    SizedAs.new(
+      "reloader = Recording.new\nclass Secret\n  swap = -> { reloader = Counting.new }\n" \
+      "  swap.call\nend\nreloader.size",
+      ["Counting | Recording"]
+    ),
+    SizedAs.new(
+      "record Point, reloader : Int32\nreloader = Recording.new if ENV[\"Q\"]?\n" \
+      "reloader.size",
+      ["Nil | Recording"]
     ),
   ].each do |row|
     it "types `#{row.body}` (crystal run: #{row.types.join(", ")})" do

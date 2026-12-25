@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "../syntax/assign_targets"
+require "../syntax/declaring"
 require "./reassignment"
 
 module Heucristic
@@ -68,16 +69,17 @@ module Heucristic
         true
       end
 
+      def visit(node : Crystal::Call) : Bool
+        !Syntax::Declaring.accessor?(node)
+      end
+
       def visit(node : Crystal::Out) : Bool
         written = node.exp
         @targets << written if written.is_a?(Crystal::Var) && written.name == @name
         true
       end
 
-      def visit(
-        node : Crystal::Def | Crystal::ClassDef | Crystal::ModuleDef | Crystal::LibDef |
-               Crystal::EnumDef,
-      ) : Bool
+      def visit(node : Crystal::Def | Crystal::LibDef | Crystal::EnumDef) : Bool
         false
       end
 

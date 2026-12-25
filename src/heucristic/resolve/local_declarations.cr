@@ -1,4 +1,5 @@
 require "compiler/crystal/syntax"
+require "../syntax/declaring"
 require "./block_inputs"
 require "./local_declaration"
 require "./not_declared"
@@ -18,6 +19,7 @@ module Heucristic
 
             found = run(scope.body, name)
             return found unless found.is_a?(NotDeclared)
+            return found if index > 0 && Syntax::Declaring.accessor?(ancestors[index - 1])
           in Crystal::ProcLiteral
             return NotDeclared.new if scope.def.args.any?(&.name.==(name))
 
@@ -27,7 +29,7 @@ module Heucristic
             next if index > 0 && ancestors[index - 1].is_a?(Crystal::ProcLiteral)
 
             return boundary(scope.args, scope.body, name)
-          in Crystal::ClassDef, Crystal::ModuleDef, Crystal::LibDef
+          in Crystal::LibDef
             return run(scope.body, name)
           in Crystal::EnumDef, Crystal::Macro
             return NotDeclared.new
@@ -61,9 +63,14 @@ module Heucristic
       end
 
       def visit(
-        node : Crystal::Block | Crystal::ProcLiteral | Crystal::Def | Crystal::ClassDef |
-               Crystal::ModuleDef | Crystal::LibDef | Crystal::EnumDef | Crystal::Macro,
+        node : Crystal::Block | Crystal::ProcLiteral | Crystal::Def | Crystal::LibDef |
+               Crystal::EnumDef | Crystal::Macro,
       ) : Bool
+        false
+      end
+
+      def visit(node : Crystal::Call) : Bool
+        Syntax::Declaring.each_evaluated(node, &.accept(self))
         false
       end
 

@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "../document/text"
+require "./declaring"
 require "./parameter_name"
 require "./rescue_name"
 require "./variable_use"
@@ -56,7 +57,13 @@ module Heucristic
       end
 
       def visit(node : Crystal::ClassDef | Crystal::ModuleDef) : Bool
-        isolated { node.body.accept(self) }
+        node.body.accept(self)
+        false
+      end
+
+      def visit(node : Crystal::Call) : Bool
+        Declaring.each_evaluated(node, &.accept(self))
+        Declaring.each_apart(node) { |value| isolated { value.accept(self) } }
         false
       end
 

@@ -3,7 +3,7 @@ require "./syntax/broken"
 require "./syntax/fragment_parser"
 require "./syntax/recovered"
 require "./syntax/recovery"
-
+require "./syntax/source_parser"
 require "./syntax/variable_restorer"
 
 module Heucristic
@@ -37,7 +37,7 @@ module Heucristic
     end
 
     def parse(source : String, path : String) : Crystal::ASTNode | Broken
-      parser = Crystal::Parser.new(source)
+      parser = SourceParser.new(source)
       parser.filename = path
       parser.wants_doc = true
       parser.parse

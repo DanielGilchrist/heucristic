@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "../syntax/assign_targets"
+require "../syntax/declaring"
 require "./reassignment"
 require "./local_assignments"
 require "./macro_branch"
@@ -113,15 +114,14 @@ module Heucristic
       end
 
       def visit(node : Crystal::Call) : Bool
+        return false if Syntax::Declaring.accessor?(node)
+
         receiver = node.obj
         @calls << node if receiver.nil? || receiver.is_a?(Crystal::Path)
         true
       end
 
-      def visit(
-        node : Crystal::Def | Crystal::ClassDef | Crystal::ModuleDef | Crystal::LibDef |
-               Crystal::EnumDef,
-      ) : Bool
+      def visit(node : Crystal::Def | Crystal::LibDef | Crystal::EnumDef) : Bool
         false
       end
 

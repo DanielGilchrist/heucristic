@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "../syntax/assign_targets"
+require "../syntax/declaring"
 require "./local_assignments"
 
 module Heucristic
@@ -150,9 +151,11 @@ module Heucristic
         true
       end
 
-      def visit(
-        node : Crystal::ClassDef | Crystal::ModuleDef | Crystal::LibDef | Crystal::EnumDef,
-      ) : Bool
+      def visit(node : Crystal::Call) : Bool
+        !Syntax::Declaring.accessor?(node)
+      end
+
+      def visit(node : Crystal::LibDef | Crystal::EnumDef) : Bool
         false
       end
 

@@ -1,6 +1,7 @@
 require "compiler/crystal/syntax"
 require "../index/owner"
 require "../index/accessor"
+require "./declaring"
 require "./well_known"
 
 module Heucristic
@@ -107,17 +108,15 @@ module Heucristic
       end
 
       def scope_index : Int32?
-        method_index || ancestors.rindex do |node|
-          node.is_a?(Crystal::ClassDef) || node.is_a?(Crystal::ModuleDef)
-        end
+        method_index || accessor_index.try(&.+(1))
       end
 
       def scope_body : Crystal::ASTNode?
         index = scope_index
         scope = index ? ancestors[index] : nil
         case scope
-        in Crystal::Def, Crystal::ClassDef, Crystal::ModuleDef then scope.body
-        in Crystal::ASTNode, Nil                               then ancestors.first?
+        in Crystal::Def, Crystal::Block then scope.body
+        in Crystal::ASTNode, Nil        then ancestors.first?
         end
       end
 
@@ -151,14 +150,17 @@ module Heucristic
       end
 
       private def accessor_block : Index::Accessor?
+        index = accessor_index
+        call = index ? ancestors[index] : nil
+        Index::Accessor.from_name(call.name) if call.is_a?(Crystal::Call)
+      end
+
+      private def accessor_index : Int32?
         ancestors.each_with_index do |node, index|
-          next unless node.is_a?(Crystal::Call) && node.obj.nil?
+          next unless node.is_a?(Crystal::Call) && Declaring.accessor?(node)
 
           block = node.block
-          next unless block && ancestors[index + 1]?.try(&.same?(block))
-
-          accessor = Index::Accessor.from_name(node.name)
-          return accessor if accessor
+          return index if block && ancestors[index + 1]?.try(&.same?(block))
         end
       end
     end

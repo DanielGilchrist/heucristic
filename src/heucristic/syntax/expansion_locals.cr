@@ -1,5 +1,6 @@
 require "compiler/crystal/syntax"
 require "./assign_targets"
+require "./declaring"
 
 module Heucristic
   module Syntax
@@ -126,6 +127,11 @@ module Heucristic
       end
 
       def visit(node : Crystal::Def) : Bool
+        false
+      end
+
+      def visit(node : Crystal::Call) : Bool
+        Declaring.each_evaluated(node, &.accept(self))
         false
       end
 

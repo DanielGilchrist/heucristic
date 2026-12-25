@@ -17,7 +17,14 @@ describe Heucristic::Server::Loop, "renaming a local" do
     "def f(*a, **b)\n  ‸a\nend"                 => "def f(*zz, **b)\n  zz\nend",
     "‸a, b = 1, 2\na += b"                      => "zz, b = 1, 2\nzz += b",
     "x.each { |(a, b), c| ‸a + b }\na = 1"      => "x.each { |(zz, b), c| zz + b }\na = 1",
-    "class A\n  a = 1\n  ‸a\nend\na = 2"        => "class A\n  zz = 1\n  zz\nend\na = 2",
+    "class A\n  a = 1\n  ‸a\nend\na = 2"        => "class A\n  zz = 1\n  zz\nend\nzz = 2",
+    "‸a = 1\nmodule A\n  a + 1\nend"            => "zz = 1\nmodule A\n  zz + 1\nend",
+    "class A\n  getter a = 1\nend\n‸a = 2\na"   => "class A\n  getter a = 1\nend\nzz = 2\nzz",
+    "‸a = 1\nf(k: a)"                           => "zz = 1\nf(k: zz)",
+    "‸a = ->{ 1 }\nf(&a)"                       => "zz = ->{ 1 }\nf(&zz)",
+    "‸a = 2\nclass A\n  getter b = a = 1\nend"  => "zz = 2\nclass A\n  getter b = a = 1\nend",
+    "record A, a : Int32\n‸a = 2\na"            => "record A, a : Int32\nzz = 2\nzz",
+    "class A\n  getter(b) { ‸a = 1; a }\nend"   => "class A\n  getter(b) { zz = 1; zz }\nend",
   }.each do |source, expected|
     it "renames only what #{source.inspect} binds together" do
       renamed(source, "zz").should eq(expected)

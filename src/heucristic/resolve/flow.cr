@@ -289,6 +289,8 @@ module Heucristic
           evaluated(statement)
         in Crystal::Expressions
           statement.expressions.each { |expression| guard(expression) }
+        in Crystal::ClassDef, Crystal::ModuleDef
+          walk_within(statement.body)
         in Crystal::ArrayLiteral, Crystal::TupleLiteral
           statement.elements.each { |element| guard(element) }
         in Crystal::Yield
