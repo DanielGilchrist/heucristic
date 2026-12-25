@@ -1062,7 +1062,12 @@ module Heucristic
         in .enumerable_each_with_index? then each_result(receiver)
         in .enumerable_reject?          then rejected(receiver, arguments) unless site.block
         in .range_step?
-          stepped(receiver, arguments) if site.block.nil? && site.named.empty?
+          start = receiver.arguments[0]? if receiver.is_a?(TypeRef)
+          stepped(start, arguments[0]?) if site.block.nil? && site.named.empty?
+        in .steppable_step?
+          by = site.named.find(&.name.==("by")).try(&.value)
+          stepped_by(receiver, by) if by && site.block.nil?
+        in .comparable_clamp? then clamped(receiver, arguments)
         in .enumerable_to_h?
           pairs = receiver.is_a?(MetaRef) ? extended_enumerable(receiver) : receiver
           pairs_to_hash(pairs) if pairs.is_a?(TypeRef) && !site.block
@@ -1974,14 +1979,36 @@ module Heucristic
         dispatch.result(receiver, Methods::CallShape.of_types("each", Array(Resolution).new, true))
       end
 
-      private def stepped(receiver : Resolved, arguments : Array(Resolution)) : Resolution?
-        start = receiver.arguments[0]? if receiver.is_a?(TypeRef)
+      private def stepped(start : Resolution?, by : Resolution?) : Resolution?
         return if !start.is_a?(TypeRef) || start.is?(:nil)
 
-        by = arguments[0]?
         integer = TypeRef.new(Index::Public.new("Int"), Array(Resolution).new)
         kept = by.nil? || by == start || (by.is_a?(TypeRef) && @unions.covers?(integer, by))
         TypeRef.new(Index::Public.new("Iterator"), [start] of Resolution) if kept
+      end
+
+      private def stepped_by(start : Resolved, by : Resolution) : Resolution
+        return by if by.is_a?(Unknown)
+
+        offset = arithmetic(by, "-", [by] of Resolution)
+        element = arithmetic(start, "+", [offset])
+        return element if element.is_a?(Unknown)
+
+        TypeRef.new(Index::Public.new("Iterator"), [element] of Resolution)
+      end
+
+      private def clamped(receiver : Resolved, arguments : Array(Resolution)) : Resolution?
+        range = arguments[0]? if arguments.size == 1
+        bounds = range.is_a?(TypeRef) && range.is?(:range) ? range.arguments : arguments
+        return unless bounds.size == 2
+
+        @unions.union(bounds.map { |bound| without_nil(bound) } << receiver)
+      end
+
+      private def without_nil(type : Resolution) : Resolution
+        @unions.union(UnionRef.members_of(type).reject do |member|
+          member.is_a?(TypeRef) && member.is?(:nil)
+        end)
       end
 
       private def rejected(receiver : Resolved, arguments : Array(Resolution)) : Resolution?
@@ -2003,10 +2030,7 @@ module Heucristic
         value = arguments.last?
         return TypeRef.of(collection) unless value
 
-        kept = UnionRef.members_of(value).reject do |member|
-          member.is_a?(TypeRef) && member.is?(:nil)
-        end
-        TypeRef.of(collection, arguments[0...-1] << @unions.union(kept))
+        TypeRef.of(collection, arguments[0...-1] << without_nil(value))
       end
 
       private def flattened(receiver : TypeRef) : Resolution

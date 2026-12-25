@@ -43,6 +43,8 @@ module Heucristic
         },
         {SpecialKey.new("Enumerable", :instance, "reject"), Special::EnumerableReject},
         {SpecialKey.new("Range", :instance, "step"), Special::RangeStep},
+        {SpecialKey.new("Steppable", :instance, "step"), Special::SteppableStep},
+        {SpecialKey.new("Comparable", :instance, "clamp"), Special::ComparableClamp},
         {SpecialKey.new("Enum", :metaclass, "each"), Special::EnumEach},
         {SpecialKey.new(Index::TopLevel.new, :instance, "loop"), Special::Loop},
       }

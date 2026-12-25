@@ -23,6 +23,7 @@ require "uuid"
 require "uuid/yaml"
 require "bit_array"
 require "complex"
+require "big"
 
 macro probe(expression)
 end
@@ -114,6 +115,30 @@ probe version == Version.new(2)
 probe version >= Version.new(2)
 probe version.clamp(Version.new(0), Version.new(2))
 probe version.clamp(Version.new(0)..Version.new(2))
+probe 1_i64.clamp(1, 2)
+probe 1_i64.clamp(1..2.5)
+probe 1_i64.clamp(nil, 2)
+probe 1_i64.clamp(1..)
+probe 1.step(to: 5, by: 1)
+probe 1_u8.step(to: 5, by: 1)
+probe 1.step(to: 5, by: 0.5)
+probe Time.utc.step(by: 1.second)
+probe 1 // 1.5
+probe 1_u8 // 1.5
+probe 1_i64.abs2
+probe 1.5_f32.abs2
+probe 1234.significant(2)
+probe 1.5_f32.significant(2)
+probe 7_u8.tdiv(2)
+probe 7_i64.tdivmod(2)
+probe 7_i64.remainder(2)
+probe 7_u8.bit(1)
+probe 7_i64.lcm(2)
+probe 1 <=> BigInt.new(1)
+probe 1.5 <=> BigInt.new(1)
+probe 1.5 <=> BigFloat.new(1)
+probe BigInt.new(1) <=> BigInt.new(1)
+probe BigInt.new(1) <=> 1
 
 probe node.accept(Visitor.new)
 probe node.at(location)

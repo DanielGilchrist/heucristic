@@ -31,6 +31,8 @@ module Heucristic
       EnumerableEachWithIndex
       EnumerableReject
       RangeStep
+      SteppableStep
+      ComparableClamp
       EnumEach
       Loop
 
