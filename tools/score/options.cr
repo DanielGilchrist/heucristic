@@ -1,3 +1,4 @@
+require "../../src/heucristic/project_root"
 require "./at"
 require "./invalid"
 
@@ -31,7 +32,7 @@ module Score
     def self.parse(args : Array(String)) : Options | Invalid
       first = args[0]?
       project = first unless first.nil? || first.starts_with?("--")
-      root = File.expand_path(project || Dir.current)
+      root = Heucristic::ProjectRoot.of(project || Dir.current)
       mode = Mode::Scan
       why = false
       macros = true

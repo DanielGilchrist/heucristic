@@ -1,6 +1,7 @@
 require "lsprotocol"
 require "../version"
 require "../log"
+require "../project_root"
 require "../index/synthesized"
 require "../protocol/message"
 require "../protocol/encoder"
@@ -293,9 +294,9 @@ module Heucristic
 
         if (root_uri = params.root_uri)
           path = Uri.to_path(root_uri.to_s)
-          @root = path if path.is_a?(String)
+          @root = ProjectRoot.of(path) if path.is_a?(String)
         elsif (root_path = params.root_path)
-          @root = root_path
+          @root = ProjectRoot.of(root_path)
         end
         @index_stdlib = Options.stdlib?(params.initialization_options)
         @semantic = Options.semantic(params.initialization_options)

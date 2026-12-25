@@ -1,5 +1,6 @@
 require "kebab"
 require "../disk"
+require "../project_root"
 require "../untyped/baseline"
 require "../untyped/format"
 require "../untyped/human"
@@ -76,8 +77,7 @@ module Heucristic
       end
 
       def root : String
-        expanded = Path[project].expand
-        (expanded.parent / expanded.basename).to_s
+        Heucristic::ProjectRoot.of(project)
       end
 
       private def check(baseline : Heucristic::Untyped::Baseline, stdout : IO, stderr : IO) : Int32

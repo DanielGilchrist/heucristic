@@ -4,9 +4,9 @@ private ROOT = "/tmp/heucristic-spec-empty"
 
 private DRINK = "class Drink\n  def price : Int32\n    1\n  end\nend\n\nDrink.new.price\n"
 
-private def warnings(files : Hash(String, String)) : Array(String)
+private def warnings(files : Hash(String, String), root : String = ROOT) : Array(String)
   client = LspClient.in_process
-  client.initialize!(ROOT)
+  client.initialize!(root)
   client.await_notification(Heucristic::Server::Notice::Indexed)
   files.each { |path, text| client.open("file://#{ROOT}/#{path}", text) }
   drink = "file://#{ROOT}/src/drink.cr"
@@ -30,6 +30,15 @@ describe Heucristic::Server::Unsure do
     found.should eq([
       "1 place left unchanged that may need the new name too: src/a.cr:2",
     ])
+  end
+
+  {"#{ROOT}/", "/tmp/./heucristic-spec-empty"}.each do |root|
+    it "finds the project's files when the client writes the root as #{root}" do
+      found = warnings({"src/a.cr" => "def f(drink)\n  drink.price\nend\n"}, root)
+      found.should eq([
+        "1 place left unchanged that may need the new name too: src/a.cr:2",
+      ])
+    end
   end
 
   it "lists three and counts the rest" do
