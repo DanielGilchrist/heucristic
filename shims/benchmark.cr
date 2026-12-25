@@ -5,3 +5,8 @@ module Benchmark
   def ips(calculation = 5, warmup = 2, interactive = STDOUT.tty?, &) : Benchmark::IPS::Job
   end
 end
+
+module Benchmark
+  def memory(&) : Int64
+  end
+end

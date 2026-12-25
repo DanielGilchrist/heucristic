@@ -6,3 +6,6 @@ end
 
 def pp(object) : typeof(object)
 end
+
+def read_line(*args, **options) : String
+end

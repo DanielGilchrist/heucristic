@@ -24,6 +24,8 @@ require "uuid/yaml"
 require "bit_array"
 require "complex"
 require "big"
+require "csv"
+require "pretty_print"
 
 macro probe(expression)
 end
@@ -123,6 +125,98 @@ probe 1.step(to: 5, by: 1)
 probe 1_u8.step(to: 5, by: 1)
 probe 1.step(to: 5, by: 0.5)
 probe Time.utc.step(by: 1.second)
+probe :a <=> :b
+probe 1.day <=> 2.days
+probe Path["a"] <=> Path["b"]
+probe Path["a"].each_part { |part| part }
+probe "a".char_index_to_byte_index(0)
+probe "a".char_at(0) { 1 }
+probe "a"["a"]?
+probe "a"['a']?
+probe Bytes.new(3).map { |byte| byte.to_s }
+probe Bytes.new(3).map_with_index { |byte, index| {byte, index} }
+probe (1..5).each
+probe (1..5).each.first
+probe (1..5).reverse_each
+probe (1..5).cycle
+probe (1..5).covers?(2)
+probe (1..5) === 2
+probe (1..5).sample
+probe (1..5).sample(2)
+probe ('a'..'c').sample
+probe [1].each_cons(2)
+probe [1].each_cons(2).first
+probe [1].each_with_object("a")
+probe [1].slice_after { |item| item == 1 }
+probe [1].slice_after(1)
+probe [1].slice_before { |item| item == 1 }
+probe [1].slice_before(1)
+probe [1].slice_when { |left, right| left == right }
+probe [1].chunk_while { |left, right| left == right }
+probe [{"a", 1}].each_cons(2)
+probe YAML.build { |yaml| yaml.scalar("a") }
+probe YAML.build(STDOUT) { |yaml| yaml.scalar("a") }
+probe Deque.new([1])
+probe Deque.new(3) { |index| index.to_s }
+probe TCPSocket.open("a", 1) { |socket| socket.gets }
+probe UNIXSocket.pair { |left, right| left.gets }
+probe read_line
+probe PrettyPrint.format("a", STDOUT, 1)
+probe PrettyPrint.format(STDOUT, 1) { |printer| printer.text("a") }
+probe IO::Memory.new.each_line
+probe IO::Memory.new.each_char
+probe IO::Memory.new.each_byte
+probe IO::Memory.new.seek(0)
+probe IO::Memory.new.read_at(0, 1) { |io| io.gets }
+probe File.new("a").seek(0)
+probe File.new("a").seek(0) { 1 }
+probe File.each_line("a") { |line| line }
+probe ENV.each { |key, value| key }
+probe Dir.open("a") { |dir| dir.path }
+probe CSV.each_row("a") { |row| row }
+probe 'a' <=> 'b'
+probe 'a' === 1
+probe 'a'.printable?
+probe 'a'.step(to: 'c')
+probe 'a'.step(to: 'c') { |char| char }
+probe 'a'.upcase { |char| char }
+probe 'a'.downcase { 1 }
+probe 'a'.titlecase { |char| char }
+probe Benchmark.memory { 1 }
+probe Math.isqrt(4_i64)
+probe Math.hypot(1, 2)
+probe Math.ldexp(1, 2)
+probe Math.scalbn(1, 2)
+probe Math.ilogb(1)
+probe Math.frexp(1)
+probe Math.copysign(1.0_f32, 1.0_f32)
+probe Math.copysign(1, 1)
+probe Math.lgamma(1.0_f32)
+probe Math.fma(1, 1, 1)
+probe Math.sin(1)
+probe Math.cos(1)
+probe Math.tan(1)
+probe Math.asin(1)
+probe Math.acos(1)
+probe Math.atan(1)
+probe Math.sinh(1)
+probe Math.cosh(1)
+probe Math.tanh(1)
+probe Math.asinh(1)
+probe Math.acosh(1)
+probe Math.atanh(1)
+probe Math.exp(1)
+probe Math.exp2(1)
+probe Math.expm1(1)
+probe Math.log10(1)
+probe Math.log1p(1)
+probe Math.cbrt(1)
+probe Math.erf(1)
+probe Math.erfc(1)
+probe Math.logb(1)
+probe Math.besselj0(1)
+probe Math.besselj1(1)
+probe Math.bessely0(1)
 probe 1 // 1.5
 probe 1_u8 // 1.5
 probe 1_i64.abs2

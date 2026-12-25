@@ -52,3 +52,14 @@ class String
   def self.new(capacity : Int, &) : String
   end
 end
+
+class String
+  def char_index_to_byte_index(index) : Int32 | typeof(index) | Nil
+  end
+
+  def char_at(index : Int, & : -> U) : Char | U forall U
+  end
+
+  def []?(str : String | Char) : typeof(str) | Nil
+  end
+end

@@ -46,3 +46,13 @@ class Socket < IO
   def close_read : Nil
   end
 end
+
+class TCPSocket
+  def self.open(host : String, port, & : TCPSocket -> U) : U forall U
+  end
+end
+
+class UNIXSocket
+  def self.pair(type : Type = Type::STREAM, & : UNIXSocket, UNIXSocket -> U) : U forall U
+  end
+end

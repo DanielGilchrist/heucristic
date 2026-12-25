@@ -49,3 +49,11 @@ class Hash(K, V)
   def ==(other : YAML::Any) : Bool
   end
 end
+
+module YAML
+  def self.build(& : YAML::Builder ->) : String
+  end
+
+  def self.build(io : IO, & : YAML::Builder ->) : Nil
+  end
+end

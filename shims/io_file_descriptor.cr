@@ -12,3 +12,11 @@ class IO::FileDescriptor
   def self.set_blocking(fd : Handle, value : Bool) : Int32?
   end
 end
+
+class IO::FileDescriptor
+  def seek(offset, whence : Seek = Seek::Set) : self
+  end
+
+  def seek(offset, whence : Seek = Seek::Set, & : -> U) : U forall U
+  end
+end

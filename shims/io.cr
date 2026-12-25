@@ -23,3 +23,22 @@ abstract class IO
   def rewind : self
   end
 end
+
+class IO
+  def each_line(*args, **options) : Iterator(String)
+  end
+
+  def each_char : Iterator(Char)
+  end
+
+  def each_byte : Iterator(UInt8)
+  end
+end
+
+class IO::Memory
+  def seek(offset, whence : Seek = Seek::Set) : typeof(offset)
+  end
+
+  def read_at(offset, bytesize, & : IO -> U) : U forall U
+  end
+end

@@ -37,3 +37,8 @@ class File
   def self.tempname(suffix : String? = nil, *, dir : String = Dir.tempdir) : String
   end
 end
+
+class File
+  def self.each_line(filename : Path | String, encoding = nil, invalid = nil, chomp = true, blocking = nil, & : String ->) : Nil
+  end
+end

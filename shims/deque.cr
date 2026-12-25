@@ -24,3 +24,11 @@ class Deque(T)
   def ==(other : Deque) : Bool
   end
 end
+
+class Deque(T)
+  def self.new(size : Int, & : Int32 -> T) : Deque(T)
+  end
+
+  def self.new(array : Array(T)) : Deque(T)
+  end
+end

@@ -21,3 +21,8 @@ struct Time
   def self.parse_iso8601(time : String) : Time
   end
 end
+
+struct Time::Span
+  def <=>(other : self) : Int32
+  end
+end

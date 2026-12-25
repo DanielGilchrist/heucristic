@@ -13,3 +13,8 @@ abstract struct Enum
   def self.new(value : self) : self
   end
 end
+
+abstract struct Enum
+  def <=>(other : self) : Int32
+  end
+end

@@ -21,3 +21,8 @@ class Dir
   def self.glob(patterns : Enumerable, match_hidden, follow_symlinks = false, &block : String -> _) : Nil
   end
 end
+
+class Dir
+  def self.open(path : Path | String, & : Dir -> U) : U forall U
+  end
+end
